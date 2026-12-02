@@ -682,7 +682,8 @@ public final class FastInstructionListBuilder {
 
             // Replace 'astore localTestSynchronize1'
             list.set(index - 2, fastSynchronized);
-        } else if (instruction.getOpcode() == Const.MONITOREXIT) {
+        // Two monitor exits in a row leave nested blocks: they do not mark an empty block
+        } else if (instruction.getOpcode() == Const.MONITOREXIT && list.get(index + 1).getOpcode() != Const.MONITOREXIT) {
             if (list.get(--index).getOpcode() == Const.MONITORENTER) {
                 // Cas particulier des blocks synchronises vides avec le
                 // jdk 1.1.8.

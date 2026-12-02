@@ -586,7 +586,7 @@ public final class FastCodeExceptionAnalyzer
                     {
                         fastCodeException.setType(FastConstants.TYPE_118_FINALLY);
                     } else // Search previous 'goto' instruction
-                        if (list.get(index-2).getOpcode() == Const.MONITOREXIT) {
+                        if (isSynchronizedExit(list, index, fastCodeException)) {
                             fastCodeException.setType(FastConstants.TYPE_118_SYNCHRONIZED);
                         } else {
                             // TYPE_ECLIPSE_677_FINALLY
@@ -599,7 +599,7 @@ public final class FastCodeExceptionAnalyzer
                     {
                         fastCodeException.setType(FastConstants.TYPE_118_FINALLY);
                     } else // Search previous 'return' instruction
-                        if (list.get(index-2).getOpcode() == Const.MONITOREXIT) {
+                        if (isSynchronizedExit(list, index, fastCodeException)) {
                             fastCodeException.setType(FastConstants.TYPE_118_SYNCHRONIZED);
                         } else {
                             // TYPE_ECLIPSE_677_FINALLY or TYPE_142 ?
@@ -643,7 +643,8 @@ public final class FastCodeExceptionAnalyzer
                         fastCodeException.setType(FastConstants.TYPE_118_FINALLY_THROW);
                     } else if (list.get(index).getOpcode() ==
                             Const.MONITOREXIT) {
-                        fastCodeException.setType(FastConstants.TYPE_118_FINALLY);
+                        // Without a subroutine, a 'synchronized' block of ECJ whose body ends with a 'throw'
+                        fastCodeException.setType(tryBlockContainsJsr(list, fastCodeException) ? FastConstants.TYPE_118_FINALLY : FastConstants.TYPE_118_SYNCHRONIZED);
                     } else {
                         fastCodeException.setType(FastConstants.TYPE_142_FINALLY_THROW);
                     }
@@ -955,6 +956,15 @@ public final class FastCodeExceptionAnalyzer
                 }
             }
         }
+    }
+
+    /**
+     * @return true if the instructions preceding the handler are the exit of a 'synchronized' block: a 'try' statement
+     *         whose body returns from such a block also releases its monitor there
+     */
+    private static boolean isSynchronizedExit(List<Instruction> list, int handlerIndex, FastCodeExcepcion fastCodeException)
+    {
+        return list.get(handlerIndex-2).getOpcode() == Const.MONITOREXIT && fastCodeException.hasSynchronizedFlag();
     }
 
     private static boolean tryBlockContainsJsr(

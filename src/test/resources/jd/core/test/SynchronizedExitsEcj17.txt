@@ -1,0 +1,92 @@
+/*    */ package jd.core.test.fallbacks;
+/*    */ 
+/*    */ import java.util.List;
+/*    */ 
+/*    */ 
+/*    */ 
+/*    */ 
+/*    */ 
+/*    */ public class SynchronizedExits
+/*    */ {
+/*    */   static int count;
+/* 12 */   final Object lock = new Object();
+/*    */   
+/*    */   int syncReturn(int k) {
+/* 15 */     synchronized (this.lock) {
+/* 16 */       return k + count;
+/*    */     }
+/*    */   }
+/*    */   
+/* 20 */   int syncIf(int k) { synchronized (this.lock) {
+/* 21 */       if (k > 0) {
+/* 22 */         return k;
+/*    */       }
+/* 24 */       count++;
+/*    */     }
+/* 26 */     return -1;
+/*    */   }
+/*    */   
+/* 29 */   void syncLoop(List<String> l) { for (String s : l)
+/* 30 */       synchronized (this.lock) {
+/* 31 */         if (s != null) {
+/* 32 */           if (s.isEmpty()) break;
+/* 33 */           count++;
+/*    */         }
+/*    */       }
+/*    */   }
+/*    */   
+/* 38 */   void syncThrow(int k) { synchronized (this.lock) {
+/* 39 */       throw new IllegalStateException("" + k);
+/*    */     }
+/*    */   }
+/*    */   
+/* 43 */   int syncNested(int k) { synchronized (this) {
+/* 44 */       synchronized (this.lock) {
+/* 45 */         return k;
+/*    */       }
+/*    */     }
+/*    */   }
+/*    */   
+/* 50 */   int syncSwitch(int k) { synchronized (this.lock) {
+/* 51 */       switch (k) {
+/* 52 */       case 0:  return 1;
+/* 53 */       case 1:  count++; break;
+/* 54 */       default:  count--;
+/*    */       }
+/*    */     }
+/* 57 */     return 0;
+/*    */   }
+/*    */   
+/* 60 */   int syncTry(int k) { synchronized (this.lock) {
+/*    */       try {
+/* 62 */         return 10 / k;
+/*    */       } finally {
+/* 64 */         count++;
+/*    */       }
+/*    */     }
+/*    */   }
+/*    */   
+/*    */   int emptyBlock(int k) {
+/* 70 */     synchronized (this.lock) {}
+/*    */     
+/* 72 */     return k + count;
+/*    */   }
+/*    */   
+/*    */   void emptyBlockFollowed(int k) {
+/* 76 */     synchronized (this.lock) {}
+/*    */     
+/* 78 */     count += k;
+/*    */   }
+/*    */   
+/*    */   int finallyOutside(int k) {
+/*    */     try {
+/* 83 */       if (k > 0) {
+/* 84 */         return k;
+/*    */       }
+/* 86 */       count += k;
+/*    */     } finally {
+/* 88 */       count++;
+/*    */     }
+/* 90 */     return -1;
+/*    */   }
+/*    */ }
