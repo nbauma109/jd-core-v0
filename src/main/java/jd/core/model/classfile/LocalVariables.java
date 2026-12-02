@@ -146,6 +146,18 @@ public class LocalVariables
         return false;
     }
 
+    /**
+     * Removes a variable the compiler has made. Without debug information on a slot, a single variable may cover a
+     * synthetic variable and an earlier variable using the same slot: that variable must be kept.
+     */
+    public void removeSyntheticLocalVariable(int index, int offset, int definitionOffset)
+    {
+        LocalVariable lv = getLocalVariableWithIndexAndOffset(index, offset);
+        if (lv != null && lv.getStartPc() >= definitionOffset) {
+            removeLocalVariableWithIndexAndOffset(index, offset);
+        }
+    }
+
     public void removeLocalVariableWithIndexAndOffset(int index, int offset)
     {
         int length = this.listOfLocalVariables.size();

@@ -52,7 +52,7 @@ public final class EcjStringSwitchReconstructor {
         int[] offsets = tests.stream().filter(test -> !(test instanceof Goto))
                 .mapToInt(test -> ((BranchInstruction) test).getJumpOffset() - hashSwitch.getOffset()).toArray();
 
-        localVariables.removeLocalVariableWithIndexAndOffset(store.getIndex(), store.getOffset());
+        localVariables.removeSyntheticLocalVariable(store.getIndex(), store.getOffset(), store.getOffset());
 
         StringSwitch stringSwitch = new StringSwitch(hashSwitch.getOffset(), hashSwitch.getLineNumber(),
                 dupStore.getObjectref(), hashSwitch.getDefaultOffset(), offsets, keys);
