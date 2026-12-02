@@ -65,4 +65,28 @@
 /*    */       }
 /*    */     }
 /*    */   }
+/*    */   
+/*    */   int emptyBlock(int k) {
+/* 70 */     synchronized (this.lock) {}
+/*    */     
+/* 72 */     return k + count;
+/*    */   }
+/*    */   
+/*    */   void emptyBlockFollowed(int k) {
+/* 76 */     synchronized (this.lock) {}
+/*    */     
+/* 78 */     count += k;
+/*    */   }
+/*    */   
+/*    */   int finallyOutside(int k) {
+/*    */     try {
+/* 83 */       if (k > 0) {
+/* 84 */         return k;
+/*    */       }
+/* 86 */       count += k;
+/*    */     } finally {
+/* 88 */       count++;
+/*    */     }
+/* 90 */     return -1;
+/*    */   }
 /*    */ }

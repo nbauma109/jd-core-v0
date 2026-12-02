@@ -644,8 +644,7 @@ public final class FastCodeExceptionAnalyzer
                     } else if (list.get(index).getOpcode() ==
                             Const.MONITOREXIT) {
                         // Without a subroutine, a 'synchronized' block of ECJ whose body ends with a 'throw'
-                        fastCodeException.setType(tryBlockContainsJsr(list, fastCodeException) ?
-                                FastConstants.TYPE_118_FINALLY : FastConstants.TYPE_118_SYNCHRONIZED);
+                        fastCodeException.setType(tryBlockContainsJsr(list, fastCodeException) ? FastConstants.TYPE_118_FINALLY : FastConstants.TYPE_118_SYNCHRONIZED);
                     } else {
                         fastCodeException.setType(FastConstants.TYPE_142_FINALLY_THROW);
                     }

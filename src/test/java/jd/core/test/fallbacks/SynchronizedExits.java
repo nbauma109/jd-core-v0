@@ -65,4 +65,28 @@ public class SynchronizedExits {
             }
         }
     }
+
+    int emptyBlock(int k) {
+        synchronized (lock) {
+        }
+        return k + count;
+    }
+
+    void emptyBlockFollowed(int k) {
+        synchronized (lock) {
+        }
+        count += k;
+    }
+
+    int finallyOutside(int k) {
+        try {
+            if (k > 0) {
+                return k;
+            }
+            count += k;
+        } finally {
+            count++;
+        }
+        return -1;
+    }
 }
