@@ -1,0 +1,106 @@
+/*     */ package jd.core.test.fallbacks;
+/*     */ 
+/*     */ public class FinallySwitchReturns
+/*     */ {
+/*     */   static int count;
+/*     */   
+/*     */   static void ifReturn(int k)
+/*     */   {
+/*     */     try {
+/*  10 */       if (k == 0) return;
+/*  11 */       count += 10;
+/*     */     } finally {
+/*  13 */       count++;
+/*     */     }
+/*     */   }
+/*     */   
+/*  17 */   static void noFinally(int k) { switch (k) {
+/*  18 */     case 0:  return;
+/*  19 */     case 1:  count += 10; break;
+/*  20 */     default:  count += 100;
+/*     */     }
+/*  22 */     count++;
+/*     */   }
+/*     */   
+/*     */   static void notFirst(int k) {
+/*  26 */     try { switch (k) {
+/*  27 */       case 0:  count += 10; break;
+/*  28 */       case 1:  return;
+/*  29 */       default:  count += 100;
+/*     */       }
+/*     */     } finally {
+/*  32 */       count++;
+/*     */     }
+/*     */   }
+/*     */   
+/*     */   static int valued(int k) {
+/*  37 */     try { switch (k) {
+/*  38 */       case 0:  return 7;
+/*  39 */       case 1:  count += 10; break;
+/*  40 */       default:  count += 100;
+/*     */       }
+/*     */     } finally {
+/*  43 */       count++;
+/*     */     }
+/*  45 */     return count;
+/*     */   }
+/*     */   
+/*     */   static void incremented(int k) {
+/*  49 */     try { switch (k) {
+/*  50 */       case 0:  return;
+/*  51 */       case 1:  count++; break;
+/*  52 */       default:  count--;
+/*     */       }
+/*     */     } finally {
+/*  55 */       count++;
+/*     */     }
+/*     */   }
+/*     */   
+/*     */   static void lookingLikeTheFinally(int k) {
+/*     */     try {
+/*  61 */       switch (k) {
+/*  62 */       case 0:  count += 10; break;
+/*  63 */       case 1:  count++; break;
+/*  64 */       default:  count += 100;
+/*     */       }
+/*     */     } finally {
+/*  67 */       count++;
+/*     */     }
+/*     */   }
+/*     */   
+/*     */   static void lastStatementInLoop(int k) {
+/*  72 */     for (int i = 0; i < 4; i++) {
+/*     */       try {
+/*  74 */         if (i == k) {
+/*     */           return;
+/*     */         }
+/*     */       }
+/*     */       finally {
+/*  79 */         count++; } count++;
+/*     */     }
+/*     */   }
+/*     */   
+/*     */   static void lastReturn(int k) {
+/*     */     try {
+/*  85 */       switch (k) {
+/*  86 */       case 0:  count += 10; break;
+/*     */       }
+/*     */     }
+/*     */     finally {
+/*  90 */       count++;
+/*     */     }
+/*     */   }
+/*     */   
+/*     */   static void caught(int k) {
+/*  95 */     try { switch (k) {
+/*  96 */       case 0:  return;
+/*  97 */       case 1:  count += 10 / (k - 1); break;
+/*  98 */       default:  count += 100;
+/*     */       }
+/*     */     } catch (ArithmeticException localArithmeticException) {
+/* 101 */       count += 1000;
+/*     */     } finally {
+/* 103 */       count++;
+/*     */     }
+/*     */   }
+/*     */ }
