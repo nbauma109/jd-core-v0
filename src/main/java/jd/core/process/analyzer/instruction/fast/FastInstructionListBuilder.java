@@ -89,6 +89,7 @@ import jd.core.model.instruction.bytecode.instruction.Return;
 import jd.core.model.instruction.bytecode.instruction.ReturnAddressLoad;
 import jd.core.model.instruction.bytecode.instruction.ReturnInstruction;
 import jd.core.model.instruction.bytecode.instruction.StoreInstruction;
+import jd.core.model.instruction.bytecode.instruction.StringSwitch;
 import jd.core.model.instruction.bytecode.instruction.Switch;
 import jd.core.model.instruction.bytecode.instruction.TableSwitch;
 import jd.core.model.instruction.fast.FastConstants;
@@ -4470,7 +4471,8 @@ public final class FastInstructionListBuilder {
         }
 
         // SWITCH or SWITCH_ENUM ?
-        int switchOpcode = analyzeSwitchType(classFile, ls.getKey(), pairs);
+        int switchOpcode = ls instanceof StringSwitch ? FastConstants.SWITCH_STRING
+                : analyzeSwitchType(classFile, ls.getKey(), pairs);
 
         // SWITCH or Eclipse SWITCH_STRING ?
         if (classFile.getMajorVersion() >= 51 && switchOpcode == FastConstants.SWITCH

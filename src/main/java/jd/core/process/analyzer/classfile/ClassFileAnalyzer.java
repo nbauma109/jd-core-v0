@@ -71,6 +71,7 @@ import jd.core.process.analyzer.classfile.reconstructor.DotNewReconstructor;
 import jd.core.process.analyzer.classfile.reconstructor.DotSuperReconstructor;
 import jd.core.process.analyzer.classfile.reconstructor.EcjTryWithResourcesReconstructor;
 import jd.core.process.analyzer.classfile.reconstructor.DupStoreThisReconstructor;
+import jd.core.process.analyzer.classfile.reconstructor.EcjStringSwitchReconstructor;
 import jd.core.process.analyzer.classfile.reconstructor.InitDexEnumFieldsReconstructor;
 import jd.core.process.analyzer.classfile.reconstructor.InitInstanceFieldsReconstructor;
 import jd.core.process.analyzer.classfile.reconstructor.InitStaticFieldsReconstructor;
@@ -959,6 +960,10 @@ public final class ClassFileAnalyzer
         // Cette operation doit être executee avant
         // 'AssignmentInstructionReconstructor'.
         DupStoreThisReconstructor.reconstruct(list);
+        // Switches on strings compiled by ECJ, before their instructions are turned into assignments
+        if (classFile.getMajorVersion() >= Const.MAJOR_1_7) {
+            EcjStringSwitchReconstructor.reconstruct(classFile, method, list);
+        }
         // Reconstruction des affectations multiples
         // Cette operation doit être executee avant
         // 'InitArrayInstructionReconstructor', 'TernaryOpReconstructor'

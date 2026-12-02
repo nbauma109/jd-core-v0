@@ -622,11 +622,11 @@
 /*      */     case 'X': 
 /*  623 */       return ISO8601TimeZoneStrategy.getStrategy(width);
 /*      */     case 'Z': 
-/*  625 */       if (width == 2) {
+/*  625 */       if (width == 2)
 /*  626 */         return ISO8601TimeZoneStrategy.ISO_8601_3_STRATEGY;
-/*      */       }
 /*      */       break;
-/*      */     }
+/*      */     case 'z': 
+/*      */       break; }
 /*  630 */     return getLocaleSpecificStrategy(15, definingCalendar);
 /*      */   }
 /*      */   

@@ -52,6 +52,7 @@ import static org.apache.bcel.Const.WIDE;
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.Method;
 import jd.core.model.instruction.bytecode.ByteCodeConstants;
+import jd.core.model.instruction.bytecode.instruction.DupLoad;
 import jd.core.model.instruction.bytecode.instruction.BranchInstruction;
 import jd.core.model.instruction.bytecode.instruction.Goto;
 import jd.core.model.instruction.bytecode.instruction.PatternSwitchSelector;
@@ -59,6 +60,7 @@ import jd.core.model.instruction.bytecode.instruction.Switch;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.TernaryOpStore;
 import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
+import jd.core.process.analyzer.util.EcjStringSwitchUtil;
 
 public class GotoFactory implements InstructionFactory
 {
@@ -87,7 +89,7 @@ public class GotoFactory implements InstructionFactory
                 && !(assignsOrReturns && startsSwitchBranch(list, offset + 3)
                         && isFollowedByThrowingBranchOnly(code, offset, value))) {
             generateTernaryOpStore(
-                list, listForAnalyze, stack, code, offset, value, assignsOrReturns);
+                classFile, list, listForAnalyze, stack, code, offset, value, assignsOrReturns);
         }
 
         list.add(new Goto(opcode, offset, lineNumber, value));
@@ -198,7 +200,7 @@ public class GotoFactory implements InstructionFactory
     }
 
     private static void generateTernaryOpStore(
-        List<Instruction> list, List<Instruction> listForAnalyze,
+        ClassFile classFile, List<Instruction> list, List<Instruction> listForAnalyze,
         Deque<Instruction> stack, byte[] code, int offset, int value, boolean assignsOrReturns)
     {
         int i = list.size();
@@ -211,6 +213,11 @@ public class GotoFactory implements InstructionFactory
                     && (assignsOrReturns || sw.getKey() instanceof PatternSwitchSelector))
             {
                 // The values left on the stack belong to the cases of a switch expression
+                return;
+            }
+
+            if (isStringDispatchTest(classFile, list, previousInstruction)) {
+                // The jump ends the first case following the tests of the strings
                 return;
             }
 
@@ -276,6 +283,14 @@ public class GotoFactory implements InstructionFactory
         return branch.getJumpOffset() <= offset
             && lastSwitchOffset < branch.getOffset()
             && branch.getOffset() < value.getOffset();
+    }
+
+    /** @return true if the instruction tests a string of the last switch on the hash codes of strings, built by ECJ */
+    private static boolean isStringDispatchTest(ClassFile classFile, List<Instruction> list, Instruction instruction)
+    {
+        return list.stream().filter(Switch.class::isInstance).reduce((first, last) -> last)
+                .filter(sw -> EcjStringSwitchUtil.hashedObject(classFile, ((Switch) sw).getKey()) instanceof DupLoad)
+                .isPresent() && EcjStringSwitchUtil.testedString(classFile, instruction) != -1;
     }
 
     /** The selector of the last switch on patterns, whose cases may be restarted. */
