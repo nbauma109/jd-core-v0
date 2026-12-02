@@ -223,4 +223,18 @@ public class StringSwitches {
         }
         return r;
     }
+
+    static int classConstant(int k) {
+        int r = 3;
+        String text;
+        switch ((text = name(k)).hashCode()) {
+            case 97:
+                if (!text.equals(String.class)) {
+                    break;
+                }
+                r = 1;
+                break;
+        }
+        return r;
+    }
 }

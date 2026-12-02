@@ -42,7 +42,8 @@ public final class EcjStringSwitchUtil {
                 && test.getValue() instanceof Invokevirtual invoke
                 && "java/lang/String.equals(Ljava/lang/Object;)Z".equals(describe(classFile, invoke))
                 && invoke.getObjectref() instanceof ALoad load && load.getIndex() == variableIndex
-                && invoke.getArgs().get(0) instanceof Ldc ldc ? ldc.getIndex() : -1;
+                && invoke.getArgs().get(0) instanceof Ldc ldc
+                && classFile.getConstantPool().getConstantValue(ldc.getIndex()) instanceof ConstantString ? ldc.getIndex() : -1;
     }
 
     /**
