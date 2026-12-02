@@ -70,7 +70,7 @@ public final class EcjStringSwitchUtil {
         long jumps = dispatch.stream().filter(Goto.class::isInstance).count();
         boolean complete = jumps == hashSwitch.getOffsets().length && dispatch.stream()
                 .filter(test -> testedString(classFile, test, variableIndex) != -1)
-                .allMatch(test -> hashOfTest(classFile, hashSwitch, test) == literalHash(classFile, test));
+                .allMatch(test -> hashOfTest(hashSwitch, test) == literalHash(classFile, test));
         return complete ? dispatch : List.of();
     }
 
@@ -83,7 +83,7 @@ public final class EcjStringSwitchUtil {
     }
 
     /** @return the hash code of the case of the switch leading to the instruction */
-    private static int hashOfTest(ClassFile classFile, Switch hashSwitch, Instruction test) {
+    private static int hashOfTest(Switch hashSwitch, Instruction test) {
         int[] offsets = hashSwitch.getOffsets();
         int block = IntStream.range(0, offsets.length)
                 .filter(i -> hashSwitch.getOffset() + offsets[i] <= test.getOffset())
