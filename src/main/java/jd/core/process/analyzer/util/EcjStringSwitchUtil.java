@@ -45,17 +45,15 @@ public final class EcjStringSwitchUtil {
      */
     public static List<Instruction> dispatch(ClassFile classFile, List<Instruction> list, int switchIndex, int variableIndex) {
         int defaultOffset = list.get(switchIndex).getOffset() + ((Switch) list.get(switchIndex)).getDefaultOffset();
+        List<Instruction> following = list.subList(switchIndex + 1, list.size());
         int firstCase = Integer.MAX_VALUE;
         int length = 0;
 
-        for (Instruction instruction : list.subList(switchIndex + 1, list.size())) {
-            if (instruction.getOffset() >= firstCase) {
-                break;
-            }
-            if (testedString(classFile, instruction, variableIndex) != -1) {
-                firstCase = Math.min(firstCase, ((BranchInstruction) instruction).getJumpOffset());
-            } else if (!(instruction instanceof Goto jump && jump.getJumpOffset() == defaultOffset)) {
-                break;
+        while (length < following.size() && following.get(length).getOffset() < firstCase
+                && (testedString(classFile, following.get(length), variableIndex) != -1
+                    || following.get(length) instanceof Goto jump && jump.getJumpOffset() == defaultOffset)) {
+            if (testedString(classFile, following.get(length), variableIndex) != -1) {
+                firstCase = Math.min(firstCase, ((BranchInstruction) following.get(length)).getJumpOffset());
             }
             length++;
         }
