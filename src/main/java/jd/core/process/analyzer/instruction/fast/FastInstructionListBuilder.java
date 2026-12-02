@@ -18,6 +18,7 @@
 package jd.core.process.analyzer.instruction.fast;
 
 import org.apache.bcel.Const;
+import org.apache.bcel.classfile.CodeException;
 import org.apache.bcel.classfile.ConstantCP;
 import org.apache.bcel.classfile.ConstantNameAndType;
 import org.apache.commons.lang3.StringUtils;
@@ -193,7 +194,7 @@ public final class FastInstructionListBuilder {
                 if (fce.hasSynchronizedFlag()) {
                     createSynchronizedBlock(referenceMap, classFile, list, localVariables, fce);
                 } else {
-                    createFastTry(referenceMap, classFile, list, localVariables, fce, returnOffset);
+                    createFastTry(referenceMap, classFile, method.getCodeExceptions(), list, localVariables, fce, returnOffset);
                 }
             }
         }
@@ -1066,7 +1067,7 @@ public final class FastInstructionListBuilder {
     }
 
     private static void createFastTry(ReferenceMap referenceMap, ClassFile classFile,
-            List<Instruction> list, LocalVariables localVariables, FastCodeExcepcion fce,
+            CodeException[] exceptions, List<Instruction> list, LocalVariables localVariables, FastCodeExcepcion fce,
             int returnOffset) {
         int afterListOffset = limitToSwitchCase(list, fce);
         int tryJumpOffset = -1;
@@ -1208,7 +1209,7 @@ public final class FastInstructionListBuilder {
         Collections.reverse(tryInstructions);
 
         if (fce.getType() == FastConstants.TYPE_142) {
-            removeFinallyCopies(classFile.getConstantPool(), fce, list, tryInstructions, finallyInstructions);
+            removeFinallyCopies(classFile.getConstantPool(), exceptions, fce, list, tryInstructions, finallyInstructions);
         }
 
         int tryJumpOffsetTmp = searchMinusJumpOffset(tryInstructions, 0, tryInstructions.size(), fce.getTryFromOffset(),
@@ -1352,8 +1353,8 @@ public final class FastInstructionListBuilder {
      *
      * @param handler the storage of the exception, the 'finally' block and the rethrow
      */
-    private static void removeFinallyCopies(ConstantPool constants, FastCodeExcepcion fce, List<Instruction> list,
-            List<Instruction> tryInstructions, List<Instruction> handler) {
+    private static void removeFinallyCopies(ConstantPool constants, CodeException[] exceptions, FastCodeExcepcion fce,
+            List<Instruction> list, List<Instruction> tryInstructions, List<Instruction> handler) {
         int length = handler.size() - 2;
         if (length <= 0 || !(handler.get(length + 1) instanceof AThrow rethrow)) {
             return;
@@ -1361,7 +1362,8 @@ public final class FastInstructionListBuilder {
         FastCompareInstructionVisitor visitor = new FastCompareInstructionVisitor(constants);
         int last = tryInstructions.size() - 1;
         if (tryInstructions.get(last) instanceof Goto exit
-                && (last < length || !visitor.visit(tryInstructions, handler, last - length, 1, length))) {
+                && (last < length || !visitor.visit(tryInstructions, handler, last - length, 1, length)
+                        || isProtected(exceptions, fce, tryInstructions.get(last - 1)))) {
             IntStream.range(0, list.size() - length + 1)
                     .filter(i -> list.get(i) != null && list.get(i).getOffset() >= exit.getJumpOffset())
                     .findFirst()
@@ -1378,13 +1380,23 @@ public final class FastInstructionListBuilder {
         int i = last - 1;
         while (i >= length) {
             if (tryInstructions.get(i) instanceof Goto jump && isLeavingTryBlock(fce, jump.getJumpOffset())
-                    && visitor.visit(tryInstructions, handler, i - length, 1, length)) {
+                    && visitor.visit(tryInstructions, handler, i - length, 1, length)
+                    && !isProtected(exceptions, fce, tryInstructions.get(i - 1))) {
                 tryInstructions.subList(i - length, i).clear();
                 // The jump is now at the place of the copy
                 i -= length;
             }
             i--;
         }
+    }
+
+    /**
+     * @return true if the instruction is protected by the handler of the 'finally' block: the compiler leaves the copies
+     *         of the block out of its ranges, unlike the statements which look like them
+     */
+    private static boolean isProtected(CodeException[] exceptions, FastCodeExcepcion fce, Instruction instruction) {
+        return Arrays.stream(exceptions).anyMatch(exception -> exception.getHandlerPC() == fce.getFinallyFromOffset()
+                && exception.getStartPC() <= instruction.getOffset() && instruction.getOffset() < exception.getEndPC());
     }
 
     private static boolean isLeavingTryBlock(FastCodeExcepcion fce, int jumpOffset) {
@@ -4859,6 +4871,11 @@ public final class FastInstructionListBuilder {
      * | beforeListOff. | | | Offsets | loopEntryOffset switchOffset
      * endLoopOffset | beforeLoopEntryOffset afterLoopOffset
      */
+    private static boolean isFollowedByCode(FastSwitch.Pair[] pairs, int index) {
+        return Arrays.stream(pairs, index + 1, pairs.length)
+                .anyMatch(pair -> pair.getInstructions() != null && !pair.getInstructions().isEmpty());
+    }
+
     private static void analyzeSwitch(ClassFile classFile, Method method, List<Instruction> list,
             LocalVariables localVariables, IntSet offsetLabelSet, int beforeLoopEntryOffset, int loopEntryOffset,
             int afterBodyLoopOffset, int afterListOffset, int returnOffset, int switchIndex, int switchOpcode,
@@ -5039,7 +5056,9 @@ public final class FastInstructionListBuilder {
                     if (nbrInstructions > 0)
                     {
                         Instruction instruction = instructions.get(nbrInstructions - 1);
-                        if (instruction.getOpcode() == FastConstants.GOTO_BREAK)
+                        // A 'return' followed by other cases is not the synthetic one: without it, the case falls through
+                        if (instruction.getOpcode() == FastConstants.GOTO_BREAK
+                                || instruction.getOpcode() == Const.RETURN && isFollowedByCode(pairs, i))
                         {
                             removeLastInstruction(instructions);
                             analyzeList(classFile, method, instructions, localVariables, offsetLabelSet,
