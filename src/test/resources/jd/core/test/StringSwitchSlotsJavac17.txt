@@ -58,4 +58,38 @@ public class StringSwitchSlots
     }
     return i + str.length();
   }
+  
+  int readByTheLoop(int paramInt)
+  {
+    int i = 0; int j = paramInt; String str = "";
+    do
+    {
+      i += str.length();
+      switch ((str = this.text).hashCode())
+      {
+      case 97: 
+        if (str.equals("a")) {
+          i++;
+        }
+        break;
+      }
+      j--;
+    } while (j > 0);
+    return i;
+  }
+  
+  int inLoop(int paramInt)
+  {
+    int i = 0; int j = paramInt;
+    do
+    {
+      switch (this.text)
+      {
+      case "a": 
+        i++;
+      }
+      j--;
+    } while (j > 0);
+    return i;
+  }
 }

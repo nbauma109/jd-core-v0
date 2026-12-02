@@ -2,6 +2,7 @@ package jd.core.process.analyzer.classfile.reconstructor;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.Method;
@@ -41,7 +42,8 @@ public final class EcjStringSwitchReconstructor {
                 List<Instruction> tests = EcjStringSwitchUtil.dispatch(classFile, list, index, store.getIndex());
                 if (!tests.isEmpty()) {
                     List<Instruction> following = list.subList(index + 1 + tests.size(), list.size());
-                    if (!isUsedAfter(list.subList(index, list.size()), 1 + tests.size(), store.getIndex())) {
+                    if (!isUsedAfter(list.subList(index, list.size()), 1 + tests.size(), store.getIndex())
+                            && !isUsedAfterLoopingBack(list, index, store.getIndex())) {
                         method.getLocalVariables().removeCopyLocalVariable(classFile, store, nextStore(following, store.getIndex()));
                         replace(classFile, list, index, hashed.getDupStore(), store, tests);
                     }
@@ -73,16 +75,33 @@ public final class EcjStringSwitchReconstructor {
         return false;
     }
 
-    /** @return true if a jump of the preceding code goes past an offset */
-    private static boolean isSkipped(List<Instruction> preceding, int offset) {
-        return preceding.stream().anyMatch(instruction -> instruction instanceof BranchInstruction branch
-                && branch.getJumpOffset() > offset
-                || instruction instanceof Switch jumps && isSkippedBy(jumps, offset));
+    /**
+     * @return true if a loop containing the switch reads the string copied by the switch on its next iteration, before
+     *         the switch is reached again
+     */
+    private static boolean isUsedAfterLoopingBack(List<Instruction> list, int index, int variableIndex) {
+        int loopStart = list.subList(index, list.size()).stream().flatMapToInt(EcjStringSwitchReconstructor::targets)
+                .min().orElse(Integer.MAX_VALUE);
+        // The instruction before the switch is the copy of the string
+        List<Instruction> beforeCopy = list.subList(0, index - 1);
+        List<Instruction> loop = beforeCopy.stream().dropWhile(instruction -> instruction.getOffset() < loopStart).toList();
+        return isUsedAfter(loop, 0, variableIndex);
     }
 
-    private static boolean isSkippedBy(Switch jumps, int offset) {
-        int distance = offset - jumps.getOffset();
-        return jumps.getDefaultOffset() > distance || Arrays.stream(jumps.getOffsets()).anyMatch(jump -> jump > distance);
+    /** @return true if a jump of the preceding code goes past an offset */
+    private static boolean isSkipped(List<Instruction> preceding, int offset) {
+        return preceding.stream().flatMapToInt(EcjStringSwitchReconstructor::targets).anyMatch(target -> target > offset);
+    }
+
+    private static IntStream targets(Instruction instruction) {
+        if (instruction instanceof BranchInstruction branch) {
+            return IntStream.of(branch.getJumpOffset());
+        }
+        if (instruction instanceof Switch jumps) {
+            return IntStream.concat(IntStream.of(jumps.getDefaultOffset()), Arrays.stream(jumps.getOffsets()))
+                    .map(distance -> jumps.getOffset() + distance);
+        }
+        return IntStream.empty();
     }
 
     private static AStore nextStore(List<Instruction> following, int variableIndex) {

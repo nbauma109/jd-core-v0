@@ -74,4 +74,39 @@ public class StringSwitchSlots {
         }
         return r + copy.length();
     }
+
+    int readByTheLoop(int count) {
+        int r = 0;
+        int n = count;
+        String copy = "";
+        do {
+            r += copy.length();
+            switch ((copy = text).hashCode()) {
+                case 97:
+                    if (!copy.equals("a")) {
+                        break;
+                    }
+                    r++;
+                    break;
+            }
+        } while (--n > 0);
+        return r;
+    }
+
+    int inLoop(int count) {
+        int r = 0;
+        int n = count;
+        do {
+            String copy;
+            switch ((copy = text).hashCode()) {
+                case 97:
+                    if (!copy.equals("a")) {
+                        break;
+                    }
+                    r++;
+                    break;
+            }
+        } while (--n > 0);
+        return r;
+    }
 }
