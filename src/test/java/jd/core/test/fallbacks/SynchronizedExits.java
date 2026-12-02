@@ -6,7 +6,7 @@ import java.util.List;
  * The ways of leaving a 'synchronized' block: ECJ keeps the exception of its handler on the stack, and protects the
  * handler of a block ending with a 'throw' with the range of its body.
  */
-@SuppressWarnings({"java:S2696", "java:S1301", "java:S131", "java:S128", "java:S135", "java:S2445", "java:S1118"}) // the fixture
+@SuppressWarnings({"java:S2696", "java:S1301", "java:S131", "java:S128", "java:S135", "java:S2445", "java:S1118", "java:S108"}) // the fixture
 public class SynchronizedExits {
     static int count;
     final Object lock = new Object();
