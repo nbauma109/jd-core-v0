@@ -109,4 +109,41 @@ public class StringSwitchSlots {
         } while (--n > 0);
         return r;
     }
+
+    int readByTheHandler() {
+        int r = 0;
+        String copy;
+        switch ((copy = text).hashCode()) {
+            case 97:
+                if (!copy.equals("a")) {
+                    break;
+                }
+                r++;
+                break;
+        }
+        try {
+            copy = text.trim();
+        } catch (RuntimeException e) {
+            return copy.length();
+        }
+        return r + copy.length();
+    }
+
+    int inTry() {
+        int r = 0;
+        try {
+            String copy;
+            switch ((copy = text).hashCode()) {
+                case 97:
+                    if (!copy.equals("a")) {
+                        break;
+                    }
+                    r++;
+                    break;
+            }
+        } catch (RuntimeException e) {
+            return -1;
+        }
+        return r;
+    }
 }

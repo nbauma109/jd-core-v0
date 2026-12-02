@@ -92,4 +92,45 @@ public class StringSwitchSlots
     } while (j > 0);
     return i;
   }
+  
+  int readByTheHandler()
+  {
+    int i = 0;
+    String str;
+    switch ((str = this.text).hashCode())
+    {
+    case 97: 
+      if (str.equals("a")) {
+        i++;
+      }
+      break;
+    }
+    try
+    {
+      str = this.text.trim();
+    }
+    catch (RuntimeException localRuntimeException)
+    {
+      return str.length();
+    }
+    return i + str.length();
+  }
+  
+  int inTry()
+  {
+    int i = 0;
+    try
+    {
+      switch (this.text)
+      {
+      case "a": 
+        i++;
+      }
+    }
+    catch (RuntimeException localRuntimeException)
+    {
+      return -1;
+    }
+    return i;
+  }
 }
