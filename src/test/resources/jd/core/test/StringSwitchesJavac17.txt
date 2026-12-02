@@ -156,4 +156,44 @@
 /*     */     }
 /* 157 */     return 2;
 /*     */   }
+/*     */   
+/*     */   static int hashed(int k)
+/*     */   {
+/*     */     String text;
+/* 163 */     switch ((text = name(k)).hashCode()) {
+/*     */     case 97: 
+/* 165 */       return 1;
+/*     */     }
+/* 167 */     return text.length();
+/*     */   }
+/*     */   
+/*     */   static int equalityAfterDispatch(int k)
+/*     */   {
+/* 172 */     String text = name(k);
+/* 173 */     String other = name(k + 1);
+/* 174 */     switch (text) {
+/*     */     case "a": 
+/* 176 */       if (other.equals("x")) {
+/* 177 */         return 1;
+/*     */       }
+/* 179 */       return 2;
+/*     */     case "b": 
+/* 181 */       return other.equals("y") ? 3 : 4;
+/*     */     }
+/* 183 */     return 5;
+/*     */   }
+/*     */   
+/*     */   static int equalityTernary(int k)
+/*     */   {
+/* 188 */     String text = name(k);
+/* 189 */     String other = name(k + 1);
+/* 190 */     switch (text) {
+/*     */     case "a": 
+/* 192 */       k++;
+/* 193 */       break;
+/*     */     default: 
+/* 195 */       k--;
+/*     */     }
+/* 197 */     return other.equals("z") ? 6 : k;
+/*     */   }
 /*     */ }

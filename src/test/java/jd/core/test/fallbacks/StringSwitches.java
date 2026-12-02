@@ -157,4 +157,43 @@ public class StringSwitches {
                 return 2;
         }
     }
+
+    static int hashed(int k) {
+        String text;
+        switch ((text = name(k)).hashCode()) {
+            case 97:
+                return 1;
+            default:
+                return text.length();
+        }
+    }
+
+    static int equalityAfterDispatch(int k) {
+        String text = name(k);
+        String other = name(k + 1);
+        switch (text) {
+            case "a":
+                if (other.equals("x")) {
+                    return 1;
+                }
+                return 2;
+            case "b":
+                return other.equals("y") ? 3 : 4;
+            default:
+                return 5;
+        }
+    }
+
+    static int equalityTernary(int k) {
+        String text = name(k);
+        String other = name(k + 1);
+        switch (text) {
+            case "a":
+                k++;
+                break;
+            default:
+                k--;
+        }
+        return other.equals("z") ? 6 : k;
+    }
 }

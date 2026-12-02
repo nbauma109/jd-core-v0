@@ -1,14 +1,20 @@
 package jd.core.process.analyzer.util;
 
+import java.util.List;
+
 import org.apache.bcel.classfile.ConstantCP;
 import org.apache.bcel.classfile.ConstantNameAndType;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
+import jd.core.model.instruction.bytecode.instruction.ALoad;
+import jd.core.model.instruction.bytecode.instruction.BranchInstruction;
+import jd.core.model.instruction.bytecode.instruction.Goto;
 import jd.core.model.instruction.bytecode.instruction.IfInstruction;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.Invokevirtual;
 import jd.core.model.instruction.bytecode.instruction.Ldc;
+import jd.core.model.instruction.bytecode.instruction.Switch;
 
 /** The instructions of the switches on strings compiled by ECJ. */
 public final class EcjStringSwitchUtil {
@@ -22,11 +28,39 @@ public final class EcjStringSwitchUtil {
                 ? invoke.getObjectref() : null;
     }
 
-    /** @return the index of the string constant the instruction jumps for, if it compares a string to it, -1 otherwise */
-    public static int testedString(ClassFile classFile, Instruction instruction) {
+    /**
+     * @return the index of the string constant the instruction jumps for, if it compares the string in the local variable
+     *         to it, -1 otherwise
+     */
+    public static int testedString(ClassFile classFile, Instruction instruction, int variableIndex) {
         return instruction instanceof IfInstruction test && test.getValue() instanceof Invokevirtual invoke
                 && "java/lang/String.equals(Ljava/lang/Object;)Z".equals(describe(classFile, invoke))
+                && invoke.getObjectref() instanceof ALoad load && load.getIndex() == variableIndex
                 && invoke.getArgs().get(0) instanceof Ldc ldc ? ldc.getIndex() : -1;
+    }
+
+    /**
+     * @return the instructions following the switch on the hash code of the string in the variable, which test the
+     *         strings and jump to the cases: they end where the first case starts
+     */
+    public static List<Instruction> dispatch(ClassFile classFile, List<Instruction> list, int switchIndex, int variableIndex) {
+        int defaultOffset = list.get(switchIndex).getOffset() + ((Switch) list.get(switchIndex)).getDefaultOffset();
+        int firstCase = Integer.MAX_VALUE;
+        int length = 0;
+
+        for (Instruction instruction : list.subList(switchIndex + 1, list.size())) {
+            if (instruction.getOffset() >= firstCase) {
+                break;
+            }
+            if (testedString(classFile, instruction, variableIndex) != -1) {
+                firstCase = Math.min(firstCase, ((BranchInstruction) instruction).getJumpOffset());
+            } else if (!(instruction instanceof Goto jump && jump.getJumpOffset() == defaultOffset)) {
+                break;
+            }
+            length++;
+        }
+
+        return list.subList(switchIndex + 1, switchIndex + 1 + length);
     }
 
     /** @return the class, the name and the descriptor of the method called */

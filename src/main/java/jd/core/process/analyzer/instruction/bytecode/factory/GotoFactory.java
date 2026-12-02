@@ -52,6 +52,7 @@ import static org.apache.bcel.Const.WIDE;
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.Method;
 import jd.core.model.instruction.bytecode.ByteCodeConstants;
+import jd.core.model.instruction.bytecode.instruction.AStore;
 import jd.core.model.instruction.bytecode.instruction.DupLoad;
 import jd.core.model.instruction.bytecode.instruction.BranchInstruction;
 import jd.core.model.instruction.bytecode.instruction.Goto;
@@ -291,9 +292,11 @@ public class GotoFactory implements InstructionFactory
     /** @return true if the instruction tests a string of the last switch on the hash codes of strings, built by ECJ */
     private static boolean isStringDispatchTest(ClassFile classFile, List<Instruction> list, Instruction instruction)
     {
-        return list.stream().filter(Switch.class::isInstance).reduce((first, last) -> last)
-                .filter(sw -> EcjStringSwitchUtil.hashedObject(classFile, ((Switch) sw).getKey()) instanceof DupLoad)
-                .isPresent() && EcjStringSwitchUtil.testedString(classFile, instruction) != -1;
+        int index = IntStream.range(0, list.size()).filter(i -> list.get(i) instanceof Switch).reduce((first, last) -> last)
+                .orElse(0);
+        return index > 0 && list.get(index - 1) instanceof AStore store
+                && EcjStringSwitchUtil.hashedObject(classFile, ((Switch) list.get(index)).getKey()) instanceof DupLoad
+                && EcjStringSwitchUtil.dispatch(classFile, list, index, store.getIndex()).contains(instruction);
     }
 
     /** The selector of the last switch on patterns, whose cases may be restarted. */

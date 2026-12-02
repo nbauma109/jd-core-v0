@@ -32,36 +32,32 @@ public final class EcjStringSwitchReconstructor {
     }
 
     public static void reconstruct(ClassFile classFile, Method method, List<Instruction> list) {
-        for (int index = list.size() - 1; index > 0; index--) {
+        for (int index = list.size() - 1; index > 1; index--) {
             if (list.get(index) instanceof Switch hashSwitch
-                    && EcjStringSwitchUtil.hashedObject(classFile, hashSwitch.getKey()) instanceof DupLoad hashed) {
-                replace(classFile, method.getLocalVariables(), list, index, hashed.getDupStore(), hashSwitch);
+                    && EcjStringSwitchUtil.hashedObject(classFile, hashSwitch.getKey()) instanceof DupLoad hashed
+                    && list.get(index - 1) instanceof AStore store) {
+                List<Instruction> tests = EcjStringSwitchUtil.dispatch(classFile, list, index, store.getIndex());
+                if (!tests.isEmpty()) {
+                    replace(classFile, method.getLocalVariables(), list, index, hashed.getDupStore(), store, tests);
+                }
             }
         }
     }
 
     private static void replace(ClassFile classFile, LocalVariables localVariables, List<Instruction> list, int index,
-            DupStore dupStore, Switch hashSwitch) {
-        int defaultOffset = hashSwitch.getOffset() + hashSwitch.getDefaultOffset();
-        List<Instruction> following = list.subList(index + 1, list.size());
-        // The tests of the strings, followed by the jump to "default" for the last one of each hash code
-        long length = following.stream().takeWhile(instruction -> EcjStringSwitchUtil.testedString(classFile, instruction) != -1
-                || instruction instanceof Goto jump && jump.getJumpOffset() == defaultOffset).count();
-        List<Instruction> tests = following.subList(0, (int) length);
-        int[] keys = tests.stream().mapToInt(test -> EcjStringSwitchUtil.testedString(classFile, test))
+            DupStore dupStore, AStore store, List<Instruction> tests) {
+        Switch hashSwitch = (Switch) list.get(index);
+        int[] keys = tests.stream().mapToInt(test -> EcjStringSwitchUtil.testedString(classFile, test, store.getIndex()))
                 .filter(key -> key != -1).toArray();
-        int[] offsets = tests.stream().filter(BranchInstruction.class::isInstance).filter(test -> !(test instanceof Goto))
+        int[] offsets = tests.stream().filter(test -> !(test instanceof Goto))
                 .mapToInt(test -> ((BranchInstruction) test).getJumpOffset() - hashSwitch.getOffset()).toArray();
 
-        int start = list.indexOf(dupStore);
-        // The string is copied right after being loaded
-        AStore store = (AStore) list.get(start + 1);
         localVariables.removeLocalVariableWithIndexAndOffset(store.getIndex(), store.getOffset());
 
         StringSwitch stringSwitch = new StringSwitch(hashSwitch.getOffset(), hashSwitch.getLineNumber(),
                 dupStore.getObjectref(), hashSwitch.getDefaultOffset(), offsets, keys);
         tests.clear();
         list.set(index, stringSwitch);
-        list.subList(start, index).clear();
+        list.subList(list.indexOf(dupStore), index).clear();
     }
 }
