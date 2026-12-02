@@ -102,6 +102,13 @@ public class LocalVariable
         }
     }
 
+    /** Forgets the part of the range preceding an offset. */
+    public void startAt(int offset)
+    {
+        this.setLength(this.getStartPc() + this.getLength() - offset);
+        this.setStartPc(offset);
+    }
+
     @Override
     public String toString()
     {

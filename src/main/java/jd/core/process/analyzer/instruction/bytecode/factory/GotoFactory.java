@@ -52,6 +52,8 @@ import static org.apache.bcel.Const.WIDE;
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.Method;
 import jd.core.model.instruction.bytecode.ByteCodeConstants;
+import jd.core.model.instruction.bytecode.instruction.AStore;
+import jd.core.model.instruction.bytecode.instruction.DupLoad;
 import jd.core.model.instruction.bytecode.instruction.BranchInstruction;
 import jd.core.model.instruction.bytecode.instruction.Goto;
 import jd.core.model.instruction.bytecode.instruction.PatternSwitchSelector;
@@ -59,6 +61,7 @@ import jd.core.model.instruction.bytecode.instruction.Switch;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.TernaryOpStore;
 import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
+import jd.core.process.analyzer.util.EcjStringSwitchUtil;
 
 public class GotoFactory implements InstructionFactory
 {
@@ -86,8 +89,12 @@ public class GotoFactory implements InstructionFactory
         } else if (!stack.isEmpty() && !list.isEmpty()
                 && !(assignsOrReturns && startsSwitchBranch(list, offset + 3)
                         && isFollowedByThrowingBranchOnly(code, offset, value))) {
-            generateTernaryOpStore(
-                list, listForAnalyze, stack, code, offset, value, assignsOrReturns);
+            TernaryOpStore tos = generateTernaryOpStore(
+                classFile, list, stack, code, offset, value, assignsOrReturns);
+            if (tos != null) {
+                list.add(tos);
+                listForAnalyze.add(tos);
+            }
         }
 
         list.add(new Goto(opcode, offset, lineNumber, value));
@@ -197,8 +204,9 @@ public class GotoFactory implements InstructionFactory
         return pos + (short) ((code[pos + 1] & 255) << 8 | code[pos + 2] & 255) == target;
     }
 
-    private static void generateTernaryOpStore(
-        List<Instruction> list, List<Instruction> listForAnalyze,
+    /** @return the instruction storing the first value of a ternary operator, null if the jump is not the one of such an operator */
+    private static TernaryOpStore generateTernaryOpStore(
+        ClassFile classFile, List<Instruction> list,
         Deque<Instruction> stack, byte[] code, int offset, int value, boolean assignsOrReturns)
     {
         int i = list.size();
@@ -211,7 +219,12 @@ public class GotoFactory implements InstructionFactory
                     && (assignsOrReturns || sw.getKey() instanceof PatternSwitchSelector))
             {
                 // The values left on the stack belong to the cases of a switch expression
-                return;
+                return null;
+            }
+
+            if (isStringDispatchTest(classFile, list, previousInstruction)) {
+                // The jump ends the first case following the tests of the strings
+                return null;
             }
 
             Switch active = activeSwitch(list);
@@ -220,14 +233,12 @@ public class GotoFactory implements InstructionFactory
                 && !endsSwitchBranch(list, (BranchInstruction) previousInstruction, offset, stack.peek()))
             {
                 // Gestion de l'operateur ternaire
-                TernaryOpStore tos = newTernaryOpStore(
+                return newTernaryOpStore(
                     code, offset, secondValueEnd(list, code, offset, offset+value), stack.pop());
-
-                list.add(tos);
-                listForAnalyze.add(tos);
-                return;
             }
         }
+
+        return null;
     }
 
     /**
@@ -276,6 +287,16 @@ public class GotoFactory implements InstructionFactory
         return branch.getJumpOffset() <= offset
             && lastSwitchOffset < branch.getOffset()
             && branch.getOffset() < value.getOffset();
+    }
+
+    /** @return true if the instruction tests a string of the last switch on the hash codes of strings, built by ECJ */
+    private static boolean isStringDispatchTest(ClassFile classFile, List<Instruction> list, Instruction instruction)
+    {
+        int index = IntStream.range(0, list.size()).filter(i -> list.get(i) instanceof Switch).reduce((first, last) -> last)
+                .orElse(0);
+        return index > 0 && list.get(index - 1) instanceof AStore store
+                && EcjStringSwitchUtil.hashedObject(classFile, ((Switch) list.get(index)).getKey()) instanceof DupLoad
+                && EcjStringSwitchUtil.dispatch(classFile, list, index, store.getIndex()).contains(instruction);
     }
 
     /** The selector of the last switch on patterns, whose cases may be restarted. */

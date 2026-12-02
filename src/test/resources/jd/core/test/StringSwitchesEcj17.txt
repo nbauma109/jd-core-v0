@@ -1,0 +1,254 @@
+/*     */ package jd.core.test.fallbacks;
+/*     */ 
+/*     */ 
+/*     */ public class StringSwitches
+/*     */ {
+/*     */   static int failures;
+/*     */   
+/*   8 */   static StringBuilder log = new StringBuilder();
+/*     */   
+/*     */   static int work(int i) {
+/*  11 */     if ((failures & i) != 0) {
+/*  12 */       throw new IllegalStateException("w" + i);
+/*     */     }
+/*  14 */     log.append(i);
+/*  15 */     return i;
+/*     */   }
+/*     */   
+/*     */   static String name(int k) {
+/*  19 */     return k == 0 ? "a" : k == 1 ? "b" : k == 2 ? "Aa" : k == 3 ? "BB" : "zz";
+/*     */   }
+/*     */   
+/*     */   static int returned(int k) {
+/*  23 */     return switch (name(k)) {
+/*  24 */       case "a" -> 1;
+/*  25 */       case "b" -> work(2);
+/*  26 */       default -> 4;
+/*     */     };
+/*     */   }
+/*     */   
+/*     */   static int assigned(int k) {
+/*  31 */     int r = switch (name(k)) {
+/*  32 */       case "a" -> 1;
+/*  33 */       case "b" -> 2;
+/*  34 */       default -> 4;
+/*     */     };
+/*  36 */     return r;
+/*     */   }
+/*     */   
+/*     */   static int throwing(int k) {
+/*  40 */     return switch (name(k)) {
+/*  41 */       case "a" -> 1;
+/*  42 */       case "b" -> 2;
+/*  43 */       default -> throw new IllegalArgumentException();
+/*     */     };
+/*     */   }
+/*     */   
+/*     */   static int conditional(int k) {
+/*  48 */     return switch (name(k)) {
+/*  49 */       case "a" -> k > 0 ? 1 : 2;
+/*  50 */       default -> 4;
+/*     */     };
+/*     */   }
+/*     */   
+/*     */   static int statement(int k) {
+/*  55 */     int r = 0;
+/*  56 */     switch (name(k)) {
+/*     */     case "a": 
+/*  58 */       r = 1;
+/*  59 */       break;
+/*     */     case "b": 
+/*  61 */       r = 2;
+/*  62 */       break;
+/*     */     default: 
+/*  64 */       r = 4;
+/*     */     }
+/*  66 */     return r;
+/*     */   }
+/*     */   
+/*     */   static int withoutDefault(int k) {
+/*  70 */     int r = 0;
+/*  71 */     switch (name(k)) {
+/*     */     case "a": 
+/*  73 */       r = 1;
+/*  74 */       break;
+/*     */     case "b": 
+/*  76 */       r = 2;
+/*     */     }
+/*     */     
+/*  79 */     return r;
+/*     */   }
+/*     */   
+/*     */   static int fallingThrough(int k) {
+/*  83 */     int r = 0;
+/*  84 */     switch (name(k)) {
+/*     */     case "a": 
+/*  86 */       r = 1;
+/*     */     case "b": 
+/*  88 */       r += 2;
+/*  89 */       break;
+/*     */     default: 
+/*  91 */       r = 4;
+/*     */     }
+/*  93 */     return r;
+/*     */   }
+/*     */   
+/*     */   static int sameHash(int k) {
+/*  97 */     int r = 0;
+/*  98 */     switch (name(k)) {
+/*     */     case "Aa": 
+/* 100 */       r = 1;
+/* 101 */       break;
+/*     */     case "BB": 
+/* 103 */       r = 2;
+/* 104 */       break;
+/*     */     default: 
+/* 106 */       r = 4;
+/*     */     }
+/* 108 */     return r;
+/*     */   }
+/*     */   
+/*     */   static void effects(int k) {
+/* 112 */     switch (name(k)) {
+/* 113 */     case "a":  work(1); break;
+/* 114 */     default:  work(2);
+/*     */     }
+/*     */   }
+/*     */   
+/*     */   static int emptyCase(int k) {
+/* 119 */     int r = 0;
+/* 120 */     switch (name(k))
+/*     */     {
+/*     */ 
+/*     */     case "b": 
+/* 124 */       r = 2;
+/* 125 */       break;
+/*     */     default: 
+/* 127 */       r = 4;  case "a":  break; }
+/*     */     
+/* 129 */     return r;
+/*     */   }
+/*     */   
+/*     */   static int conditionalCase(int k) {
+/* 133 */     int r = 0;
+/* 134 */     switch (name(k)) {
+/*     */     case "a": 
+/* 136 */       if (k > 0) {
+/* 137 */         r = 1;
+/*     */       }
+/* 139 */       break;
+/*     */     case "b": 
+/* 141 */       if (name(k).isEmpty()) {
+/* 142 */         r = 2;
+/*     */       }
+/* 144 */       break;
+/*     */     default: 
+/* 146 */       r = 4;
+/*     */     }
+/* 148 */     return r;
+/*     */   }
+/*     */   
+/*     */   static int lengths(int k) {
+/* 152 */     StringBuilder builder = new StringBuilder(name(k));
+/* 153 */     switch (builder.length()) {
+/*     */     case 1: 
+/* 155 */       return 1;
+/*     */     }
+/* 157 */     return 2;
+/*     */   }
+/*     */   
+/*     */   static int hashed(int k)
+/*     */   {
+/*     */     String text;
+/* 163 */     switch ((text = name(k)).hashCode()) {
+/*     */     case 97: 
+/* 165 */       return 1;
+/*     */     }
+/* 167 */     return text.length();
+/*     */   }
+/*     */   
+/*     */   static int equalityAfterDispatch(int k)
+/*     */   {
+/* 172 */     String text = name(k);
+/* 173 */     String other = name(k + 1);
+/* 174 */     switch (text) {
+/*     */     case "a": 
+/* 176 */       if (other.equals("x")) {
+/* 177 */         return 1;
+/*     */       }
+/* 179 */       return 2;
+/*     */     case "b": 
+/* 181 */       return other.equals("y") ? 3 : 4;
+/*     */     }
+/* 183 */     return 5;
+/*     */   }
+/*     */   
+/*     */   static int equalityTernary(int k)
+/*     */   {
+/* 188 */     String text = name(k);
+/* 189 */     String other = name(k + 1);
+/* 190 */     switch (text) {
+/*     */     case "a": 
+/* 192 */       k++;
+/* 193 */       break;
+/*     */     default: 
+/* 195 */       k--;
+/*     */     }
+/* 197 */     return other.equals("z") ? 6 : k;
+/*     */   }
+/*     */   
+/*     */   static int hashedEquality(int k) {
+/*     */     String text;
+/* 202 */     switch ((text = name(k)).hashCode()) {
+/*     */     case 97: 
+/* 204 */       if (text.equals("a")) {
+/* 205 */         return 1;
+/*     */       }
+/* 207 */       return 2;
+/*     */     }
+/* 209 */     return 3;
+/*     */   }
+/*     */   
+/*     */   static int mismatchedHash(int k)
+/*     */   {
+/* 214 */     int r = 3;
+/*     */     String text;
+/* 216 */     switch ((text = name(k)).hashCode()) {
+/*     */     case 98: 
+/* 218 */       if (text.equals("a"))
+/*     */       {
+/*     */ 
+/* 221 */         r = 1; }
+/*     */       break;
+/*     */     }
+/* 224 */     return r;
+/*     */   }
+/*     */   
+/*     */   static int classConstant(int k) {
+/* 228 */     int r = 3;
+/*     */     String text;
+/* 230 */     switch ((text = name(k)).hashCode()) {
+/*     */     case 97: 
+/* 232 */       if (text.equals(String.class))
+/*     */       {
+/*     */ 
+/* 235 */         r = 1; }
+/*     */       break;
+/*     */     }
+/* 238 */     return r;
+/*     */   }
+/*     */   
+/*     */   static int usedAfterDispatch(int k) {
+/* 242 */     int r = 3;
+/*     */     String text;
+/* 244 */     switch ((text = name(k)).hashCode()) {
+/*     */     case 97: 
+/* 246 */       if (text.equals("a"))
+/*     */       {
+/*     */ 
+/* 249 */         r = text.length(); }
+/*     */       break;
+/*     */     }
+/* 252 */     return r + text.length();
+/*     */   }
+/*     */ }

@@ -146,6 +146,37 @@ public class LocalVariables
         return false;
     }
 
+    /**
+     * Removes a variable the compiler has made. Without debug information on a slot, a single variable may cover a
+     * synthetic variable and an earlier variable using the same slot: that variable must be kept.
+     */
+    public void removeSyntheticLocalVariable(int index, int offset, int definitionOffset)
+    {
+        LocalVariable lv = getLocalVariableWithIndexAndOffset(index, offset);
+        if (lv != null && lv.getStartPc() >= definitionOffset) {
+            removeLocalVariableWithIndexAndOffset(index, offset);
+        }
+    }
+
+    /**
+     * Removes the variable the compiler has made to copy a value. Without debug information on a slot, its variable may
+     * also cover a later one using the same slot: that part is kept, with the type of the later variable.
+     */
+    public void removeCopyLocalVariable(ClassFile classFile, StoreInstruction copy, StoreInstruction reuse)
+    {
+        LocalVariable lv = getLocalVariableWithIndexAndOffset(copy.getIndex(), copy.getOffset());
+        if (reuse == null || lv.getStartPc() < copy.getOffset()
+                || reuse.getOffset() >= lv.getStartPc() + lv.getLength()) {
+            removeSyntheticLocalVariable(copy.getIndex(), copy.getOffset(), copy.getOffset());
+            return;
+        }
+        lv.startAt(reuse.getOffset());
+        String signature = reuse.getReturnedSignature(classFile, this);
+        if (signature != null) {
+            lv.setSignatureIndex(classFile.getConstantPool().addConstantUtf8(signature));
+        }
+    }
+
     public void removeLocalVariableWithIndexAndOffset(int index, int offset)
     {
         int length = this.listOfLocalVariables.size();

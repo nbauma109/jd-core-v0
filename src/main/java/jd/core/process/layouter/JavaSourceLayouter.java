@@ -19,6 +19,7 @@ package jd.core.process.layouter;
 
 import org.apache.bcel.Const;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -609,6 +610,16 @@ public class JavaSourceLayouter
                         preferences, layoutBlockList, classFile, method, instructions);
                 layoutBlockList.add(new CaseBlockEndLayoutBlock(needBrackets));
             }
+        }
+
+        // The cases jumping to the end of the switch, after the default one, are then without code
+        if (firstIndex < length && pairs[length - 1].getInstructions() == null && fs.getPatternSelector() == null
+                && Arrays.stream(pairs, 0, firstIndex).anyMatch(FastSwitch.Pair::isDefault)) {
+            layoutBlockList.add(new CaseLayoutBlock(tagCase, classFile, method, fs, firstIndex, length - 1));
+            layoutBlockList.add(new CaseBlockStartLayoutBlock(false));
+            createBlocks(preferences, layoutBlockList, classFile, method, List.of(new FastInstruction(
+                    FastConstants.GOTO_BREAK, pairs[length - 1].getOffset(), Instruction.UNKNOWN_LINE_NUMBER, null)));
+            layoutBlockList.add(new CaseBlockEndLayoutBlock(false));
         }
 
         BlockLayoutBlock sbelb = new SwitchBlockEndLayoutBlock();

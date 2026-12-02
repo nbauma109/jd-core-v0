@@ -1,0 +1,151 @@
+package jd.core.test.fallbacks;
+
+public class StringSwitchSlots
+{
+  private String text = " a ";
+  
+  int string(int paramInt)
+  {
+    int i = paramInt;
+    switch (this.text)
+    {
+    case "a": 
+      i = 1;
+    }
+    String str = this.text.trim(); return i + str.length();
+  }
+  
+  int number(int paramInt)
+  {
+    int i = paramInt;
+    switch (this.text)
+    {
+    case "a": 
+      i = 1;
+    }
+    Integer str = Integer.valueOf(paramInt); return i + str.intValue();
+  }
+  
+  int reassigned(int paramInt)
+  {
+    int i = paramInt;
+    String str;
+    switch ((str = this.text).hashCode())
+    {
+    case 97: 
+      if (str.equals("a")) {
+        i = 1;
+      }
+      break;
+    }
+    str = str.trim(); return i + str.length();
+  }
+  
+  int conditionallyReassigned(int paramInt)
+  {
+    int i = paramInt;
+    String str;
+    switch ((str = this.text).hashCode())
+    {
+    case 97: 
+      if (str.equals("a")) {
+        i = 1;
+      }
+      break;
+    }
+    if (paramInt > 0) {
+      str = "";
+    }
+    return i + str.length();
+  }
+  
+  int readByTheLoop(int paramInt)
+  {
+    int i = 0; int j = paramInt; String str = "";
+    do
+    {
+      i += str.length();
+      switch ((str = this.text).hashCode())
+      {
+      case 97: 
+        if (str.equals("a")) {
+          i++;
+        }
+        break;
+      }
+      j--;
+    } while (j > 0);
+    return i;
+  }
+  
+  int inLoop(int paramInt)
+  {
+    int i = 0; int j = paramInt;
+    do
+    {
+      switch (this.text)
+      {
+      case "a": 
+        i++;
+      }
+      j--;
+    } while (j > 0);
+    return i;
+  }
+  
+  int readByTheHandler()
+  {
+    int i = 0;
+    String str;
+    switch ((str = this.text).hashCode())
+    {
+    case 97: 
+      if (str.equals("a")) {
+        i++;
+      }
+      break;
+    }
+    try
+    {
+      str = this.text.trim();
+    }
+    catch (RuntimeException localRuntimeException)
+    {
+      return str.length();
+    }
+    return i + str.length();
+  }
+  
+  int inTry()
+  {
+    int i = 0;
+    try
+    {
+      switch (this.text)
+      {
+      case "a": 
+        i++;
+      }
+    }
+    catch (RuntimeException localRuntimeException)
+    {
+      return -1;
+    }
+    return i;
+  }
+  
+  int readByAnIndex(int[] paramArrayOfInt)
+  {
+    int i = 0;
+    String str;
+    switch ((str = this.text).hashCode())
+    {
+    case 97: 
+      if (str.equals("a")) {
+        i++;
+      }
+      break;
+    }
+    return i + paramArrayOfInt[str.length()];
+  }
+}

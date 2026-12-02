@@ -89,6 +89,7 @@ import jd.core.model.instruction.bytecode.instruction.Return;
 import jd.core.model.instruction.bytecode.instruction.ReturnAddressLoad;
 import jd.core.model.instruction.bytecode.instruction.ReturnInstruction;
 import jd.core.model.instruction.bytecode.instruction.StoreInstruction;
+import jd.core.model.instruction.bytecode.instruction.StringSwitch;
 import jd.core.model.instruction.bytecode.instruction.Switch;
 import jd.core.model.instruction.bytecode.instruction.TableSwitch;
 import jd.core.model.instruction.fast.FastConstants;
@@ -4470,7 +4471,8 @@ public final class FastInstructionListBuilder {
         }
 
         // SWITCH or SWITCH_ENUM ?
-        int switchOpcode = analyzeSwitchType(classFile, ls.getKey(), pairs);
+        int switchOpcode = ls instanceof StringSwitch ? FastConstants.SWITCH_STRING
+                : analyzeSwitchType(classFile, ls.getKey(), pairs);
 
         // SWITCH or Eclipse SWITCH_STRING ?
         if (classFile.getMajorVersion() >= 51 && switchOpcode == FastConstants.SWITCH
@@ -4785,25 +4787,13 @@ public final class FastInstructionListBuilder {
         }
 
         // Remove synthetic local variable integer
-        removeSyntheticLocalVariable(localVariables, tsKeyIloadIndex, s.getKey().getOffset(), astore.getOffset());
+        localVariables.removeSyntheticLocalVariable(tsKeyIloadIndex, s.getKey().getOffset(), astore.getOffset());
         // Remove synthetic local variable string
-        removeSyntheticLocalVariable(localVariables, astore.getIndex(), astore.getOffset(), astore.getOffset());
+        localVariables.removeSyntheticLocalVariable(astore.getIndex(), astore.getOffset(), astore.getOffset());
         // Replace switch test
         s.setKey(astore.getValueref());
 
         return true;
-    }
-
-    /**
-     * Without debug information on a slot, a single variable may cover a synthetic variable of the switch and an
-     * earlier variable using the same slot, such as the iterator of a preceding loop: that variable must be kept.
-     */
-    private static void removeSyntheticLocalVariable(LocalVariables localVariables, int index, int offset,
-            int definitionOffset) {
-        LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(index, offset);
-        if (lv != null && lv.getStartPc() >= definitionOffset) {
-            localVariables.removeLocalVariableWithIndexAndOffset(index, offset);
-        }
     }
 
     private static boolean analyzeSwitchStringTestInstructions(ConstantPool constants, ConstantCP cmr,
