@@ -682,7 +682,7 @@ public final class FastInstructionListBuilder {
 
             // Replace 'astore localTestSynchronize1'
             list.set(index - 2, fastSynchronized);
-        } else if (instruction.getOpcode() == Const.MONITOREXIT) {
+        } else if (instruction.getOpcode() == Const.MONITOREXIT && !returnsFromBlock(list, index, fce.getTryFromOffset())) {
             if (list.get(--index).getOpcode() == Const.MONITORENTER) {
                 // Cas particulier des blocks synchronises vides avec le
                 // jdk 1.1.8.
@@ -959,6 +959,19 @@ public final class FastInstructionListBuilder {
             // Extract monitor
             fastSynchronized.setMonitor(formatAndExtractMonitor(list, index));
         }
+    }
+
+    /**
+     * A block starting with a 'monitorexit' is not empty if the return following the monitor exits returns a value
+     * computed in the block, such as the one of a block nested in another 'synchronized' block.
+     */
+    private static boolean returnsFromBlock(List<Instruction> list, int index, int tryFromOffset) {
+        int exitOffset = list.get(index).getOffset();
+        return list.stream().skip(index).dropWhile(instruction -> instruction.getOpcode() == Const.MONITOREXIT).findFirst()
+                .filter(instruction -> instruction instanceof ReturnInstruction returned
+                        && returned.getValueref().getOffset() >= tryFromOffset
+                        && returned.getValueref().getOffset() < exitOffset)
+                .isPresent();
     }
 
     private static Instruction formatAndExtractMonitor(List<Instruction> list, int index) {
