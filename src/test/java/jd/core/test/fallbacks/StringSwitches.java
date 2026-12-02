@@ -209,4 +209,18 @@ public class StringSwitches {
                 return 3;
         }
     }
+
+    static int mismatchedHash(int k) {
+        int r = 3;
+        String text;
+        switch ((text = name(k)).hashCode()) {
+            case 98:
+                if (!text.equals("a")) {
+                    break;
+                }
+                r = 1;
+                break;
+        }
+        return r;
+    }
 }

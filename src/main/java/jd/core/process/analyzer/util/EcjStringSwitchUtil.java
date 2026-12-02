@@ -1,9 +1,11 @@
 package jd.core.process.analyzer.util;
 
 import java.util.List;
+import java.util.stream.IntStream;
 
 import org.apache.bcel.classfile.ConstantCP;
 import org.apache.bcel.classfile.ConstantNameAndType;
+import org.apache.bcel.classfile.ConstantString;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
@@ -15,6 +17,8 @@ import jd.core.model.instruction.bytecode.instruction.IfInstruction;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.Invokevirtual;
 import jd.core.model.instruction.bytecode.instruction.Ldc;
+import jd.core.model.instruction.bytecode.instruction.LookupSwitch;
+import jd.core.model.instruction.bytecode.instruction.TableSwitch;
 import jd.core.model.instruction.bytecode.instruction.Switch;
 
 /** The instructions of the switches on strings compiled by ECJ. */
@@ -62,8 +66,29 @@ public final class EcjStringSwitchUtil {
 
         List<Instruction> dispatch = list.subList(switchIndex + 1, switchIndex + 1 + length);
         // The tests of the strings of each hash code end with the jump to "default"
+        Switch hashSwitch = (Switch) list.get(switchIndex);
         long jumps = dispatch.stream().filter(Goto.class::isInstance).count();
-        return jumps == ((Switch) list.get(switchIndex)).getOffsets().length ? dispatch : List.of();
+        boolean complete = jumps == hashSwitch.getOffsets().length && dispatch.stream()
+                .filter(test -> testedString(classFile, test, variableIndex) != -1)
+                .allMatch(test -> hashOfTest(classFile, hashSwitch, test) == literalHash(classFile, test));
+        return complete ? dispatch : List.of();
+    }
+
+    /** @return the hash code of the string constant tested by the instruction */
+    private static int literalHash(ClassFile classFile, Instruction test) {
+        ConstantPool constants = classFile.getConstantPool();
+        Ldc ldc = (Ldc) ((Invokevirtual) ((IfInstruction) test).getValue()).getArgs().get(0);
+        return constants.getConstantUtf8(((ConstantString) constants.getConstantValue(ldc.getIndex())).getStringIndex())
+                .hashCode();
+    }
+
+    /** @return the hash code of the case of the switch leading to the instruction */
+    private static int hashOfTest(ClassFile classFile, Switch hashSwitch, Instruction test) {
+        int[] offsets = hashSwitch.getOffsets();
+        int block = IntStream.range(0, offsets.length)
+                .filter(i -> hashSwitch.getOffset() + offsets[i] <= test.getOffset())
+                .reduce((first, second) -> offsets[second] > offsets[first] ? second : first).orElse(0);
+        return hashSwitch instanceof LookupSwitch lookup ? lookup.getKey(block) : ((TableSwitch) hashSwitch).getLow() + block;
     }
 
     /** @return the class, the name and the descriptor of the method called */

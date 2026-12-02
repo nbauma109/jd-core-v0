@@ -208,4 +208,19 @@
 /*     */     }
 /* 209 */     return 3;
 /*     */   }
+/*     */   
+/*     */   static int mismatchedHash(int k)
+/*     */   {
+/* 214 */     int r = 3;
+/*     */     String text;
+/* 216 */     switch ((text = name(k)).hashCode()) {
+/*     */     case 98: 
+/* 218 */       if (text.equals("a"))
+/*     */       {
+/*     */ 
+/* 221 */         r = 1; }
+/*     */       break;
+/*     */     }
+/* 224 */     return r;
+/*     */   }
 /*     */ }
