@@ -237,4 +237,18 @@ public class StringSwitches {
         }
         return r;
     }
+
+    static int usedAfterDispatch(int k) {
+        int r = 3;
+        String text;
+        switch ((text = name(k)).hashCode()) {
+            case 97:
+                if (!text.equals("a")) {
+                    break;
+                }
+                r = text.length();
+                break;
+        }
+        return r + text.length();
+    }
 }

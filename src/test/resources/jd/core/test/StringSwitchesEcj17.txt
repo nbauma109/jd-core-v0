@@ -237,4 +237,18 @@
 /*     */     }
 /* 238 */     return r;
 /*     */   }
+/*     */   
+/*     */   static int usedAfterDispatch(int k) {
+/* 242 */     int r = 3;
+/*     */     String text;
+/* 244 */     switch ((text = name(k)).hashCode()) {
+/*     */     case 97: 
+/* 246 */       if (text.equals("a"))
+/*     */       {
+/*     */ 
+/* 249 */         r = text.length(); }
+/*     */       break;
+/*     */     }
+/* 252 */     return r + text.length();
+/*     */   }
 /*     */ }

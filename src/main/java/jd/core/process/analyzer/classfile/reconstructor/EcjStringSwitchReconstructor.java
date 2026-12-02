@@ -5,6 +5,7 @@ import java.util.List;
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.LocalVariables;
 import jd.core.model.classfile.Method;
+import jd.core.model.instruction.bytecode.instruction.ALoad;
 import jd.core.model.instruction.bytecode.instruction.AStore;
 import jd.core.model.instruction.bytecode.instruction.BranchInstruction;
 import jd.core.model.instruction.bytecode.instruction.DupLoad;
@@ -13,6 +14,7 @@ import jd.core.model.instruction.bytecode.instruction.Goto;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.StringSwitch;
 import jd.core.model.instruction.bytecode.instruction.Switch;
+import jd.core.process.analyzer.classfile.visitor.SearchInstructionByTypeVisitor;
 import jd.core.process.analyzer.util.EcjStringSwitchUtil;
 
 /**
@@ -37,11 +39,22 @@ public final class EcjStringSwitchReconstructor {
                     && EcjStringSwitchUtil.hashedObject(classFile, hashSwitch.getKey()) instanceof DupLoad hashed
                     && list.get(index - 1) instanceof AStore store) {
                 List<Instruction> tests = EcjStringSwitchUtil.dispatch(classFile, list, index, store.getIndex());
-                if (!tests.isEmpty()) {
+                if (!tests.isEmpty() && !isUsedAfter(list.subList(index + 1 + tests.size(), list.size()), store.getIndex())) {
                     replace(classFile, method.getLocalVariables(), list, index, hashed.getDupStore(), store, tests);
                 }
             }
         }
+    }
+
+    /**
+     * @return true if the code following the tests reads the string copied by the switch, which is then needed, before
+     *         another variable takes its place
+     */
+    private static boolean isUsedAfter(List<Instruction> following, int variableIndex) {
+        SearchInstructionByTypeVisitor<ALoad> visitor = new SearchInstructionByTypeVisitor<>(ALoad.class,
+                load -> load.getIndex() == variableIndex);
+        return following.stream().takeWhile(instruction -> !(instruction instanceof AStore store && store.getIndex() == variableIndex))
+                .anyMatch(instruction -> visitor.visit(instruction) != null);
     }
 
     private static void replace(ClassFile classFile, LocalVariables localVariables, List<Instruction> list, int index,
