@@ -42,4 +42,36 @@ public class StringSwitchSlots {
         Integer boxed = Integer.valueOf(k);
         return r + boxed.intValue();
     }
+
+    int reassigned(int k) {
+        int r = k;
+        String copy;
+        switch ((copy = text).hashCode()) {
+            case 97:
+                if (!copy.equals("a")) {
+                    break;
+                }
+                r = 1;
+                break;
+        }
+        copy = copy.trim();
+        return r + copy.length();
+    }
+
+    int conditionallyReassigned(int k) {
+        int r = k;
+        String copy;
+        switch ((copy = text).hashCode()) {
+            case 97:
+                if (!copy.equals("a")) {
+                    break;
+                }
+                r = 1;
+                break;
+        }
+        if (k > 0) {
+            copy = "";
+        }
+        return r + copy.length();
+    }
 }

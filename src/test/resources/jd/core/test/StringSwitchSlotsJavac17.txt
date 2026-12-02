@@ -25,4 +25,37 @@ public class StringSwitchSlots
     }
     Integer str = Integer.valueOf(paramInt); return i + str.intValue();
   }
+  
+  int reassigned(int paramInt)
+  {
+    int i = paramInt;
+    String str;
+    switch ((str = this.text).hashCode())
+    {
+    case 97: 
+      if (str.equals("a")) {
+        i = 1;
+      }
+      break;
+    }
+    str = str.trim(); return i + str.length();
+  }
+  
+  int conditionallyReassigned(int paramInt)
+  {
+    int i = paramInt;
+    String str;
+    switch ((str = this.text).hashCode())
+    {
+    case 97: 
+      if (str.equals("a")) {
+        i = 1;
+      }
+      break;
+    }
+    if (paramInt > 0) {
+      str = "";
+    }
+    return i + str.length();
+  }
 }

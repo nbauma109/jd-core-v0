@@ -1,5 +1,6 @@
 package jd.core.process.analyzer.classfile.reconstructor;
 
+import java.util.Arrays;
 import java.util.List;
 
 import jd.core.model.classfile.ClassFile;
@@ -40,7 +41,7 @@ public final class EcjStringSwitchReconstructor {
                 List<Instruction> tests = EcjStringSwitchUtil.dispatch(classFile, list, index, store.getIndex());
                 if (!tests.isEmpty()) {
                     List<Instruction> following = list.subList(index + 1 + tests.size(), list.size());
-                    if (!isUsedAfter(following, store.getIndex())) {
+                    if (!isUsedAfter(list.subList(index, list.size()), 1 + tests.size(), store.getIndex())) {
                         method.getLocalVariables().removeCopyLocalVariable(classFile, store, nextStore(following, store.getIndex()));
                         replace(classFile, list, index, hashed.getDupStore(), store, tests);
                     }
@@ -50,14 +51,38 @@ public final class EcjStringSwitchReconstructor {
     }
 
     /**
+     * @param code
+     *            the code starting at the switch
      * @return true if the code following the tests reads the string copied by the switch, which is then needed, before
      *         another variable takes its place
      */
-    private static boolean isUsedAfter(List<Instruction> following, int variableIndex) {
+    private static boolean isUsedAfter(List<Instruction> code, int firstFollowing, int variableIndex) {
         SearchInstructionByTypeVisitor<ALoad> visitor = new SearchInstructionByTypeVisitor<>(ALoad.class,
                 load -> load.getIndex() == variableIndex);
-        return following.stream().takeWhile(instruction -> !(instruction instanceof AStore store && store.getIndex() == variableIndex))
-                .anyMatch(instruction -> visitor.visit(instruction) != null);
+        for (int index = firstFollowing; index < code.size(); index++) {
+            Instruction instruction = code.get(index);
+            // The value of a store may read the string before overwriting it
+            if (visitor.visit(instruction) != null) {
+                return true;
+            }
+            if (instruction instanceof AStore store && store.getIndex() == variableIndex
+                    && !isSkipped(code.subList(0, index), store.getOffset())) {
+                break;
+            }
+        }
+        return false;
+    }
+
+    /** @return true if a jump of the preceding code goes past an offset */
+    private static boolean isSkipped(List<Instruction> preceding, int offset) {
+        return preceding.stream().anyMatch(instruction -> instruction instanceof BranchInstruction branch
+                && branch.getJumpOffset() > offset
+                || instruction instanceof Switch jumps && isSkippedBy(jumps, offset));
+    }
+
+    private static boolean isSkippedBy(Switch jumps, int offset) {
+        int distance = offset - jumps.getOffset();
+        return jumps.getDefaultOffset() > distance || Arrays.stream(jumps.getOffsets()).anyMatch(jump -> jump > distance);
     }
 
     private static AStore nextStore(List<Instruction> following, int variableIndex) {
