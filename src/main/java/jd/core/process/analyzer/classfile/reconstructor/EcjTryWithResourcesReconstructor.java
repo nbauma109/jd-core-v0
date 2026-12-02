@@ -81,7 +81,6 @@ public final class EcjTryWithResourcesReconstructor {
         if (exceptions == null || exceptions.length < 2) {
             return;
         }
-        ConstantPool cp = classFile.getConstantPool();
         // The last statements first: removing their instructions does not move the previous ones
         for (int i = list.size() - 2; i >= 0; i--) {
             if (i + 1 < list.size() && isNullInitialization(list.get(i)) && isNullInitialization(list.get(i + 1))) {
