@@ -2,7 +2,7 @@ package jd.core.test.fallbacks;
 
 /** Switches on strings, as statements and as expressions. */
 // Nested operators and values stored before being returned are the shapes under test
-@SuppressWarnings({ "java:S1488", "java:S3358", "java:S9358", "java:S1301" })
+@SuppressWarnings({ "java:S1488", "java:S3358", "java:S9358", "java:S1301", "java:S131", "java:S128" })
 public class StringSwitches {
     static int failures;
     static StringBuilder log = new StringBuilder();

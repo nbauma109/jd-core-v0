@@ -88,8 +88,12 @@ public class GotoFactory implements InstructionFactory
         } else if (!stack.isEmpty() && !list.isEmpty()
                 && !(assignsOrReturns && startsSwitchBranch(list, offset + 3)
                         && isFollowedByThrowingBranchOnly(code, offset, value))) {
-            generateTernaryOpStore(
-                classFile, list, listForAnalyze, stack, code, offset, value, assignsOrReturns);
+            TernaryOpStore tos = generateTernaryOpStore(
+                classFile, list, stack, code, offset, value, assignsOrReturns);
+            if (tos != null) {
+                list.add(tos);
+                listForAnalyze.add(tos);
+            }
         }
 
         list.add(new Goto(opcode, offset, lineNumber, value));
@@ -199,8 +203,9 @@ public class GotoFactory implements InstructionFactory
         return pos + (short) ((code[pos + 1] & 255) << 8 | code[pos + 2] & 255) == target;
     }
 
-    private static void generateTernaryOpStore(
-        ClassFile classFile, List<Instruction> list, List<Instruction> listForAnalyze,
+    /** @return the instruction storing the first value of a ternary operator, null if the jump is not the one of such an operator */
+    private static TernaryOpStore generateTernaryOpStore(
+        ClassFile classFile, List<Instruction> list,
         Deque<Instruction> stack, byte[] code, int offset, int value, boolean assignsOrReturns)
     {
         int i = list.size();
@@ -213,12 +218,12 @@ public class GotoFactory implements InstructionFactory
                     && (assignsOrReturns || sw.getKey() instanceof PatternSwitchSelector))
             {
                 // The values left on the stack belong to the cases of a switch expression
-                return;
+                return null;
             }
 
             if (isStringDispatchTest(classFile, list, previousInstruction)) {
                 // The jump ends the first case following the tests of the strings
-                return;
+                return null;
             }
 
             Switch active = activeSwitch(list);
@@ -227,14 +232,12 @@ public class GotoFactory implements InstructionFactory
                 && !endsSwitchBranch(list, (BranchInstruction) previousInstruction, offset, stack.peek()))
             {
                 // Gestion de l'operateur ternaire
-                TernaryOpStore tos = newTernaryOpStore(
+                return newTernaryOpStore(
                     code, offset, secondValueEnd(list, code, offset, offset+value), stack.pop());
-
-                list.add(tos);
-                listForAnalyze.add(tos);
-                return;
             }
         }
+
+        return null;
     }
 
     /**
