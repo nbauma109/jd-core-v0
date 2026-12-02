@@ -146,4 +146,18 @@ public class StringSwitchSlots {
         }
         return r;
     }
+
+    int readByAnIndex(int[] values) {
+        int r = 0;
+        String copy;
+        switch ((copy = text).hashCode()) {
+            case 97:
+                if (!copy.equals("a")) {
+                    break;
+                }
+                r++;
+                break;
+        }
+        return r + values[copy.length()];
+    }
 }

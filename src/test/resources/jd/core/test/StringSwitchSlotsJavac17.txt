@@ -133,4 +133,19 @@ public class StringSwitchSlots
     }
     return i;
   }
+  
+  int readByAnIndex(int[] paramArrayOfInt)
+  {
+    int i = 0;
+    String str;
+    switch ((str = this.text).hashCode())
+    {
+    case 97: 
+      if (str.equals("a")) {
+        i++;
+      }
+      break;
+    }
+    return i + paramArrayOfInt[str.length()];
+  }
 }
