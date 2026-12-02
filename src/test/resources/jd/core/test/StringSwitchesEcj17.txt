@@ -196,4 +196,16 @@
 /*     */     }
 /* 197 */     return other.equals("z") ? 6 : k;
 /*     */   }
+/*     */   
+/*     */   static int hashedEquality(int k) {
+/*     */     String text;
+/* 202 */     switch ((text = name(k)).hashCode()) {
+/*     */     case 97: 
+/* 204 */       if (text.equals("a")) {
+/* 205 */         return 1;
+/*     */       }
+/* 207 */       return 2;
+/*     */     }
+/* 209 */     return 3;
+/*     */   }
 /*     */ }

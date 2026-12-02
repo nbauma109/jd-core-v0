@@ -196,4 +196,17 @@ public class StringSwitches {
         }
         return other.equals("z") ? 6 : k;
     }
+
+    static int hashedEquality(int k) {
+        String text;
+        switch ((text = name(k)).hashCode()) {
+            case 97:
+                if (text.equals("a")) {
+                    return 1;
+                }
+                return 2;
+            default:
+                return 3;
+        }
+    }
 }

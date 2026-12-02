@@ -7,6 +7,7 @@ import org.apache.bcel.classfile.ConstantNameAndType;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
+import jd.core.model.instruction.bytecode.ByteCodeConstants;
 import jd.core.model.instruction.bytecode.instruction.ALoad;
 import jd.core.model.instruction.bytecode.instruction.BranchInstruction;
 import jd.core.model.instruction.bytecode.instruction.Goto;
@@ -33,7 +34,8 @@ public final class EcjStringSwitchUtil {
      *         to it, -1 otherwise
      */
     public static int testedString(ClassFile classFile, Instruction instruction, int variableIndex) {
-        return instruction instanceof IfInstruction test && test.getValue() instanceof Invokevirtual invoke
+        return instruction instanceof IfInstruction test && test.getCmp() == ByteCodeConstants.CMP_NE
+                && test.getValue() instanceof Invokevirtual invoke
                 && "java/lang/String.equals(Ljava/lang/Object;)Z".equals(describe(classFile, invoke))
                 && invoke.getObjectref() instanceof ALoad load && load.getIndex() == variableIndex
                 && invoke.getArgs().get(0) instanceof Ldc ldc ? ldc.getIndex() : -1;
@@ -58,7 +60,10 @@ public final class EcjStringSwitchUtil {
             length++;
         }
 
-        return list.subList(switchIndex + 1, switchIndex + 1 + length);
+        List<Instruction> dispatch = list.subList(switchIndex + 1, switchIndex + 1 + length);
+        // The tests of the strings of each hash code end with the jump to "default"
+        long jumps = dispatch.stream().filter(Goto.class::isInstance).count();
+        return jumps == ((Switch) list.get(switchIndex)).getOffsets().length ? dispatch : List.of();
     }
 
     /** @return the class, the name and the descriptor of the method called */
