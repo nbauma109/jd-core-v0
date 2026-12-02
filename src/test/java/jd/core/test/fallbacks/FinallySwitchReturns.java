@@ -1,7 +1,7 @@
 package jd.core.test.fallbacks;
 
 /** Cases of a switch inside a 'try' statement with a 'finally' block, which return or look like the block. */
-@SuppressWarnings({"java:S2696", "java:S1301", "java:S131", "java:S1118"}) // the shapes of the switches are the fixture
+@SuppressWarnings({"java:S2696", "java:S1301", "java:S131", "java:S1118", "java:S135"}) // the shapes of the switches are the fixture
 public class FinallySwitchReturns {
     static int count;
 
@@ -63,6 +63,42 @@ public class FinallySwitchReturns {
                 case 1: count++; break;
                 default: count += 100;
             }
+        } finally {
+            count++;
+        }
+    }
+
+    static void lastStatementInLoop(int k) {
+        for (int i = 0; i < 4; i++) {
+            try {
+                if (i == k) {
+                    break;
+                }
+                count++;
+            } finally {
+                count++;
+            }
+        }
+    }
+    static void lastReturn(int k) {
+        try {
+            switch (k) {
+                case 0: count += 10; break;
+                default: return;
+            }
+        } finally {
+            count++;
+        }
+    }
+    static void caught(int k) {
+        try {
+            switch (k) {
+                case 0: return;
+                case 1: count += 10 / (k - 1); break;
+                default: count += 100;
+            }
+        } catch (ArithmeticException e) {
+            count += 1000;
         } finally {
             count++;
         }

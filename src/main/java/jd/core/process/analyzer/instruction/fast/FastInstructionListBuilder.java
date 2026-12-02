@@ -1362,8 +1362,7 @@ public final class FastInstructionListBuilder {
         FastCompareInstructionVisitor visitor = new FastCompareInstructionVisitor(constants);
         int last = tryInstructions.size() - 1;
         if (tryInstructions.get(last) instanceof Goto exit
-                && (last < length || !visitor.visit(tryInstructions, handler, last - length, 1, length)
-                        || isProtected(exceptions, fce, tryInstructions.get(last - 1)))) {
+                && (last < length || !visitor.visit(tryInstructions, handler, last - length, 1, length))) {
             IntStream.range(0, list.size() - length + 1)
                     .filter(i -> list.get(i) != null && list.get(i).getOffset() >= exit.getJumpOffset())
                     .findFirst()
@@ -4871,11 +4870,6 @@ public final class FastInstructionListBuilder {
      * | beforeListOff. | | | Offsets | loopEntryOffset switchOffset
      * endLoopOffset | beforeLoopEntryOffset afterLoopOffset
      */
-    private static boolean isFollowedByCode(FastSwitch.Pair[] pairs, int index) {
-        return Arrays.stream(pairs, index + 1, pairs.length)
-                .anyMatch(pair -> pair.getInstructions() != null && !pair.getInstructions().isEmpty());
-    }
-
     private static void analyzeSwitch(ClassFile classFile, Method method, List<Instruction> list,
             LocalVariables localVariables, IntSet offsetLabelSet, int beforeLoopEntryOffset, int loopEntryOffset,
             int afterBodyLoopOffset, int afterListOffset, int returnOffset, int switchIndex, int switchOpcode,
@@ -5056,9 +5050,9 @@ public final class FastInstructionListBuilder {
                     if (nbrInstructions > 0)
                     {
                         Instruction instruction = instructions.get(nbrInstructions - 1);
-                        // A 'return' followed by other cases is not the synthetic one: without it, the case falls through
+                        // The 'return' of a case which is not the last one is not the synthetic one: without it, the case falls through
                         if (instruction.getOpcode() == FastConstants.GOTO_BREAK
-                                || instruction.getOpcode() == Const.RETURN && isFollowedByCode(pairs, i))
+                                || instruction.getOpcode() == Const.RETURN && i < pairLength)
                         {
                             removeLastInstruction(instructions);
                             analyzeList(classFile, method, instructions, localVariables, offsetLabelSet,
