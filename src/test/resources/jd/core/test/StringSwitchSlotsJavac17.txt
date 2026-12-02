@@ -1,0 +1,28 @@
+package jd.core.test.fallbacks;
+
+public class StringSwitchSlots
+{
+  private String text = " a ";
+  
+  int string(int paramInt)
+  {
+    int i = paramInt;
+    switch (this.text)
+    {
+    case "a": 
+      i = 1;
+    }
+    String str = this.text.trim(); return i + str.length();
+  }
+  
+  int number(int paramInt)
+  {
+    int i = paramInt;
+    switch (this.text)
+    {
+    case "a": 
+      i = 1;
+    }
+    Integer str = Integer.valueOf(paramInt); return i + str.intValue();
+  }
+}

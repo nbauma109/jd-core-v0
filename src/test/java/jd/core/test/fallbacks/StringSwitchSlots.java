@@ -1,0 +1,45 @@
+package jd.core.test.fallbacks;
+
+/**
+ * Switches on strings written by hand with their hash codes, compiled without debug information, so that the variable
+ * declared after the switch takes the slot of the copied string.
+ */
+@SuppressWarnings({"java:S1488", "java:S1301", "java:S131"}) // the shapes of the dispatch are the fixture
+public class StringSwitchSlots {
+
+    private String text = " a ";
+
+    int string(int k) {
+        int r = k;
+        {
+            String copy;
+            switch ((copy = text).hashCode()) {
+                case 97:
+                    if (!copy.equals("a")) {
+                        break;
+                    }
+                    r = 1;
+                    break;
+            }
+        }
+        String trimmed = text.trim();
+        return r + trimmed.length();
+    }
+
+    int number(int k) {
+        int r = k;
+        {
+            String copy;
+            switch ((copy = text).hashCode()) {
+                case 97:
+                    if (!copy.equals("a")) {
+                        break;
+                    }
+                    r = 1;
+                    break;
+            }
+        }
+        Integer boxed = Integer.valueOf(k);
+        return r + boxed.intValue();
+    }
+}

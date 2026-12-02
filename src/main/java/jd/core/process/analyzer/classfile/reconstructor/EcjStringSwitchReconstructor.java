@@ -3,7 +3,6 @@ package jd.core.process.analyzer.classfile.reconstructor;
 import java.util.List;
 
 import jd.core.model.classfile.ClassFile;
-import jd.core.model.classfile.LocalVariables;
 import jd.core.model.classfile.Method;
 import jd.core.model.instruction.bytecode.instruction.ALoad;
 import jd.core.model.instruction.bytecode.instruction.AStore;
@@ -39,8 +38,12 @@ public final class EcjStringSwitchReconstructor {
                     && EcjStringSwitchUtil.hashedObject(classFile, hashSwitch.getKey()) instanceof DupLoad hashed
                     && list.get(index - 1) instanceof AStore store) {
                 List<Instruction> tests = EcjStringSwitchUtil.dispatch(classFile, list, index, store.getIndex());
-                if (!tests.isEmpty() && !isUsedAfter(list.subList(index + 1 + tests.size(), list.size()), store.getIndex())) {
-                    replace(classFile, method.getLocalVariables(), list, index, hashed.getDupStore(), store, tests);
+                if (!tests.isEmpty()) {
+                    List<Instruction> following = list.subList(index + 1 + tests.size(), list.size());
+                    if (!isUsedAfter(following, store.getIndex())) {
+                        method.getLocalVariables().removeCopyLocalVariable(classFile, store, nextStore(following, store.getIndex()));
+                        replace(classFile, list, index, hashed.getDupStore(), store, tests);
+                    }
                 }
             }
         }
@@ -57,15 +60,19 @@ public final class EcjStringSwitchReconstructor {
                 .anyMatch(instruction -> visitor.visit(instruction) != null);
     }
 
-    private static void replace(ClassFile classFile, LocalVariables localVariables, List<Instruction> list, int index,
+    private static AStore nextStore(List<Instruction> following, int variableIndex) {
+        return following.stream()
+                .filter(instruction -> instruction instanceof AStore store && store.getIndex() == variableIndex)
+                .map(AStore.class::cast).findFirst().orElse(null);
+    }
+
+    private static void replace(ClassFile classFile, List<Instruction> list, int index,
             DupStore dupStore, AStore store, List<Instruction> tests) {
         Switch hashSwitch = (Switch) list.get(index);
         int[] keys = tests.stream().mapToInt(test -> EcjStringSwitchUtil.testedString(classFile, test, store.getIndex()))
                 .filter(key -> key != -1).toArray();
         int[] offsets = tests.stream().filter(test -> !(test instanceof Goto))
                 .mapToInt(test -> ((BranchInstruction) test).getJumpOffset() - hashSwitch.getOffset()).toArray();
-
-        localVariables.removeSyntheticLocalVariable(store.getIndex(), store.getOffset(), store.getOffset());
 
         StringSwitch stringSwitch = new StringSwitch(hashSwitch.getOffset(), hashSwitch.getLineNumber(),
                 dupStore.getObjectref(), hashSwitch.getDefaultOffset(), offsets, keys);
