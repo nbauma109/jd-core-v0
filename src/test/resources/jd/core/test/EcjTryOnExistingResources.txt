@@ -1,0 +1,41 @@
+/*    */ package jd.core.test.fallbacks;
+/*    */ 
+/*    */ import java.io.IOException;
+/*    */ import java.io.StringReader;
+/*    */ 
+/*    */ 
+/*    */ public class EcjTryOnExistingResources
+/*    */ {
+/*  9 */   private String resource = "field";
+/*    */   
+/*    */   static int returned(StringReader reader) throws IOException {
+/* 12 */     try (StringReader resource1 = reader) {
+/* 13 */       return reader.read();
+/*    */     }
+/*    */   }
+/*    */   
+/*    */   static int followed(StringReader reader) throws IOException {
+/* 18 */     int read = 0;
+/* 19 */     try (StringReader resource1 = reader) {
+/* 20 */       read = reader.read();
+/*    */     }
+/* 22 */     return read + 1;
+/*    */   }
+/*    */   
+/*    */   static void twice(StringReader first, StringReader second) throws IOException {
+/* 26 */     try (StringReader resource2 = first) {
+/* 27 */       first.read();
+/*    */     }
+/* 29 */     try (StringReader resource1 = second) {
+/* 30 */       second.read();
+/*    */     }
+/*    */   }
+/*    */   
+/*    */   int local() throws IOException {
+/* 35 */     StringReader reader = new StringReader(this.resource);
+/* 36 */     try (StringReader resource1 = reader) {
+/* 37 */       return reader.read();
+/*    */     }
+/*    */     
+/*    */   }
+/*    */ }

@@ -17,13 +17,18 @@
 package jd.core.process.analyzer.classfile.reconstructor;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.apache.bcel.Const;
 import org.apache.bcel.classfile.CodeException;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
+import jd.core.model.classfile.Field;
+import jd.core.model.classfile.LocalVariable;
+import jd.core.model.classfile.LocalVariables;
 import jd.core.model.classfile.Method;
 import jd.core.model.instruction.bytecode.instruction.AConstNull;
 import jd.core.model.instruction.bytecode.instruction.ALoad;
@@ -76,11 +81,10 @@ public final class EcjTryWithResourcesReconstructor {
         if (exceptions == null || exceptions.length < 2) {
             return;
         }
-        ConstantPool cp = classFile.getConstantPool();
         // The last statements first: removing their instructions does not move the previous ones
         for (int i = list.size() - 2; i >= 0; i--) {
             if (i + 1 < list.size() && isNullInitialization(list.get(i)) && isNullInitialization(list.get(i + 1))) {
-                reconstruct(cp, method, list, i);
+                reconstruct(classFile, method, list, i);
             }
         }
     }
@@ -89,26 +93,37 @@ public final class EcjTryWithResourcesReconstructor {
         return instruction instanceof AStore store && store.getValueref() instanceof AConstNull;
     }
 
-    private static void reconstruct(ConstantPool cp, Method method, List<Instruction> list, int prologue) {
+    private static void reconstruct(ClassFile classFile, Method method, List<Instruction> list, int prologue) {
+        ConstantPool cp = classFile.getConstantPool();
         int primary = ((AStore) list.get(prologue)).getIndex();
         int suppressed = ((AStore) list.get(prologue + 1)).getIndex();
         Cleanup cleanup = findCleanup(cp, list, prologue + 2, primary, suppressed);
         if (cleanup == null) {
             return;
         }
+        int bodyEnd = list.get(cleanup.start).getOffset();
         List<int[]> declarations = new ArrayList<>();
+        // The resource of a statement on an existing variable, which the compiler does not copy
+        LocalVariable existing = null;
         for (int resource : cleanup.resources) {
             int declaration = indexOfStore(list, prologue + 2, cleanup.start, resource);
-            if (declaration < 0) {
-                return;
+            if (declaration >= 0) {
+                declarations.add(new int[] {resource, list.get(declaration).getOffset(), bodyEnd});
+            } else if (cleanup.resources.size() == 1 && method.getLocalVariables() != null) {
+                existing = method.getLocalVariables().getLocalVariableWithIndexAndOffset(resource, bodyEnd);
             }
-            declarations.add(new int[] {resource, list.get(declaration).getOffset(), list.get(cleanup.start).getOffset()});
+        }
+        if (declarations.size() != cleanup.resources.size() && existing == null) {
+            return;
         }
         List<CodeException> remaining = new ArrayList<>(List.of(method.getCodeExceptions()));
         if (!remaining.removeIf(e -> e.getCatchType() == 0 && cleanup.handlers.contains(e.getHandlerPC()))) {
             return;
         }
         Instruction last = list.get(cleanup.end);
+        if (existing != null) {
+            endWithBody(existing, list.get(cleanup.start - 1).getOffset(), last.getOffset());
+        }
         list.subList(cleanup.start, cleanup.end + 1).clear();
         // A jump over the code following the last "athrow", such as the catch blocks of the statement, now ends the body
         if (cleanup.exit != null && cleanup.exit.getJumpOffset() > last.getOffset() + 1) {
@@ -116,9 +131,56 @@ public final class EcjTryWithResourcesReconstructor {
                     cleanup.exit.getJumpOffset() - last.getOffset()));
         }
         removeExitCleanups(cp, method.getCodeExceptions(), list, prologue + 2, cleanup);
-        list.subList(prologue, prologue + 2).clear();
+        if (existing == null) {
+            list.subList(prologue, prologue + 2).clear();
+        } else {
+            AStore copy = declareCopy(classFile, method.getLocalVariables(), existing, list.get(prologue + 1), bodyEnd);
+            list.set(prologue + 1, copy);
+            list.remove(prologue);
+            declarations.add(new int[] {copy.getIndex(), copy.getOffset(), bodyEnd});
+        }
         method.setCodeExceptions(remaining.toArray(new CodeException[0]));
         method.getTryResources().addAll(declarations);
+    }
+
+    /**
+     * The range of a variable closed by the statement reaches into the removed cleanup: it ends with the body instead,
+     * so that the variable can be declared in the list holding the statement.
+     */
+    private static void endWithBody(LocalVariable variable, int lastOfBody, int lastOfCleanup) {
+        if (variable.getStartPc() > 0 && variable.getStartPc() + variable.getLength() - 1 <= lastOfCleanup) {
+            variable.setLength(lastOfBody - variable.getStartPc() + 1);
+        }
+    }
+
+    /**
+     * Declares the variable of a statement on an existing one, as the compilers which copy it do.
+     *
+     * @param position
+     *            the instruction preceding the statement, whose place the declaration takes
+     */
+    private static AStore declareCopy(ClassFile classFile, LocalVariables localVariables, LocalVariable existing,
+            Instruction position, int bodyEnd) {
+        ConstantPool cp = classFile.getConstantPool();
+        Set<String> names = new HashSet<>();
+        int slot = 0;
+        for (int i = 0; i < localVariables.size(); i++) {
+            LocalVariable lv = localVariables.getLocalVariableAt(i);
+            names.add(lv.getName(cp));
+            slot = Math.max(slot, lv.getIndex() + 2);
+        }
+        for (Field field : classFile.getFields()) {
+            names.add(cp.getConstantUtf8(field.getNameIndex()));
+        }
+        String name = "resource";
+        for (int suffix = 1; names.contains(name); suffix++) {
+            name = "resource" + suffix;
+        }
+        int offset = position.getOffset();
+        localVariables.add(new LocalVariable(offset, bodyEnd - offset, cp.addConstantUtf8(name),
+                existing.getSignatureIndex(), slot));
+        return new AStore(Const.ASTORE, offset, position.getLineNumber(), slot,
+                new ALoad(Const.ALOAD, offset, position.getLineNumber(), existing.getIndex()));
     }
 
     /**
