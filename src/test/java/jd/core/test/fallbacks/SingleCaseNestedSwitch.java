@@ -1,7 +1,7 @@
 package jd.core.test.fallbacks;
 
 /** Switch expressions with a single case besides the default one, inside a case of another one. */
-@SuppressWarnings("java:S1488") // The variable assigned the switch expression is part of the decompiled shape
+@SuppressWarnings({ "java:S131", "java:S1488", "java:S1643" }) // These statements are part of the decompiled shapes
 public class SingleCaseNestedSwitch {
 
     static String log = "";

@@ -5173,10 +5173,6 @@ public final class FastInstructionListBuilder {
     }
 
     /**
-     * @return whether a case from the given one starts at the offset. The offset of the last case is excluded, as the
-     *         cases missing from a table share it with the end of a switch without "default".
-     */
-    /**
      * Replaces by a 'break' the jump over the following cases which ends a case giving a value. The cases of a switch
      * statement do not leave one.
      *
@@ -5194,6 +5190,10 @@ public final class FastInstructionListBuilder {
         return jump.getJumpOffset();
     }
 
+    /**
+     * @return whether a case from the given one starts at the offset. The offset of the last case is excluded, as the
+     *         cases missing from a table share it with the end of a switch without "default".
+     */
     private static boolean startsCase(FastSwitch.Pair[] pairs, int from, int last, int offset) {
         return offset < pairs[last].getOffset()
                 && Arrays.stream(pairs, from, last).anyMatch(pair -> pair.getOffset() == offset);
