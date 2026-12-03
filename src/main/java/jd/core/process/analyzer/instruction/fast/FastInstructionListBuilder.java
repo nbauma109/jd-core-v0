@@ -39,6 +39,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.IntPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -4888,6 +4889,7 @@ public final class FastInstructionListBuilder {
             // The switch cannot end after the target of a jump made before it: the cases jumping further leave an
             // enclosing labeled block
             int enclosingEnd = enclosingBlockEnd(list, switchIndex, pairs[pairLength].getOffset());
+            IntPredicate leavesBlock = leavesBlock(method.getCode(), pairs[pairLength].getOffset(), enclosingEnd);
             int beforeCaseOffset;
             int afterCaseOffset;
             // Switch non vide ou non en derniere position dans la serie
@@ -4927,7 +4929,7 @@ public final class FastInstructionListBuilder {
 
                                 // Remplacement du dernier 'goto'
                                 instruction = instructions.get(nbrInstructions - 1);
-                                if (instruction.getOpcode() == Const.GOTO && !jumpsOver(instruction, enclosingEnd)) {
+                                if (instruction instanceof Goto jump && !leavesBlock.test(jump.getJumpOffset())) {
                                     int lineNumber = instruction.getLineNumber();
 
                                     if (nbrInstructions <= 1 || instructions.get(nbrInstructions-2).getLineNumber() == lineNumber) {
@@ -4960,7 +4962,7 @@ public final class FastInstructionListBuilder {
                 pairs[i].setInstructions(instructions);
             }
 
-            if (enclosingEnd != -1 && breakOffset > enclosingEnd) {
+            if (leavesBlock.test(breakOffset)) {
                 breakOffset = enclosingEnd;
             }
 
@@ -5021,7 +5023,7 @@ public final class FastInstructionListBuilder {
                             if (nbrInstructions > 0)
                             {
                                 instruction = instructions.get(nbrInstructions - 1);
-                                if (instruction.getOpcode() == Const.GOTO && !jumpsOver(instruction, enclosingEnd)) {
+                                if (instruction instanceof Goto jump && !leavesBlock.test(jump.getJumpOffset())) {
                                     // Replace goto by break;
                                     instructions.set(nbrInstructions - 1, new FastInstruction(FastConstants.GOTO_BREAK,
                                             instruction.getOffset(), instruction.getLineNumber(), null));
@@ -5209,9 +5211,19 @@ public final class FastInstructionListBuilder {
                 .orElse(-1);
     }
 
-    /** @return true if the instruction is a jump going further than the given offset, if there is one */
-    private static boolean jumpsOver(Instruction instruction, int offset) {
-        return offset != -1 && ((BranchInstruction) instruction).getJumpOffset() > offset;
+    /**
+     * @return whether a jump to the given offset leaves the block ending at the given offset, if there is one. A jump
+     *         to where the block goes when it ends, over an "else" block for instance, does not need to leave it first.
+     */
+    private static IntPredicate leavesBlock(byte[] code, int lastCaseOffset, int blockEnd) {
+        int last = -1;
+        for (int offset = lastCaseOffset; offset < blockEnd; offset = ByteCodeUtil.nextInstructionOffset(code, offset)) {
+            last = offset;
+        }
+        int exit = last != -1 && (code[last] & 255) == Const.GOTO
+                ? last + (short) ((code[last + 1] & 255) << 8 | code[last + 2] & 255)
+                : -1;
+        return jumpOffset -> blockEnd != -1 && jumpOffset > blockEnd && jumpOffset != exit;
     }
 
     /**

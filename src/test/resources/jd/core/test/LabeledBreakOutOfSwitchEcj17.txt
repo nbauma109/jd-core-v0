@@ -84,53 +84,71 @@
 /*  84 */     log += "end;";
 /*     */   }
 /*     */   
-/*     */   static void defaultExit(int a, int b) {
-/*     */     label72:
-/*  89 */      { if (a > 0) {
-/*  90 */         switch (b) {
-/*     */         case 0: 
-/*  92 */           log += "zero;";
-/*     */           break label72;
-/*     */         default: 
-/*  95 */           log += "other;";
-/*     */           break label72;
-/*     */         }
+/*     */   static void defaultExit(int a, int b)
+/*     */   {
+/*  89 */     if (a > 0) {
+/*  90 */       switch (b) {
+/*     */       case 0: 
+/*  92 */         log += "zero;";
+/*  93 */         break;
+/*     */       default: 
+/*  95 */         log += "other;";
+/*  96 */         break;
 /*     */       }
+/*     */     } else {
 /*  99 */       log += "after;";
 /*     */     }
 /* 101 */     log += "end;";
 /*     */   }
 /*     */   
+/*     */   static void defaultLeaving(int a, int b) {
+/*     */     label86:
+/* 106 */      { if (a > 0) {
+/* 107 */         switch (b) {
+/*     */         case 0: 
+/* 109 */           log += "zero;";
+/* 110 */           break;
+/*     */         default: 
+/* 112 */           log += "other;";
+/*     */           break label86;
+/*     */         }
+/* 115 */         log += "switched;";
+/*     */       }
+/* 117 */       log += "after;";
+/*     */     }
+/* 119 */     log += "end;";
+/*     */   }
+/*     */   
 /*     */   static void inLoop(int a, int b) {
-/* 105 */     for (int i = 0; i < 2; i++) {
+/* 123 */     for (int i = 0; i < 2; i++) {
 /*     */       label81:
-/* 107 */        { if (a > i) {
-/* 108 */           switch (b) {
+/* 125 */        { if (a > i) {
+/* 126 */           switch (b) {
 /*     */           case 0: 
-/* 110 */             log += "zero;";
+/* 128 */             log += "zero;";
 /*     */             break label81;
 /*     */           case 2: 
-/* 113 */             log += "two;";
+/* 131 */             log += "two;";
 /*     */           }
 /*     */         }
-/* 116 */         log = log + "after;";
+/* 134 */         log = log + "after;";
 /*     */       }
-/* 118 */       log += "end;";
+/* 136 */       log += "end;";
 /*     */     }
 /*     */   }
 /*     */   
 /*     */   static void toTheEnd(int a, int b)
 /*     */   {
-/* 124 */     if (a > 0) {
-/* 125 */       switch (b) {
+/* 142 */     if (a > 0) {
+/* 143 */       switch (b) {
 /*     */       case 0: 
-/* 127 */         log += "zero;";
-/* 128 */         return;
+/* 145 */         log += "zero;";
+/* 146 */         return;
 /*     */       default: 
-/* 130 */         log += "other;";
+/* 148 */         log += "other;";
 /*     */       }
 /*     */       
 /*     */     }
-/* 134 */     log = log + "after;";
+/* 152 */     log = log + "after;";
 /*     */   }
 /*     */ }

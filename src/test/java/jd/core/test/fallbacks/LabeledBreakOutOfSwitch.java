@@ -101,6 +101,24 @@ public class LabeledBreakOutOfSwitch {
         log += "end;";
     }
 
+    static void defaultLeaving(int a, int b) {
+        outer: {
+            if (a > 0) {
+                switch (b) {
+                    case 0:
+                        log += "zero;";
+                        break;
+                    default:
+                        log += "other;";
+                        break outer;
+                }
+                log += "switched;";
+            }
+            log += "after;";
+        }
+        log += "end;";
+    }
+
     static void inLoop(int a, int b) {
         for (int i = 0; i < 2; i++) {
             outer: {
