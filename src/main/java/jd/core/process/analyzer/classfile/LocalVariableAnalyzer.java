@@ -1041,6 +1041,16 @@ public final class LocalVariableAnalyzer
         private boolean otherLoads;
         private boolean incremented;
 
+        private void addLoad(Instruction load) {
+            // Some loads of integers, such as the wide ones, are not instances of ILoad
+            String signature = load instanceof ILoad iload ? iload.getParameterSignature() : null;
+            if (signature == null) {
+                otherLoads = true;
+            } else {
+                parameterSignatures.add(signature);
+            }
+        }
+
         /**
          * Without debug information, variables sharing a slot may have been merged into one. The parameters only tell
          * its type if it cannot be such a merge: they agree, and either it is assigned once or nothing else reads it.
@@ -1053,33 +1063,32 @@ public final class LocalVariableAnalyzer
     private static void applyParameterTypes(LocalVariables localVariables, List<Instruction> listForAnalyze) {
         Map<LocalVariable, IntegerUsage> usages = new IdentityHashMap<>();
         for (Instruction instruction : listForAnalyze) {
-            switch (instruction.getOpcode()) {
-                case Const.ISTORE -> usage(localVariables, usages, instruction).ifPresent(u -> u.stores++);
-                case Const.IINC -> usage(localVariables, usages, instruction).ifPresent(u -> u.incremented = true);
-                case ByteCodeConstants.PREINC, ByteCodeConstants.POSTINC ->
-                    usage(localVariables, usages, ((IncInstruction)instruction).getValue())
-                            .ifPresent(u -> u.incremented = true);
-                case Const.ILOAD -> usage(localVariables, usages, instruction).ifPresent(u -> {
-                    // Some loads of integers, such as the wide ones, are not instances of ILoad
-                    String signature = instruction instanceof ILoad iload ? iload.getParameterSignature() : null;
-                    if (signature == null) {
-                        u.otherLoads = true;
-                    } else {
-                        u.parameterSignatures.add(signature);
-                    }
-                });
-                default -> { /* The other instructions say nothing about integer variables */ }
+            collectUsage(localVariables, usages, instruction);
+        }
+        usages.forEach(LocalVariableAnalyzer::applyParameterType);
+    }
+
+    private static void collectUsage(LocalVariables localVariables, Map<LocalVariable, IntegerUsage> usages,
+            Instruction instruction) {
+        switch (instruction.getOpcode()) {
+            case Const.ISTORE -> usage(localVariables, usages, instruction).ifPresent(u -> u.stores++);
+            case Const.IINC -> usage(localVariables, usages, instruction).ifPresent(u -> u.incremented = true);
+            case ByteCodeConstants.PREINC, ByteCodeConstants.POSTINC ->
+                usage(localVariables, usages, ((IncInstruction)instruction).getValue())
+                        .ifPresent(u -> u.incremented = true);
+            case Const.ILOAD -> usage(localVariables, usages, instruction).ifPresent(u -> u.addLoad(instruction));
+            default -> { /* The other instructions say nothing about integer variables */ }
+        }
+    }
+
+    private static void applyParameterType(LocalVariable lv, IntegerUsage usage) {
+        if (lv.getSignatureIndex() == NUMBER_TYPE && usage.isTypedByParameters()) {
+            int typesBitField = lv.getTypesBitField()
+                    & SignatureUtil.createArgOrReturnBitFields(usage.parameterSignatures.iterator().next());
+            if (typesBitField != 0) {
+                lv.setTypesBitField(typesBitField);
             }
         }
-        usages.forEach((lv, usage) -> {
-            if (lv.getSignatureIndex() == NUMBER_TYPE && usage.isTypedByParameters()) {
-                int typesBitField = lv.getTypesBitField()
-                        & SignatureUtil.createArgOrReturnBitFields(usage.parameterSignatures.iterator().next());
-                if (typesBitField != 0) {
-                    lv.setTypesBitField(typesBitField);
-                }
-            }
-        });
     }
 
     private static Optional<IntegerUsage> usage(LocalVariables localVariables, Map<LocalVariable, IntegerUsage> usages,
