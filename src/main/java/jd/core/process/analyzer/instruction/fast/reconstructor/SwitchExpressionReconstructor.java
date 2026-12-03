@@ -56,6 +56,7 @@ import jd.core.model.instruction.fast.instruction.FastTest2Lists;
 import jd.core.model.instruction.fast.instruction.FastTestList;
 import jd.core.model.instruction.fast.instruction.FastTry;
 import jd.core.model.instruction.fast.instruction.FastTry.FastCatch;
+import jd.core.process.analyzer.classfile.LocalVariableAnalyzer;
 import jd.core.process.analyzer.instruction.bytecode.ComparisonInstructionAnalyzer;
 import jd.core.process.analyzer.instruction.bytecode.factory.GotoFactory;
 import jd.core.process.analyzer.instruction.bytecode.factory.InstructionFactory;
@@ -66,6 +67,16 @@ import jd.core.process.analyzer.instruction.fast.visitor.ReplaceInstructionVisit
 public final class SwitchExpressionReconstructor {
 
     private SwitchExpressionReconstructor() {
+    }
+
+    /**
+     * The switch expressions found inside the cases of another one, with the result of each of their cases: the ones
+     * giving the value of a case, and the ones whose value is an operand of the expression giving it.
+     */
+    private record Nested(Map<FastSwitch, List<Instruction>> values, Map<FastSwitch, List<Instruction>> operands) {
+        private Nested() {
+            this(new IdentityHashMap<>(), new IdentityHashMap<>());
+        }
     }
 
     public static void reconstruct(ClassFile classFile, Method method, List<Instruction> list) {
@@ -96,8 +107,7 @@ public final class SwitchExpressionReconstructor {
 
     private static boolean tryReplaceWithSwitchExpression(ClassFile classFile, Method method, FastSwitch fs, Instruction targetInstruction) {
         Instruction target = unwrapTarget(targetInstruction);
-        // The results of the switch expressions which are the values of cases
-        Map<FastSwitch, List<Instruction>> nested = new IdentityHashMap<>();
+        Nested nested = new Nested();
         List<Instruction> results = resolveCaseResults(classFile, method, fs, fs.getJumpOffset(), nested);
         // The instructions following the switch consume the value of the last case
         Instruction consumed = lastValue(results, nested);
@@ -157,7 +167,7 @@ public final class SwitchExpressionReconstructor {
 
     /** @return the value of each case, null for the cases throwing; nothing if the switch is not an expression */
     private static List<Instruction> resolveCaseResults(ClassFile classFile, Method method, FastSwitch fs, int breakOffset,
-            Map<FastSwitch, List<Instruction>> nested) {
+            Nested nested) {
         FastSwitch.Pair[] pairs = fs.getPairs();
         List<Instruction> results = new ArrayList<>(pairs.length);
 
@@ -169,7 +179,8 @@ public final class SwitchExpressionReconstructor {
             }
 
             int start = bodyOffset(fs, pair);
-            Instruction result = resolveCaseResultFromBytecode(classFile, method, start, breakOffset, branchEnd(fs, start));
+            Instruction result = resolveCaseResultFromBytecode(classFile, method, pair.getInstructions(), start, breakOffset,
+                    branchEnd(fs, start), nested);
             if (result == null) {
                 result = resolveNestedSwitch(classFile, method, last, breakOffset, nested);
             }
@@ -184,7 +195,7 @@ public final class SwitchExpressionReconstructor {
 
     /** @return the instruction if it is a switch expression giving the value of a case, null otherwise */
     private static Instruction resolveNestedSwitch(ClassFile classFile, Method method, Instruction instruction, int breakOffset,
-            Map<FastSwitch, List<Instruction>> nested) {
+            Nested nested) {
         if (!(instruction instanceof FastSwitch fs)) {
             return null;
         }
@@ -193,23 +204,23 @@ public final class SwitchExpressionReconstructor {
         if (lastValue(results, nested) == null) {
             return null;
         }
-        nested.put(fs, results);
+        nested.values().put(fs, results);
         return fs;
     }
 
     /** @return the last value computed by these results, null if there is none */
-    private static Instruction lastValue(List<Instruction> results, Map<FastSwitch, List<Instruction>> nested) {
+    private static Instruction lastValue(List<Instruction> results, Nested nested) {
         return results.stream().filter(Objects::nonNull)
-                .map(result -> nested.containsKey(result) ? lastValue(nested.get(result), nested) : result)
+                .map(result -> nested.values().containsKey(result) ? lastValue(nested.values().get(result), nested) : result)
                 .max(Comparator.comparingInt(Instruction::getOffset)).orElse(null);
     }
 
     /** Writes the constants as booleans or characters, rather than as numbers, where such a value is expected. */
     private static void forceConstantSignature(String targetSignature, List<Instruction> results,
-            Map<FastSwitch, List<Instruction>> nested) {
+            Nested nested) {
         if ("Z".equals(targetSignature) || "C".equals(targetSignature)) {
             results.forEach(result -> setConstantSignature(targetSignature, result));
-            nested.values().forEach(values -> values.forEach(value -> setConstantSignature(targetSignature, value)));
+            nested.values().values().forEach(values -> values.forEach(value -> setConstantSignature(targetSignature, value)));
         }
     }
 
@@ -222,7 +233,7 @@ public final class SwitchExpressionReconstructor {
         }
     }
 
-    private static void addCaseResults(FastSwitch fs, List<Instruction> results, Map<FastSwitch, List<Instruction>> nested) {
+    private static void addCaseResults(FastSwitch fs, List<Instruction> results, Nested nested) {
         FastSwitch.Pair[] pairs = fs.getPairs();
         for (int i = 0; i < pairs.length; i++) {
             FastSwitch.Pair pair = pairs[i];
@@ -233,11 +244,22 @@ public final class SwitchExpressionReconstructor {
             }
             removeTrailingBreak(instructions);
             Instruction result = results.get(i);
-            if (result instanceof FastSwitch inner && nested.containsKey(inner)) {
+            addOperandResults(instructions, nested);
+            if (result instanceof FastSwitch inner && nested.values().containsKey(inner)) {
                 // The nested expression is already the last instruction of the case
-                addCaseResults(inner, nested.get(inner), nested);
+                addCaseResults(inner, nested.values().get(inner), nested);
             } else if (result != null) {
                 instructions.add(result);
+            }
+        }
+    }
+
+    /** The switch expressions which are operands of the value of a case move from its instructions into this value. */
+    private static void addOperandResults(List<Instruction> instructions, Nested nested) {
+        for (int i = instructions.size() - 1; i >= 0; i--) {
+            if (instructions.get(i) instanceof FastSwitch inner && nested.operands().containsKey(inner)) {
+                addCaseResults(inner, nested.operands().get(inner), nested);
+                instructions.remove(i);
             }
         }
     }
@@ -249,8 +271,8 @@ public final class SwitchExpressionReconstructor {
         return pair.getOffset();
     }
 
-    private static Instruction resolveCaseResultFromBytecode(ClassFile classFile, Method method, int startOffset, int breakOffset,
-            int branchEnd) {
+    private static Instruction resolveCaseResultFromBytecode(ClassFile classFile, Method method,
+            List<Instruction> instructions, int startOffset, int breakOffset, int branchEnd, Nested nested) {
         byte[] code = method.getCode();
         if (code == null || startOffset < 0 || startOffset >= code.length) {
             return null;
@@ -261,6 +283,7 @@ public final class SwitchExpressionReconstructor {
         List<Instruction> list = new ArrayList<>();
         List<Instruction> listForAnalyze = new ArrayList<>();
         boolean[] jumps = new boolean[code.length];
+        List<Operand> operands = new ArrayList<>();
 
         int offset = startOffset;
         while (offset < code.length && offset < breakOffset) {
@@ -276,11 +299,26 @@ public final class SwitchExpressionReconstructor {
             }
 
             if (opcode == Const.GOTO || opcode == Const.GOTO_W) {
-                return reconstructTernaryOperators(list,
-                        yieldedValue(stack, offset + readBranchOffset(code, offset, opcode), breakOffset));
+                LocalVariableAnalyzer.setArgumentTypes(classFile.getConstantPool(), listForAnalyze);
+                return replaceOperands(classFile, method, reconstructTernaryOperators(list,
+                        yieldedValue(stack, offset + readBranchOffset(code, offset, opcode), breakOffset)), operands, nested);
             }
 
-            InstructionFactory factory = getBranchInstructionFactory(opcode);
+            if (opcode == Const.TABLESWITCH || opcode == Const.LOOKUPSWITCH) {
+                Operand operand = resolveOperand(classFile, method, instructions, offset, breakOffset, nested);
+                if (operand == null) {
+                    return null;
+                }
+                // The value of the last case stands for the expression until the instruction consuming it is read,
+                // in the place of the selector
+                stack.poll();
+                stack.push(operand.value());
+                operands.add(operand);
+                offset = operand.expression().getJumpOffset();
+                continue;
+            }
+
+            InstructionFactory factory = InstructionFactoryConstants.getInstructionFactory(opcode);
             if (factory == null) {
                 return null;
             }
@@ -294,13 +332,43 @@ public final class SwitchExpressionReconstructor {
             }
         }
 
-        return reconstructTernaryOperators(list, stack.peek());
+        LocalVariableAnalyzer.setArgumentTypes(classFile.getConstantPool(), listForAnalyze);
+        return replaceOperands(classFile, method, reconstructTernaryOperators(list, stack.peek()), operands, nested);
     }
 
-    /** @return the factory of the instruction, null if a branch of a switch expression cannot be read through it */
-    private static InstructionFactory getBranchInstructionFactory(int opcode) {
-        return opcode == Const.TABLESWITCH || opcode == Const.LOOKUPSWITCH
-                ? null : InstructionFactoryConstants.getInstructionFactory(opcode);
+    /** A switch expression read inside a case, with the results of its cases and the value standing for it. */
+    private record Operand(FastSwitch expression, List<Instruction> results, Instruction value) {
+    }
+
+    /** @return the switch expression compiled at the given offset inside a case, null if it is not one */
+    private static Operand resolveOperand(ClassFile classFile, Method method, List<Instruction> instructions, int offset,
+            int breakOffset, Nested nested) {
+        for (Instruction instruction : Objects.requireNonNullElse(instructions, List.<Instruction>of())) {
+            // The switch instruction follows its selector, and its cases end before the value is consumed
+            if (instruction instanceof FastSwitch fs && fs.getTest().getOffset() < offset && offset < fs.getJumpOffset()
+                    && fs.getJumpOffset() < breakOffset) {
+                List<Instruction> results = resolveCaseResults(classFile, method, fs, fs.getJumpOffset(), nested);
+                Instruction value = lastValue(results, nested);
+                return value == null ? null : new Operand(fs, results, value);
+            }
+        }
+        return null;
+    }
+
+    /** @return the value of a case, with its switch expressions in place of the values standing for them */
+    private static Instruction replaceOperands(ClassFile classFile, Method method, Instruction value,
+            List<Operand> operands, Nested nested) {
+        for (Operand operand : operands) {
+            // The jump ending the case follows the instructions consuming the expression
+            Instruction replaced = value == null ? null : replace(value, operand.value().getOffset(), operand.expression());
+            if (replaced == null) {
+                return null;
+            }
+            forceConstantSignature(replaced.getReturnedSignature(classFile, method.getLocalVariables()),
+                    operand.results(), nested);
+            nested.operands().put(operand.expression(), operand.results());
+        }
+        return value;
     }
 
     /** @return true if a condition jumps right after the jump, to the second value of a ternary operator */
