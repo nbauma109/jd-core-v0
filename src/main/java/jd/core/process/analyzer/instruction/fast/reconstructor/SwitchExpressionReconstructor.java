@@ -105,6 +105,12 @@ public final class SwitchExpressionReconstructor {
         }
     }
 
+    /** @return true if the case starting at the given offset leaves a value when it jumps to the end of the switch */
+    public static boolean yieldsValue(ClassFile classFile, Method method, int caseOffset, int breakOffset) {
+        return resolveCaseResultFromBytecode(classFile, method, List.of(), caseOffset, breakOffset, breakOffset,
+                new Nested()) != null;
+    }
+
     private static boolean tryReplaceWithSwitchExpression(ClassFile classFile, Method method, FastSwitch fs, Instruction targetInstruction) {
         Instruction target = unwrapTarget(targetInstruction);
         Nested nested = new Nested();
