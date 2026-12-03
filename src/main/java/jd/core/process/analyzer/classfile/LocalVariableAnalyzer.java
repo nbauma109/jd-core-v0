@@ -23,12 +23,12 @@ import org.apache.bcel.classfile.Signature;
 import org.apache.commons.lang3.ArrayUtils;
 import org.jd.core.v1.util.StringConstants;
 
-import java.util.Set;
-import java.util.Map;
-import java.util.IdentityHashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
@@ -1060,7 +1060,8 @@ public final class LocalVariableAnalyzer
                     usage(localVariables, usages, ((IncInstruction)instruction).getValue())
                             .ifPresent(u -> u.incremented = true);
                 case Const.ILOAD -> usage(localVariables, usages, instruction).ifPresent(u -> {
-                    String signature = ((ILoad)instruction).getParameterSignature();
+                    // Some loads of integers, such as the wide ones, are not instances of ILoad
+                    String signature = instruction instanceof ILoad iload ? iload.getParameterSignature() : null;
                     if (signature == null) {
                         u.otherLoads = true;
                     } else {
