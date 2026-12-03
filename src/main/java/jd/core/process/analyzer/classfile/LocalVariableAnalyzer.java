@@ -1430,6 +1430,17 @@ public final class LocalVariableAnalyzer
         }
     }
 
+    /** Gives the constants passed to the calls of these instructions the types of the parameters. */
+    public static void setArgumentTypes(ConstantPool constants, List<Instruction> list) {
+        for (Instruction instruction : list) {
+            switch (instruction.getOpcode()) {
+                case Const.INVOKEINTERFACE, Const.INVOKEVIRTUAL, Const.INVOKESPECIAL, Const.INVOKESTATIC,
+                     ByteCodeConstants.INVOKENEW -> setConstantTypesInvokeInstruction(constants, instruction);
+                default -> { /* Only calls give a type to their arguments */ }
+            }
+        }
+    }
+
     private static void setConstantTypesInvokeInstruction(
             ConstantPool constants,
             Instruction instruction)

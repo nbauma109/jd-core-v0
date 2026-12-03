@@ -1,0 +1,69 @@
+/*    */ package jd.core.test.fallbacks;
+/*    */ 
+/*    */ 
+/*    */ 
+/*    */ public class SwitchExpressionCaseOperands
+/*    */ {
+/*  7 */   static String log = "";
+/*  8 */   static int len(int v) { return v; }
+/*  9 */   static String text(char c) { return "<" + c + ">"; }
+/* 10 */   static boolean not(boolean v) { return !v; }
+/*    */   
+/*    */   static String types(int a, int b) {
+/* 13 */     String r = switch (a) {
+/* 14 */       case 0 -> text(switch (b) {case 0 -> 'x';case 1 -> 'y';default -> 'z';
+/*    */       });case 1 -> "" + not(switch (b) {case 0 -> true;case 1 -> false;default -> true;
+/*    */       });default -> "d";
+/*    */     };
+/* 18 */     return r;
+/*    */   }
+/*    */   
+/*    */   static int twoOperands(int a, int b) {
+/* 22 */     int r = switch (a) {
+/* 23 */       case 0 -> switch (b) {case 0 -> 1;case 1 -> 2;default -> 3;
+/*    */       } * 100 + switch (b) {case 0 -> 4;case 1 -> 5;default -> 6;
+/*    */       };default -> 7;
+/*    */     };
+/* 27 */     return r;
+/*    */   }
+/*    */   
+/*    */   static int deeper(int a, int b) {
+/* 31 */     int r = switch (a) {
+/* 32 */       case 0 -> 1000 + switch (b) {
+/* 33 */       case 0 -> 100 + switch (a + b) {case 0 -> 1;case 1 -> 2;default -> 3;
+/*    */       };case 1 -> 200;
+/* 35 */       default -> 300;
+/*    */     };
+/* 37 */       default -> 7;
+/*    */     };
+/* 39 */     return r;
+/*    */   }
+/*    */   
+/*    */   static int block(int a, int b) {
+/* 43 */     int r = switch (a) {
+/*    */       case 0 -> {
+/* 45 */         log += "block;";
+/* 46 */         yield len(switch (b) {case 0 -> 1;case 1 -> 2;default -> 3;
+/*    */         }) + 40;
+/*    */       }default -> 7;
+/*    */     };
+/* 50 */     return r;
+/*    */   }
+/*    */   
+/*    */   static int nestedInCase(int a, int b) {
+/* 54 */     int r = switch (a) {
+/* 55 */       case 0 -> 10 + switch (b) {
+/* 56 */       case 0 -> 1;
+/* 57 */       case 1 -> 2;
+/* 58 */       default -> 3;
+/*    */     };
+/* 60 */       case 1 -> len(switch (b) {
+/* 61 */       case 0 -> 4;
+/* 62 */       case 1 -> 7;
+/* 63 */       default -> 5;
+/*    */     });
+/* 65 */       default -> 6;
+/*    */     };
+/* 67 */     return r;
+/*    */   }
+/*    */ }
