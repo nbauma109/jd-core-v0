@@ -1016,15 +1016,27 @@ public final class LocalVariableAnalyzer
         {
             // La premiere instruction utilisant ce slot est de type 'Load'.
             // Impossible de determiner le type d'entier pour le moment.
-            localVariables.add(new LocalVariable(
+            lv = new LocalVariable(
                     offset, 1, -1, NUMBER_TYPE, index,
                     ByteCodeConstants.TBF_INT_INT|ByteCodeConstants.TBF_INT_SHORT|
                     ByteCodeConstants.TBF_INT_BYTE|ByteCodeConstants.TBF_INT_CHAR|
-                    ByteCodeConstants.TBF_INT_BOOLEAN));
+                    ByteCodeConstants.TBF_INT_BOOLEAN);
+            localVariables.add(lv);
         }
         else
         {
             lv.updateRange(offset);
+        }
+
+        if (instruction instanceof ILoad iload && iload.getParameterSignature() != null) {
+            reduceTypes(lv, SignatureUtil.createArgOrReturnBitFields(iload.getParameterSignature()));
+        }
+    }
+
+    /** A slot shared by variables of incompatible types keeps the types it had. */
+    private static void reduceTypes(LocalVariable lv, int typesBitField) {
+        if (lv.getSignatureIndex() == NUMBER_TYPE && (lv.getTypesBitField() & typesBitField) != 0) {
+            lv.setTypesBitField(lv.getTypesBitField() & typesBitField);
         }
     }
 

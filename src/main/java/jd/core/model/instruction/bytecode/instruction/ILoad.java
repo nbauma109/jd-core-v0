@@ -21,6 +21,9 @@ import jd.core.model.classfile.LocalVariables;
 
 public class ILoad extends LoadInstruction
 {
+    /** The type of the parameter of the call site receiving the variable, which only invokedynamic keeps apart. */
+    private String parameterSignature;
+
     public ILoad(int opcode, int offset, int lineNumber, int index)
     {
         super(opcode, offset, lineNumber, index, null);
@@ -31,6 +34,16 @@ public class ILoad extends LoadInstruction
             ClassFile classFile, LocalVariables localVariables)
     {
         return getReturnedSignature(classFile, localVariables, null);
+    }
+
+    public String getParameterSignature()
+    {
+        return parameterSignature;
+    }
+
+    public void setParameterSignature(String parameterSignature)
+    {
+        this.parameterSignature = parameterSignature;
     }
 
 }
