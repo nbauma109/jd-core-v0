@@ -39,6 +39,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.IntPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -4885,6 +4886,10 @@ public final class FastInstructionListBuilder {
         int index = switchIndex + 1;
 
         if (index < list.size()) {
+            // The switch cannot end after the target of a jump made before it: the cases jumping further leave an
+            // enclosing labeled block
+            int enclosingEnd = enclosingBlockEnd(list, switchIndex, pairs[pairLength].getOffset());
+            IntPredicate leavesBlock = leavesBlock(method.getCode(), pairs[pairLength].getOffset(), enclosingEnd);
             int beforeCaseOffset;
             int afterCaseOffset;
             // Switch non vide ou non en derniere position dans la serie
@@ -4924,7 +4929,7 @@ public final class FastInstructionListBuilder {
 
                                 // Remplacement du dernier 'goto'
                                 instruction = instructions.get(nbrInstructions - 1);
-                                if (instruction.getOpcode() == Const.GOTO) {
+                                if (instruction instanceof Goto jump && !leavesBlock.test(jump.getJumpOffset())) {
                                     int lineNumber = instruction.getLineNumber();
 
                                     if (nbrInstructions <= 1 || instructions.get(nbrInstructions-2).getLineNumber() == lineNumber) {
@@ -4955,6 +4960,10 @@ public final class FastInstructionListBuilder {
                 }
 
                 pairs[i].setInstructions(instructions);
+            }
+
+            if (leavesBlock.test(breakOffset)) {
+                breakOffset = enclosingEnd;
             }
 
             // Extract last block
@@ -5014,7 +5023,7 @@ public final class FastInstructionListBuilder {
                             if (nbrInstructions > 0)
                             {
                                 instruction = instructions.get(nbrInstructions - 1);
-                                if (instruction.getOpcode() == Const.GOTO) {
+                                if (instruction instanceof Goto jump && !leavesBlock.test(jump.getJumpOffset())) {
                                     // Replace goto by break;
                                     instructions.set(nbrInstructions - 1, new FastInstruction(FastConstants.GOTO_BREAK,
                                             instruction.getOffset(), instruction.getLineNumber(), null));
@@ -5188,6 +5197,33 @@ public final class FastInstructionListBuilder {
         instructions.set(lastIndex, new FastInstruction(FastConstants.GOTO_BREAK, jump.getOffset(),
                 Instruction.UNKNOWN_LINE_NUMBER, null));
         return jump.getJumpOffset();
+    }
+
+    /**
+     * @return the nearest target, from the offset of the last case on, of the jumps made before the switch, or -1
+     */
+    private static int enclosingBlockEnd(List<Instruction> list, int switchIndex, int lastCaseOffset) {
+        return list.subList(0, switchIndex).stream()
+                .filter(instruction -> ByteCodeUtil.isIfOrGotoInstruction(instruction.getOpcode(), true))
+                .mapToInt(instruction -> ((BranchInstruction) instruction).getJumpOffset())
+                .filter(jumpOffset -> jumpOffset >= lastCaseOffset)
+                .min()
+                .orElse(-1);
+    }
+
+    /**
+     * @return whether a jump to the given offset leaves the block ending at the given offset, if there is one. A jump
+     *         to where the block goes when it ends, over an "else" block for instance, does not need to leave it first.
+     */
+    private static IntPredicate leavesBlock(byte[] code, int lastCaseOffset, int blockEnd) {
+        int last = -1;
+        for (int offset = lastCaseOffset; offset < blockEnd; offset = ByteCodeUtil.nextInstructionOffset(code, offset)) {
+            last = offset;
+        }
+        int exit = last != -1 && (code[last] & 255) == Const.GOTO
+                ? last + (short) ((code[last + 1] & 255) << 8 | code[last + 2] & 255)
+                : -1;
+        return jumpOffset -> blockEnd != -1 && jumpOffset > blockEnd && jumpOffset != exit;
     }
 
     /**
