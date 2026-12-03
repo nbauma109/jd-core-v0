@@ -23,6 +23,10 @@ import org.apache.bcel.classfile.Signature;
 import org.apache.commons.lang3.ArrayUtils;
 import org.jd.core.v1.util.StringConstants;
 
+import java.util.Set;
+import java.util.Map;
+import java.util.IdentityHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 
@@ -716,6 +720,8 @@ public final class LocalVariableAnalyzer
             }
         }
 
+        applyParameterTypes(localVariables, listForAnalyze);
+
         // Analyse inverse
         boolean change;
 
@@ -1016,28 +1022,72 @@ public final class LocalVariableAnalyzer
         {
             // La premiere instruction utilisant ce slot est de type 'Load'.
             // Impossible de determiner le type d'entier pour le moment.
-            lv = new LocalVariable(
+            localVariables.add(new LocalVariable(
                     offset, 1, -1, NUMBER_TYPE, index,
                     ByteCodeConstants.TBF_INT_INT|ByteCodeConstants.TBF_INT_SHORT|
                     ByteCodeConstants.TBF_INT_BYTE|ByteCodeConstants.TBF_INT_CHAR|
-                    ByteCodeConstants.TBF_INT_BOOLEAN);
-            localVariables.add(lv);
+                    ByteCodeConstants.TBF_INT_BOOLEAN));
         }
         else
         {
             lv.updateRange(offset);
         }
+    }
 
-        if (instruction instanceof ILoad iload && iload.getParameterSignature() != null) {
-            reduceTypes(lv, SignatureUtil.createArgOrReturnBitFields(iload.getParameterSignature()));
+    /** How an integer variable is used, as far as the types of the parameters receiving it are concerned. */
+    private static final class IntegerUsage {
+        private final Set<String> parameterSignatures = new HashSet<>();
+        private int stores;
+        private boolean otherLoads;
+        private boolean incremented;
+
+        /**
+         * Without debug information, variables sharing a slot may have been merged into one. The parameters only tell
+         * its type if it cannot be such a merge: they agree, and either it is assigned once or nothing else reads it.
+         */
+        private boolean isTypedByParameters() {
+            return parameterSignatures.size() == 1 && !incremented && (stores == 1 || !otherLoads);
         }
     }
 
-    /** A slot shared by variables of incompatible types keeps the types it had. */
-    private static void reduceTypes(LocalVariable lv, int typesBitField) {
-        if (lv.getSignatureIndex() == NUMBER_TYPE && (lv.getTypesBitField() & typesBitField) != 0) {
-            lv.setTypesBitField(lv.getTypesBitField() & typesBitField);
+    private static void applyParameterTypes(LocalVariables localVariables, List<Instruction> listForAnalyze) {
+        Map<LocalVariable, IntegerUsage> usages = new IdentityHashMap<>();
+        for (Instruction instruction : listForAnalyze) {
+            switch (instruction.getOpcode()) {
+                case Const.ISTORE -> usage(localVariables, usages, instruction).ifPresent(u -> u.stores++);
+                case Const.IINC -> usage(localVariables, usages, instruction).ifPresent(u -> u.incremented = true);
+                case ByteCodeConstants.PREINC, ByteCodeConstants.POSTINC ->
+                    usage(localVariables, usages, ((IncInstruction)instruction).getValue())
+                            .ifPresent(u -> u.incremented = true);
+                case Const.ILOAD -> usage(localVariables, usages, instruction).ifPresent(u -> {
+                    String signature = ((ILoad)instruction).getParameterSignature();
+                    if (signature == null) {
+                        u.otherLoads = true;
+                    } else {
+                        u.parameterSignatures.add(signature);
+                    }
+                });
+                default -> { /* The other instructions say nothing about integer variables */ }
+            }
         }
+        usages.forEach((lv, usage) -> {
+            if (lv.getSignatureIndex() == NUMBER_TYPE && usage.isTypedByParameters()) {
+                int typesBitField = lv.getTypesBitField()
+                        & SignatureUtil.createArgOrReturnBitFields(usage.parameterSignatures.iterator().next());
+                if (typesBitField != 0) {
+                    lv.setTypesBitField(typesBitField);
+                }
+            }
+        });
+    }
+
+    private static Optional<IntegerUsage> usage(LocalVariables localVariables, Map<LocalVariable, IntegerUsage> usages,
+            Instruction instruction) {
+        if (!(instruction instanceof IndexInstruction access)) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(localVariables.searchLocalVariableWithIndexAndOffset(access.getIndex(), access.getOffset()))
+                .map(lv -> usages.computeIfAbsent(lv, key -> new IntegerUsage()));
     }
 
     private static void analyzeLoad(

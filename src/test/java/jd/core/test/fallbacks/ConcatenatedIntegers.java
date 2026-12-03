@@ -27,16 +27,29 @@ public class ConcatenatedIntegers {
         return "" + flag + count;
     }
 
+    static String copied(String value) {
+        boolean first = !value.isEmpty();
+        boolean second = first;
+        return "" + second;
+    }
+
+    static String incremented(int[] values) {
+        int next = values[0];
+        String result = "" + next++;
+        return result + ++next;
+    }
+
     static String reused() {
         String result;
         {
-            boolean flag = true;
-            result = "" + flag;
+            int count = 1;
+            count += 1000;
+            result = "" + count;
             System.out.print("");
         }
         {
-            int count = 5;
-            result += "" + count;
+            byte small = 3;
+            result += "" + small;
             System.out.print("");
         }
         return result;

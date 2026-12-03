@@ -17,8 +17,18 @@ public class ConcatenatedIntegers
     paramInt += 2; return "" + paramBoolean + paramInt;
   }
   
+  static String copied(String paramString)
+  {
+    boolean bool1 = !paramString.isEmpty(); boolean bool2 = bool1; return "" + bool2;
+  }
+  
+  static String incremented(int[] paramArrayOfInt)
+  {
+    int i = paramArrayOfInt[0]; String str = "" + i++; return "" + str + ++i;
+  }
+  
   static String reused()
   {
-    boolean bool = true; String str = "" + bool; System.out.print(""); int i = 5; str = "" + str + i; System.out.print(""); return str;
+    int i = 1; i += 1000; String str = "" + i; System.out.print(""); i = 3; str = "" + str + i; System.out.print(""); return str;
   }
 }
