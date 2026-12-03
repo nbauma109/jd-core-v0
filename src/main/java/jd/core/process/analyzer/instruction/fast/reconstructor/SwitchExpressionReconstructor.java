@@ -279,61 +279,93 @@ public final class SwitchExpressionReconstructor {
         }
 
         LineNumberLookup lineNumbers = new LineNumberLookup(method);
-        Deque<Instruction> stack = new ArrayDeque<>();
-        List<Instruction> list = new ArrayList<>();
-        List<Instruction> listForAnalyze = new ArrayList<>();
-        boolean[] jumps = new boolean[code.length];
-        List<Operand> operands = new ArrayList<>();
+        Branch branch = new Branch(classFile, method, instructions, breakOffset, nested);
 
         int offset = startOffset;
         while (offset < code.length && offset < breakOffset) {
             int opcode = code[offset] & 255;
 
-            if (opcode == Const.GOTO && isTernaryGoto(list, stack, offset)) {
+            if (opcode == Const.GOTO && isTernaryGoto(branch.list, branch.stack, offset)) {
                 int target = offset + readBranchOffset(code, offset, opcode);
                 int end = Math.min(target, branchEnd);
-                list.add(GotoFactory.newTernaryOpStore(code, offset, end, stack.pop()));
-                list.add(new Goto(opcode, offset, lineNumbers.getLineNumber(offset), target - offset));
+                branch.list.add(GotoFactory.newTernaryOpStore(code, offset, end, branch.stack.pop()));
+                branch.list.add(new Goto(opcode, offset, lineNumbers.getLineNumber(offset), target - offset));
                 offset += Const.getNoOfOperands(opcode) + 1;
                 continue;
             }
 
             if (opcode == Const.GOTO || opcode == Const.GOTO_W) {
-                LocalVariableAnalyzer.setArgumentTypes(classFile.getConstantPool(), listForAnalyze);
-                return replaceOperands(classFile, method, reconstructTernaryOperators(list,
-                        yieldedValue(stack, offset + readBranchOffset(code, offset, opcode), breakOffset)), operands, nested);
+                return branch.value(yieldedValue(branch.stack, offset + readBranchOffset(code, offset, opcode), breakOffset));
             }
 
-            if (opcode == Const.TABLESWITCH || opcode == Const.LOOKUPSWITCH) {
-                Operand operand = resolveOperand(classFile, method, instructions, offset, breakOffset, nested);
-                if (operand == null) {
-                    return null;
-                }
-                // The value of the last case stands for the expression until the instruction consuming it is read,
-                // in the place of the selector
-                stack.poll();
-                stack.push(operand.value());
-                operands.add(operand);
-                offset = operand.expression().getJumpOffset();
-                continue;
-            }
-
-            InstructionFactory factory = InstructionFactoryConstants.getInstructionFactory(opcode);
-            if (factory == null) {
-                return null;
-            }
-
-            int lineNumber = lineNumbers.getLineNumber(offset);
-            try {
-                offset += factory.create(classFile, method, list, listForAnalyze, stack, code, offset, lineNumber, jumps) + 1;
-            } catch (NoSuchElementException e) {
-                // The branch of a switch statement may use values computed before it, which are not known here
+            offset = opcode == Const.TABLESWITCH || opcode == Const.LOOKUPSWITCH
+                    ? branch.readOperand(offset)
+                    : branch.readInstruction(offset, lineNumbers.getLineNumber(offset));
+            if (offset < 0) {
                 return null;
             }
         }
 
-        LocalVariableAnalyzer.setArgumentTypes(classFile.getConstantPool(), listForAnalyze);
-        return replaceOperands(classFile, method, reconstructTernaryOperators(list, stack.peek()), operands, nested);
+        return branch.value(branch.stack.peek());
+    }
+
+    /** The instructions read from the bytecode of a case, to find the value it gives. */
+    private static final class Branch {
+        private final ClassFile classFile;
+        private final Method method;
+        /** The instructions of the case, which hold the switch expressions found in its bytecode. */
+        private final List<Instruction> instructions;
+        private final int breakOffset;
+        private final Nested nested;
+        private final Deque<Instruction> stack = new ArrayDeque<>();
+        private final List<Instruction> list = new ArrayList<>();
+        private final List<Instruction> listForAnalyze = new ArrayList<>();
+        private final List<Operand> operands = new ArrayList<>();
+        private final boolean[] jumps;
+
+        private Branch(ClassFile classFile, Method method, List<Instruction> instructions, int breakOffset, Nested nested) {
+            this.classFile = classFile;
+            this.method = method;
+            this.instructions = instructions;
+            this.breakOffset = breakOffset;
+            this.nested = nested;
+            this.jumps = new boolean[method.getCode().length];
+        }
+
+        /** @return the offset following the instruction, -1 if a branch cannot be read through it */
+        private int readInstruction(int offset, int lineNumber) {
+            byte[] code = method.getCode();
+            InstructionFactory factory = InstructionFactoryConstants.getInstructionFactory(code[offset] & 255);
+            if (factory == null) {
+                return -1;
+            }
+            try {
+                return offset + factory.create(classFile, method, list, listForAnalyze, stack, code, offset, lineNumber, jumps) + 1;
+            } catch (NoSuchElementException e) {
+                // The branch of a switch statement may use values computed before it, which are not known here
+                return -1;
+            }
+        }
+
+        /** @return the offset following the switch expression found here, -1 if it is not one */
+        private int readOperand(int offset) {
+            Operand operand = resolveOperand(classFile, method, instructions, offset, breakOffset, nested);
+            if (operand == null) {
+                return -1;
+            }
+            // The value of the last case stands for the expression until the instruction consuming it is read,
+            // in the place of the selector
+            stack.poll();
+            stack.push(operand.value());
+            operands.add(operand);
+            return operand.expression().getJumpOffset();
+        }
+
+        /** @return the value of the branch, made of the ternary operators and switch expressions ending with the one given */
+        private Instruction value(Instruction value) {
+            LocalVariableAnalyzer.setArgumentTypes(classFile.getConstantPool(), listForAnalyze);
+            return replaceOperands(classFile, method, reconstructTernaryOperators(list, value), operands, nested);
+        }
     }
 
     /** A switch expression read inside a case, with the results of its cases and the value standing for it. */

@@ -1,6 +1,7 @@
 package jd.core.test.fallbacks;
 
 /** Switch expressions which are operands of the value of a case of another one. */
+@SuppressWarnings("java:S1488") // The variable assigned the switch expression is part of the decompiled shape
 public class SwitchExpressionCaseOperands {
 
     static String log = "";

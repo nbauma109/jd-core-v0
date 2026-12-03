@@ -1,68 +1,69 @@
 /*    */ package jd.core.test.fallbacks;
 /*    */ 
 /*    */ 
+/*    */ 
 /*    */ public class SwitchExpressionCaseOperands
 /*    */ {
-/*  6 */   static String log = "";
-/*  7 */   static int len(int v) { return v; }
-/*  8 */   static String text(char c) { return "<" + c + ">"; }
-/*  9 */   static boolean not(boolean v) { return !v; }
+/*  7 */   static String log = "";
+/*  8 */   static int len(int v) { return v; }
+/*  9 */   static String text(char c) { return "<" + c + ">"; }
+/* 10 */   static boolean not(boolean v) { return !v; }
 /*    */   
 /*    */   static String types(int a, int b) {
-/* 12 */     String r = switch (a) {
-/* 13 */       case 0 -> text(switch (b) {case 0 -> 'x';case 1 -> 'y';default -> 'z';
+/* 13 */     String r = switch (a) {
+/* 14 */       case 0 -> text(switch (b) {case 0 -> 'x';case 1 -> 'y';default -> 'z';
 /*    */       });case 1 -> "" + not(switch (b) {case 0 -> true;case 1 -> false;default -> true;
 /*    */       });default -> "d";
 /*    */     };
-/* 17 */     return r;
+/* 18 */     return r;
 /*    */   }
 /*    */   
 /*    */   static int twoOperands(int a, int b) {
-/* 21 */     int r = switch (a) {
+/* 22 */     int r = switch (a) {
 /*    */     
-/* 23 */       case 0 -> switch (b) {case 0 -> 1;case 1 -> 2;default -> 3;
+/* 24 */       case 0 -> switch (b) {case 0 -> 1;case 1 -> 2;default -> 3;
 /*    */       } * 100 + switch (b) {case 0 -> 4;case 1 -> 5;default -> 6;
 /*    */       };default -> 7;
 /*    */     }; return r;
 /*    */   }
 /*    */   
 /*    */   static int deeper(int a, int b) {
-/* 30 */     int r = switch (a) {
+/* 31 */     int r = switch (a) {
 /*    */     
 /*    */ 
 /*    */ 
-/* 34 */       case 0 -> 1000 + switch (b) {case 0 -> 100 + switch (a + b) {case 0 -> 1;case 1 -> 2;default -> 3;
+/* 35 */       case 0 -> 1000 + switch (b) {case 0 -> 100 + switch (a + b) {case 0 -> 1;case 1 -> 2;default -> 3;
 /*    */       };case 1 -> 200;default -> 300;
 /*    */       };default -> 7;
 /*    */     };
-/* 38 */     return r;
+/* 39 */     return r;
 /*    */   }
 /*    */   
 /*    */   static int block(int a, int b) {
-/* 42 */     int r = switch (a) {
+/* 43 */     int r = switch (a) {
 /*    */       case 0 -> {
-/* 44 */         log += "block;";
-/* 45 */         yield len(switch (b) {case 0 -> 1;case 1 -> 2;default -> 3;
+/* 45 */         log += "block;";
+/* 46 */         yield len(switch (b) {case 0 -> 1;case 1 -> 2;default -> 3;
 /*    */         }) + 40;
 /*    */       }default -> 7;
 /*    */     };
-/* 49 */     return r;
+/* 50 */     return r;
 /*    */   }
 /*    */   
 /*    */   static int nestedInCase(int a, int b) {
-/* 53 */     int r = switch (a) {
+/* 54 */     int r = switch (a) {
 /*    */     
 /*    */ 
 /*    */ 
-/* 57 */       case 0 -> 10 + switch (b) {case 0 -> 1;case 1 -> 2;default -> 3;
+/* 58 */       case 0 -> 10 + switch (b) {case 0 -> 1;case 1 -> 2;default -> 3;
 /*    */       };
-/* 59 */       case 1 -> len(switch (b) {
-/* 60 */       case 0 -> 4;
-/* 61 */       case 1 -> 7;
-/* 62 */       default -> 5;
+/* 60 */       case 1 -> len(switch (b) {
+/* 61 */       case 0 -> 4;
+/* 62 */       case 1 -> 7;
+/* 63 */       default -> 5;
 /*    */     });
-/* 64 */       default -> 6;
+/* 65 */       default -> 6;
 /*    */     };
-/* 66 */     return r;
+/* 67 */     return r;
 /*    */   }
 /*    */ }
