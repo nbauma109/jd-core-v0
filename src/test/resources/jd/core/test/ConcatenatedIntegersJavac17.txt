@@ -1,0 +1,39 @@
+package jd.core.test.fallbacks;
+
+public class ConcatenatedIntegers
+{
+  static String negation(String paramString)
+  {
+    boolean bool = !paramString.equals("a"); System.out.print(""); return bool + "," + bool;
+  }
+  
+  static String constants()
+  {
+    boolean bool = true; char c = 'x'; byte b = 3; short s = 4; int i = 1; System.out.print(""); return "" + bool + c + b + s + i;
+  }
+  
+  static String parameters(boolean paramBoolean, int paramInt)
+  {
+    paramInt += 2; return "" + paramBoolean + paramInt;
+  }
+  
+  static String copied(String paramString)
+  {
+    int i = !paramString.isEmpty() ? 1 : 0; int j = i; return "" + j;
+  }
+  
+  static String incremented(int[] paramArrayOfInt)
+  {
+    int i = paramArrayOfInt[0]; String str = "" + i++; return "" + str + ++i;
+  }
+  
+  static String reusedThenCopied()
+  {
+    int i = 1; i += 1000; String str = "" + i; System.out.print(""); i = 3; int j = i; str = "" + str + j; System.out.print(""); return str;
+  }
+  
+  static String reused()
+  {
+    int i = 1; i += 1000; String str = "" + i; System.out.print(""); i = 3; str = "" + str + i; System.out.print(""); return str;
+  }
+}

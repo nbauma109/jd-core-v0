@@ -56,6 +56,7 @@ import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.DupLoad;
 import jd.core.model.instruction.bytecode.instruction.DupStore;
 import jd.core.model.instruction.bytecode.instruction.IConst;
+import jd.core.model.instruction.bytecode.instruction.ILoad;
 import jd.core.model.instruction.bytecode.instruction.Invokestatic;
 import jd.core.model.instruction.bytecode.instruction.Invokevirtual;
 import jd.core.model.instruction.bytecode.instruction.LambdaInstruction;
@@ -394,6 +395,8 @@ public class InvokeDynamicFactory implements InstructionFactory
         for (int i = 0; i < indyParameters.size(); i++) {
             if (indyParameters.get(i) instanceof IConst iConst) {
                 iConst.setSignature(types[i].getSignature());
+            } else if (indyParameters.get(i) instanceof ILoad iload) {
+                iload.setParameterSignature(types[i].getSignature());
             }
         }
     }

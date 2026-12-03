@@ -23,8 +23,12 @@ import org.apache.bcel.classfile.Signature;
 import org.apache.commons.lang3.ArrayUtils;
 import org.jd.core.v1.util.StringConstants;
 
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
@@ -56,6 +60,7 @@ import jd.core.model.instruction.bytecode.instruction.PutStatic;
 import jd.core.model.instruction.bytecode.instruction.ReturnInstruction;
 import jd.core.model.instruction.bytecode.instruction.StoreInstruction;
 import jd.core.model.instruction.bytecode.instruction.TernaryOpStore;
+import jd.core.model.instruction.bytecode.instruction.TernaryOperator;
 import jd.core.process.analyzer.classfile.visitor.SearchInstructionByTypeVisitor;
 import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
 import jd.core.process.analyzer.util.InstructionUtil;
@@ -716,6 +721,8 @@ public final class LocalVariableAnalyzer
             }
         }
 
+        applyParameterTypes(localVariables, listForAnalyze);
+
         // Analyse inverse
         boolean change;
 
@@ -1026,6 +1033,83 @@ public final class LocalVariableAnalyzer
         {
             lv.updateRange(offset);
         }
+    }
+
+    /** How an integer variable is used, as far as the types of the parameters receiving it are concerned. */
+    private static final class IntegerUsage {
+        private final Set<String> parameterSignatures = new HashSet<>();
+        private boolean otherAccesses;
+
+        private void addLoad(Instruction load) {
+            // Some loads of integers, such as the wide ones, are not instances of ILoad
+            String signature = load instanceof ILoad iload ? iload.getParameterSignature() : null;
+            if (signature == null) {
+                otherAccesses = true;
+            } else {
+                parameterSignatures.add(signature);
+            }
+        }
+
+        private void addStore(Instruction store) {
+            if (!(store instanceof StoreInstruction si) || !isLiteral(si.getValueref())) {
+                otherAccesses = true;
+            }
+        }
+
+        /**
+         * The parameters tell the type of a variable which is only assigned literals and only passed to parameters of
+         * one type. Anything else may need another type: arithmetic, copies between variables, which give each other
+         * their types, or, without debug information, other variables sharing the slot and merged with this one.
+         */
+        private boolean isTypedByParameters() {
+            return parameterSignatures.size() == 1 && !otherAccesses;
+        }
+    }
+
+    /** @return true for a constant, or a choice between constants such as the value of a negation */
+    private static boolean isLiteral(Instruction value) {
+        return value instanceof IConst
+                || value instanceof TernaryOperator ternary && isLiteral(ternary.getValue1()) && isLiteral(ternary.getValue2());
+    }
+
+    private static void applyParameterTypes(LocalVariables localVariables, List<Instruction> listForAnalyze) {
+        Map<LocalVariable, IntegerUsage> usages = new IdentityHashMap<>();
+        for (Instruction instruction : listForAnalyze) {
+            collectUsage(localVariables, usages, instruction);
+        }
+        usages.forEach(LocalVariableAnalyzer::applyParameterType);
+    }
+
+    private static void collectUsage(LocalVariables localVariables, Map<LocalVariable, IntegerUsage> usages,
+            Instruction instruction) {
+        switch (instruction.getOpcode()) {
+            case Const.ISTORE -> usage(localVariables, usages, instruction).ifPresent(u -> u.addStore(instruction));
+            case Const.IINC -> usage(localVariables, usages, instruction).ifPresent(u -> u.otherAccesses = true);
+            case ByteCodeConstants.PREINC, ByteCodeConstants.POSTINC ->
+                usage(localVariables, usages, ((IncInstruction)instruction).getValue())
+                        .ifPresent(u -> u.otherAccesses = true);
+            case Const.ILOAD -> usage(localVariables, usages, instruction).ifPresent(u -> u.addLoad(instruction));
+            default -> { /* The other instructions say nothing about integer variables */ }
+        }
+    }
+
+    private static void applyParameterType(LocalVariable lv, IntegerUsage usage) {
+        if (lv.getSignatureIndex() == NUMBER_TYPE && usage.isTypedByParameters()) {
+            int typesBitField = lv.getTypesBitField()
+                    & SignatureUtil.createArgOrReturnBitFields(usage.parameterSignatures.iterator().next());
+            if (typesBitField != 0) {
+                lv.setTypesBitField(typesBitField);
+            }
+        }
+    }
+
+    private static Optional<IntegerUsage> usage(LocalVariables localVariables, Map<LocalVariable, IntegerUsage> usages,
+            Instruction instruction) {
+        if (!(instruction instanceof IndexInstruction access)) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(localVariables.searchLocalVariableWithIndexAndOffset(access.getIndex(), access.getOffset()))
+                .map(lv -> usages.computeIfAbsent(lv, key -> new IntegerUsage()));
     }
 
     private static void analyzeLoad(
