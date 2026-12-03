@@ -349,7 +349,7 @@ public final class SwitchExpressionReconstructor {
 
         /** @return the offset following the switch expression found here, -1 if it is not one */
         private int readOperand(int offset) {
-            Operand operand = resolveOperand(classFile, method, instructions, offset, breakOffset, nested);
+            Operand operand = resolveOperand(offset);
             if (operand == null) {
                 return -1;
             }
@@ -361,10 +361,50 @@ public final class SwitchExpressionReconstructor {
             return operand.expression().getJumpOffset();
         }
 
+        /** @return the switch expression compiled at the given offset inside the case, null if it is not one */
+        private Operand resolveOperand(int offset) {
+            for (Instruction instruction : Objects.requireNonNullElse(instructions, List.<Instruction>of())) {
+                // The switch instruction follows its selector, and its cases end before the value is consumed
+                if (instruction instanceof FastSwitch fs && fs.getTest().getOffset() < offset && offset < fs.getJumpOffset()
+                        && fs.getJumpOffset() < breakOffset) {
+                    List<Instruction> results = resolveCaseResults(classFile, method, fs, fs.getJumpOffset(), nested);
+                    Instruction value = lastValue(results, nested);
+                    return value == null ? null : new Operand(fs, results, value);
+                }
+            }
+            return null;
+        }
+
         /** @return the value of the branch, made of the ternary operators and switch expressions ending with the one given */
         private Instruction value(Instruction value) {
             LocalVariableAnalyzer.setArgumentTypes(classFile.getConstantPool(), listForAnalyze);
-            return replaceOperands(classFile, method, reconstructTernaryOperators(list, value), operands, nested);
+            return replaceOperands(reconstructTernaryOperators(value));
+        }
+
+        /** @return the value of the branch, made of the ternary operators ending with the one given, if any */
+        private Instruction reconstructTernaryOperators(Instruction value) {
+            if (value == null || list.stream().noneMatch(TernaryOpStore.class::isInstance)) {
+                return value;
+            }
+            list.add(value);
+            ComparisonInstructionAnalyzer.aggregate(list);
+            TernaryOpReconstructor.reconstruct(list);
+            return list.get(list.size() - 1);
+        }
+
+        /** @return the value of the case, with its switch expressions in place of the values standing for them */
+        private Instruction replaceOperands(Instruction value) {
+            for (Operand operand : operands) {
+                // The jump ending the case follows the instructions consuming the expression
+                Instruction replaced = value == null ? null : replace(value, operand.value().getOffset(), operand.expression());
+                if (replaced == null) {
+                    return null;
+                }
+                forceConstantSignature(replaced.getReturnedSignature(classFile, method.getLocalVariables()),
+                        operand.results(), nested);
+                nested.operands().put(operand.expression(), operand.results());
+            }
+            return value;
         }
     }
 
@@ -372,52 +412,10 @@ public final class SwitchExpressionReconstructor {
     private record Operand(FastSwitch expression, List<Instruction> results, Instruction value) {
     }
 
-    /** @return the switch expression compiled at the given offset inside a case, null if it is not one */
-    private static Operand resolveOperand(ClassFile classFile, Method method, List<Instruction> instructions, int offset,
-            int breakOffset, Nested nested) {
-        for (Instruction instruction : Objects.requireNonNullElse(instructions, List.<Instruction>of())) {
-            // The switch instruction follows its selector, and its cases end before the value is consumed
-            if (instruction instanceof FastSwitch fs && fs.getTest().getOffset() < offset && offset < fs.getJumpOffset()
-                    && fs.getJumpOffset() < breakOffset) {
-                List<Instruction> results = resolveCaseResults(classFile, method, fs, fs.getJumpOffset(), nested);
-                Instruction value = lastValue(results, nested);
-                return value == null ? null : new Operand(fs, results, value);
-            }
-        }
-        return null;
-    }
-
-    /** @return the value of a case, with its switch expressions in place of the values standing for them */
-    private static Instruction replaceOperands(ClassFile classFile, Method method, Instruction value,
-            List<Operand> operands, Nested nested) {
-        for (Operand operand : operands) {
-            // The jump ending the case follows the instructions consuming the expression
-            Instruction replaced = value == null ? null : replace(value, operand.value().getOffset(), operand.expression());
-            if (replaced == null) {
-                return null;
-            }
-            forceConstantSignature(replaced.getReturnedSignature(classFile, method.getLocalVariables()),
-                    operand.results(), nested);
-            nested.operands().put(operand.expression(), operand.results());
-        }
-        return value;
-    }
-
     /** @return true if a condition jumps right after the jump, to the second value of a ternary operator */
     private static boolean isTernaryGoto(List<Instruction> list, Deque<Instruction> stack, int offset) {
         return !stack.isEmpty() && list.stream().anyMatch(instruction -> ByteCodeUtil.isIfInstruction(instruction.getOpcode(), false)
                 && ((BranchInstruction) instruction).getJumpOffset() == offset + 3);
-    }
-
-    /** @return the value of the branch, made of the ternary operators ending with the one given, if any */
-    private static Instruction reconstructTernaryOperators(List<Instruction> list, Instruction value) {
-        if (value == null || list.stream().noneMatch(TernaryOpStore.class::isInstance)) {
-            return value;
-        }
-        list.add(value);
-        ComparisonInstructionAnalyzer.aggregate(list);
-        TernaryOpReconstructor.reconstruct(list);
-        return list.get(list.size() - 1);
     }
 
     /** @return the offset of the jump ending the branch starting at the given offset, or the end of the switch */
