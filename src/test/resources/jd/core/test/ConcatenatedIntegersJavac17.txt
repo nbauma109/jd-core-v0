@@ -19,12 +19,17 @@ public class ConcatenatedIntegers
   
   static String copied(String paramString)
   {
-    boolean bool1 = !paramString.isEmpty(); boolean bool2 = bool1; return "" + bool2;
+    int i = !paramString.isEmpty() ? 1 : 0; int j = i; return "" + j;
   }
   
   static String incremented(int[] paramArrayOfInt)
   {
     int i = paramArrayOfInt[0]; String str = "" + i++; return "" + str + ++i;
+  }
+  
+  static String reusedThenCopied()
+  {
+    int i = 1; i += 1000; String str = "" + i; System.out.print(""); i = 3; int j = i; str = "" + str + j; System.out.print(""); return str;
   }
   
   static String reused()

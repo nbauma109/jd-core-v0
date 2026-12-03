@@ -39,6 +39,23 @@ public class ConcatenatedIntegers {
         return result + ++next;
     }
 
+    static String reusedThenCopied() {
+        String result;
+        {
+            int count = 1;
+            count += 1000;
+            result = "" + count;
+            System.out.print("");
+        }
+        {
+            byte small = 3;
+            byte copy = small;
+            result += "" + copy;
+            System.out.print("");
+        }
+        return result;
+    }
+
     static String reused() {
         String result;
         {

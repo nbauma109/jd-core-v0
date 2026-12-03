@@ -60,6 +60,7 @@ import jd.core.model.instruction.bytecode.instruction.PutStatic;
 import jd.core.model.instruction.bytecode.instruction.ReturnInstruction;
 import jd.core.model.instruction.bytecode.instruction.StoreInstruction;
 import jd.core.model.instruction.bytecode.instruction.TernaryOpStore;
+import jd.core.model.instruction.bytecode.instruction.TernaryOperator;
 import jd.core.process.analyzer.classfile.visitor.SearchInstructionByTypeVisitor;
 import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
 import jd.core.process.analyzer.util.InstructionUtil;
@@ -1037,27 +1038,38 @@ public final class LocalVariableAnalyzer
     /** How an integer variable is used, as far as the types of the parameters receiving it are concerned. */
     private static final class IntegerUsage {
         private final Set<String> parameterSignatures = new HashSet<>();
-        private int stores;
-        private boolean otherLoads;
-        private boolean incremented;
+        private boolean otherAccesses;
 
         private void addLoad(Instruction load) {
             // Some loads of integers, such as the wide ones, are not instances of ILoad
             String signature = load instanceof ILoad iload ? iload.getParameterSignature() : null;
             if (signature == null) {
-                otherLoads = true;
+                otherAccesses = true;
             } else {
                 parameterSignatures.add(signature);
             }
         }
 
+        private void addStore(Instruction store) {
+            if (!(store instanceof StoreInstruction si) || !isLiteral(si.getValueref())) {
+                otherAccesses = true;
+            }
+        }
+
         /**
-         * Without debug information, variables sharing a slot may have been merged into one. The parameters only tell
-         * its type if it cannot be such a merge: they agree, and either it is assigned once or nothing else reads it.
+         * The parameters tell the type of a variable which is only assigned literals and only passed to parameters of
+         * one type. Anything else may need another type: arithmetic, copies between variables, which give each other
+         * their types, or, without debug information, other variables sharing the slot and merged with this one.
          */
         private boolean isTypedByParameters() {
-            return parameterSignatures.size() == 1 && !incremented && (stores == 1 || !otherLoads);
+            return parameterSignatures.size() == 1 && !otherAccesses;
         }
+    }
+
+    /** @return true for a constant, or a choice between constants such as the value of a negation */
+    private static boolean isLiteral(Instruction value) {
+        return value instanceof IConst
+                || value instanceof TernaryOperator ternary && isLiteral(ternary.getValue1()) && isLiteral(ternary.getValue2());
     }
 
     private static void applyParameterTypes(LocalVariables localVariables, List<Instruction> listForAnalyze) {
@@ -1071,11 +1083,11 @@ public final class LocalVariableAnalyzer
     private static void collectUsage(LocalVariables localVariables, Map<LocalVariable, IntegerUsage> usages,
             Instruction instruction) {
         switch (instruction.getOpcode()) {
-            case Const.ISTORE -> usage(localVariables, usages, instruction).ifPresent(u -> u.stores++);
-            case Const.IINC -> usage(localVariables, usages, instruction).ifPresent(u -> u.incremented = true);
+            case Const.ISTORE -> usage(localVariables, usages, instruction).ifPresent(u -> u.addStore(instruction));
+            case Const.IINC -> usage(localVariables, usages, instruction).ifPresent(u -> u.otherAccesses = true);
             case ByteCodeConstants.PREINC, ByteCodeConstants.POSTINC ->
                 usage(localVariables, usages, ((IncInstruction)instruction).getValue())
-                        .ifPresent(u -> u.incremented = true);
+                        .ifPresent(u -> u.otherAccesses = true);
             case Const.ILOAD -> usage(localVariables, usages, instruction).ifPresent(u -> u.addLoad(instruction));
             default -> { /* The other instructions say nothing about integer variables */ }
         }
