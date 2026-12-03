@@ -4947,6 +4947,11 @@ public final class FastInstructionListBuilder {
                     list.remove(index);
                     instructions.add(instruction);
                     lastSwitchOffset = instruction.getOffset();
+
+                    // A switch expression inside a case may have no instruction after the jump ending its only case
+                    if (breakOffset == -1 && index == list.size()) {
+                        breakOffset = endSwitchExpressionCase(classFile, method, instructions, pairs[i].getOffset());
+                    }
                 }
 
                 pairs[i].setInstructions(instructions);
@@ -5171,6 +5176,24 @@ public final class FastInstructionListBuilder {
      * @return whether a case from the given one starts at the offset. The offset of the last case is excluded, as the
      *         cases missing from a table share it with the end of a switch without "default".
      */
+    /**
+     * Replaces by a 'break' the jump over the following cases which ends a case giving a value. The cases of a switch
+     * statement do not leave one.
+     *
+     * @return the offset the jump goes to, which ends the switch, or -1 if the case does not end so
+     */
+    private static int endSwitchExpressionCase(ClassFile classFile, Method method, List<Instruction> instructions,
+            int caseOffset) {
+        int lastIndex = instructions.size() - 1;
+        if (!(instructions.get(lastIndex) instanceof Goto jump)
+                || !SwitchExpressionReconstructor.yieldsValue(classFile, method, caseOffset, jump.getJumpOffset())) {
+            return -1;
+        }
+        instructions.set(lastIndex, new FastInstruction(FastConstants.GOTO_BREAK, jump.getOffset(),
+                Instruction.UNKNOWN_LINE_NUMBER, null));
+        return jump.getJumpOffset();
+    }
+
     private static boolean startsCase(FastSwitch.Pair[] pairs, int from, int last, int offset) {
         return offset < pairs[last].getOffset()
                 && Arrays.stream(pairs, from, last).anyMatch(pair -> pair.getOffset() == offset);

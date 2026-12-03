@@ -1,0 +1,109 @@
+/*     */ package jd.core.test.fallbacks;
+/*     */ 
+/*     */ 
+/*     */ 
+/*     */ public class SingleCaseNestedSwitch
+/*     */ {
+/*   7 */   static String log = "";
+/*   8 */   static int len(int v) { return v; }
+/*   9 */   static String text(char c) { return "<" + c + ">"; }
+/*     */   
+/*     */   static int argument(int a, int b) {
+/*  12 */     int r = switch (a) {
+/*  13 */       case 0 -> len(switch (b) {case 0 -> 4;default -> 5;
+/*     */       });default -> 6;
+/*     */     };
+/*  16 */     return r;
+/*     */   }
+/*     */   
+/*     */   static int operand(int a, int b) {
+/*  20 */     int r = switch (a) {
+/*  21 */       case 0 -> 10 + switch (b) {case 0 -> 4;default -> 5;
+/*     */       };default -> 6;
+/*     */     };
+/*  24 */     return r;
+/*     */   }
+/*     */   
+/*     */   static int value(int a, int b) {
+/*  28 */     int r = switch (a) {
+/*  29 */       case 0 -> switch (b) {case 0 -> 4;default -> 5;
+/*     */       };default -> 6;
+/*     */     };
+/*  32 */     return r;
+/*     */   }
+/*     */   
+/*     */   static String character(int a, int b) {
+/*  36 */     String r = switch (a) {
+/*  37 */       case 0 -> text(switch (b) {case 3 -> 'x';default -> 'y';
+/*     */       });default -> "d";
+/*     */     };
+/*  40 */     return r;
+/*     */   }
+/*     */   
+/*     */   static int labels(int a, int b) {
+/*  44 */     int r = switch (a) {
+/*  45 */       case 0 -> len(switch (b) {case 1, 2 -> 4;default -> 5;
+/*     */       });default -> 6;
+/*     */     };
+/*  48 */     return r;
+/*     */   }
+/*     */   
+/*     */   static int block(int a, int b) {
+/*  52 */     int r = switch (a) {
+/*  53 */       case 0 -> len(switch (b) {
+/*     */         case 0 -> {
+/*  55 */         log += "zero;";
+/*  56 */         yield 4;
+/*     */       }
+/*  58 */       default -> 5;
+/*     */     });
+/*  60 */       default -> 6;
+/*     */     };
+/*  62 */     return r;
+/*     */   }
+/*     */   
+/*     */   static void statement(int a, int b) {
+/*  66 */     switch (a) {
+/*     */     case 0: 
+/*  68 */       switch (b) {
+/*     */       case 0: 
+/*  70 */         log += "inner;";
+/*     */       }
+/*     */       
+/*  73 */       break;
+/*     */     default: 
+/*  75 */       log += "outer;";
+/*     */     }
+/*     */   }
+/*     */   
+/*     */   static void unbroken(int a, int b) {
+/*  80 */     switch (a) {
+/*     */     case 0: 
+/*  82 */       switch (b) {
+/*     */       case 0: 
+/*  84 */         log += "unbroken;";
+/*     */       }
+/*  86 */       break;
+/*     */     default: 
+/*  88 */       log += "outer;";
+/*     */     }
+/*     */   }
+/*     */   
+/*     */   static void looping(int a, int b) {
+/*  93 */     for (int i = 0; i < b; i++) {
+/*  94 */       log += i;
+/*  95 */       switch (a) {
+/*     */       case 0: 
+/*  97 */         log += "looping;";
+/*     */       }
+/*     */     }
+/*     */   }
+/*     */   
+/*     */   static int throwing(int a, int b) {
+/* 103 */     int r = switch (a) {
+/* 104 */       case 0 -> switch (b) {case 0 -> 4;default -> throw new IllegalStateException();
+/*     */       };default -> 6;
+/*     */     };
+/* 107 */     return r;
+/*     */   }
+/*     */ }
