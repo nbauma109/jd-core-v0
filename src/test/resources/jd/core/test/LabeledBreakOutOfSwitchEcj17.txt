@@ -1,0 +1,136 @@
+/*     */ package jd.core.test.fallbacks;
+/*     */ 
+/*     */ 
+/*     */ 
+/*     */ public class LabeledBreakOutOfSwitch
+/*     */ {
+/*   7 */   static String log = "";
+/*     */   
+/*     */   static void single(int a, int b) {
+/*     */     label55:
+/*  11 */      { if (a > 0) {
+/*  12 */         switch (b) {
+/*     */         case 0: 
+/*  14 */           log += "zero;";
+/*     */           break label55;
+/*     */         }
+/*     */       }
+/*  18 */       log = log + "after;";
+/*     */     }
+/*  20 */     log += "end;";
+/*     */   }
+/*     */   
+/*     */   static void fallingThrough(int a, int b) {
+/*     */     label87:
+/*  25 */      { if (a > 0)
+/*  26 */         switch (b) {
+/*     */         case 0: 
+/*  28 */           log += "zero;";
+/*     */           break label87;
+/*     */         case 1: 
+/*  31 */           log += "one;";
+/*     */         
+/*     */         default: 
+/*  34 */           log = log + "switched;";
+/*     */         }
+/*  36 */       log += "after;";
+/*     */     }
+/*  38 */     log += "end;";
+/*     */   }
+/*     */   
+/*     */   static void withDefault(int a, int b) {
+/*     */     label104:
+/*  43 */      { if (a > 0) {
+/*  44 */         switch (b) {
+/*     */         case 0: 
+/*  46 */           log += "zero;";
+/*     */           break label104;
+/*     */         case 1: 
+/*  49 */           log += "one;";
+/*  50 */           break;
+/*     */         default: 
+/*  52 */           log += "other;";
+/*     */         }
+/*  54 */         log += "switched;";
+/*     */       }
+/*  56 */       log += "after;";
+/*     */     }
+/*  58 */     log += "end;";
+/*     */   }
+/*     */   
+/*     */   static void severalExits(int a, int b) {
+/*     */     label136:
+/*  63 */      { if (a > 0) {
+/*  64 */         switch (b) {
+/*     */         case 0: 
+/*  66 */           log += "zero;";
+/*     */           break label136;
+/*     */         case 1: 
+/*  69 */           if (a > 1) {
+/*     */             break label136;
+/*     */           }
+/*  72 */           log += "one;";
+/*  73 */           break;
+/*     */         case 2: 
+/*  75 */           log += "two;";
+/*     */           break label136;
+/*     */         }
+/*  78 */         log = log + "switched;";
+/*     */       } else {
+/*  80 */         log += "else;";
+/*     */       }
+/*  82 */       log += "after;";
+/*     */     }
+/*  84 */     log += "end;";
+/*     */   }
+/*     */   
+/*     */   static void defaultExit(int a, int b) {
+/*     */     label72:
+/*  89 */      { if (a > 0) {
+/*  90 */         switch (b) {
+/*     */         case 0: 
+/*  92 */           log += "zero;";
+/*     */           break label72;
+/*     */         default: 
+/*  95 */           log += "other;";
+/*     */           break label72;
+/*     */         }
+/*     */       }
+/*  99 */       log += "after;";
+/*     */     }
+/* 101 */     log += "end;";
+/*     */   }
+/*     */   
+/*     */   static void inLoop(int a, int b) {
+/* 105 */     for (int i = 0; i < 2; i++) {
+/*     */       label81:
+/* 107 */        { if (a > i) {
+/* 108 */           switch (b) {
+/*     */           case 0: 
+/* 110 */             log += "zero;";
+/*     */             break label81;
+/*     */           case 2: 
+/* 113 */             log += "two;";
+/*     */           }
+/*     */         }
+/* 116 */         log = log + "after;";
+/*     */       }
+/* 118 */       log += "end;";
+/*     */     }
+/*     */   }
+/*     */   
+/*     */   static void toTheEnd(int a, int b)
+/*     */   {
+/* 124 */     if (a > 0) {
+/* 125 */       switch (b) {
+/*     */       case 0: 
+/* 127 */         log += "zero;";
+/* 128 */         return;
+/*     */       default: 
+/* 130 */         log += "other;";
+/*     */       }
+/*     */       
+/*     */     }
+/* 134 */     log = log + "after;";
+/*     */   }
+/*     */ }
