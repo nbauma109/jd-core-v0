@@ -3297,7 +3297,10 @@ public final class FastInstructionListBuilder {
                 if (!subList.isEmpty() && isAssignment(lastBodyWhileLoop)) {
                     for (int i = subList.size() - 1; i >= 0; i--) {
                         Instruction lastInstruction = subList.get(i);
-                        if (!isAssignment(lastInstruction) || (lastInstruction.getLineNumber() != lastBodyWhileLoop.getLineNumber())) {
+                        if (!isAssignment(lastInstruction) || lastInstruction.getLineNumber() != lastBodyWhileLoop.getLineNumber()
+                                // Without line numbers, only counters are taken to be updated by the loop
+                                || lastInstruction.getLineNumber() == Instruction.UNKNOWN_LINE_NUMBER
+                                    && !isIncrement(lastInstruction)) {
                             break;
                         }
                         lastInstruction.setNext(lastBodyWhileLoop);
@@ -3305,7 +3308,9 @@ public final class FastInstructionListBuilder {
                         subList.remove(i);
                     }
                 }
-                if (beforeWhileLoopIndex > 1 && beforeWhileLoop instanceof StoreInstruction) {
+                if (beforeWhileLoopIndex > 1 && beforeWhileLoop instanceof StoreInstruction
+                        // Without line numbers, nothing tells the preceding stores from statements preceding the loop
+                        && beforeWhileLoop.getLineNumber() != Instruction.UNKNOWN_LINE_NUMBER) {
                     for (int i = beforeWhileLoopIndex - 1; i >= 0; i--) {
                         Instruction lastInstruction = list.get(i);
                         if (!(lastInstruction instanceof StoreInstruction) || (lastInstruction.getLineNumber() != beforeWhileLoop.getLineNumber())) {
@@ -3328,9 +3333,12 @@ public final class FastInstructionListBuilder {
     }
 
 
+    private static boolean isIncrement(Instruction instruction) {
+        return instruction instanceof IInc || instruction instanceof IncInstruction;
+    }
+
     private static boolean isAssignment(Instruction instruction) {
-        return instruction instanceof IInc
-            || instruction instanceof IncInstruction
+        return isIncrement(instruction)
             || instruction instanceof StoreInstruction
             || instruction instanceof AssignmentInstruction;
     }
