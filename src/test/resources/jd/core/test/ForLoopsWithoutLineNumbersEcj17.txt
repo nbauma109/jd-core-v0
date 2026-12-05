@@ -1,0 +1,79 @@
+package jd.core.test.fallbacks;
+
+public class ForLoopsWithoutLineNumbers
+{
+  static String log = "";
+  
+  static String reuse(int paramInt)
+  {
+    String str1 = "";
+    for (int i = 0; i < paramInt; i++) {
+      str1 = "" + str1 + i;
+    }
+    String str2 = "z"; str1 = "" + str1 + str2; return str1;
+  }
+  
+  static int sum(int paramInt)
+  {
+    int i = 0;
+    int j;
+    for (j = 0; j < paramInt; j++) {
+      i += j;
+    }
+    j = i * 2; return j;
+  }
+  
+  static String chars(String paramString)
+  {
+    String str = "";
+    for (int i = 0; i < paramString.length(); i++)
+    {
+      int j = paramString.charAt(i); str = "" + str + j;
+    }
+    long l = str.length(); return "" + str + l;
+  }
+  
+  static String loops(int paramInt)
+  {
+    String str1 = "";
+    for (int i = 0; i < paramInt; i++) {
+      str1 = "" + str1 + i;
+    }
+    for (String str2 = "a"; str2.length() < paramInt; str2 = str2 + "a") {
+      str1 = "" + str1 + str2;
+    }
+    boolean bool = paramInt > 1; return "" + str1 + bool;
+  }
+  
+  static int several(int paramInt)
+  {
+    int i = 1; int j = 2; int k = 3; int m = 0;
+    for (int n = paramInt; m < n; m++, n--) {
+      k += i + j;
+    }
+    return k + i + j;
+  }
+  
+  static void labelled(int paramInt1, int paramInt2)
+  {
+    for (int i = 0; i < 2; i++)
+    {
+      label81:
+      
+      {
+        if (paramInt1 > i) {
+          switch (paramInt2)
+          {
+          case 0: 
+            log += "o";
+            break label81;
+          case 2: 
+            log += "s";
+          }
+        }
+        log += "after";
+      }
+      log += "end";
+    }
+  }
+}
