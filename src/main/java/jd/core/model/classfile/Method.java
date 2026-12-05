@@ -40,6 +40,7 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import jd.core.model.instruction.bytecode.instruction.Instruction;
+import jd.core.model.instruction.bytecode.instruction.LambdaInstruction;
 
 public class Method extends Base implements SignatureInfo
 {
@@ -52,6 +53,7 @@ public class Method extends Base implements SignatureInfo
     private CodeException[] codeExceptions;
     private CodeException[] exceptionTable;
     private final List<int[]> tryResources = new ArrayList<>();
+    private final List<LambdaInstruction> lambdas = new ArrayList<>();
     private final java.util.Set<Integer> recordAccessOffsets = new java.util.HashSet<>();
     private final java.util.Set<jd.core.model.classfile.LocalVariable> recordTemporaries = new java.util.HashSet<>();
     private ParameterAnnotationEntry[] visibleParameterAnnotations; // NO_UCD (use final)
@@ -268,6 +270,11 @@ public class Method extends Base implements SignatureInfo
     public void setSuperConstructorParameterCount(int count)
     {
         this.superConstructorParameterCount = count;
+    }
+
+    /** The lambdas written in the method. */
+    public List<LambdaInstruction> getLambdas() {
+        return lambdas;
     }
 
     public int getNameIndex() {
