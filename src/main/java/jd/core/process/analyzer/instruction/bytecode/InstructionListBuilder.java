@@ -236,6 +236,12 @@ public final class InstructionListBuilder
                         }
                     }
 
+                    if (stack.isEmpty() && isUnreachableHandler(list, opcode)) {
+                        ExceptionLoad el = new ExceptionLoad(ByteCodeConstants.EXCEPTIONLOAD, offset, lineNumber, 0);
+                        stack.push(el);
+                        listForAnalyze.add(el);
+                    }
+
                     // Generation d'instruction
                     offset += factory.create(
                             classFile, method, list, listForAnalyze, stack,
@@ -271,6 +277,18 @@ public final class InstructionListBuilder
                 throw new InstructionListException(classFile, method, offset, e);
             }
         }
+    }
+
+    /**
+     * @return true if the instruction stores a value following a jump or a return, while there is none: it starts a
+     *         handler without any exception table entry, which ECJ writes for the body of a statement which is empty
+     */
+    private static boolean isUnreachableHandler(List<Instruction> list, int opcode) {
+        if (list.isEmpty() || opcode != Const.ASTORE && (opcode < Const.ASTORE_0 || opcode > Const.ASTORE_3)) {
+            return false;
+        }
+        int previous = list.get(list.size() - 1).getOpcode();
+        return previous == Const.GOTO || previous == Const.RETURN;
     }
 
     private static void populateJumpsArrayAndSubProcOffsets(

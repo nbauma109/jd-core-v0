@@ -17,8 +17,10 @@
 package jd.core.process.analyzer.classfile.reconstructor;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.apache.bcel.Const;
@@ -78,7 +80,8 @@ public final class EcjTryWithResourcesReconstructor {
 
     public static void reconstruct(ClassFile classFile, Method method, List<Instruction> list) {
         CodeException[] exceptions = method.getCodeExceptions();
-        if (exceptions == null || exceptions.length < 2) {
+        // A statement with an empty body keeps a single handler
+        if (exceptions == null) {
             return;
         }
         // The last statements first: removing their instructions does not move the previous ones
@@ -102,28 +105,24 @@ public final class EcjTryWithResourcesReconstructor {
             return;
         }
         int bodyEnd = list.get(cleanup.start).getOffset();
-        List<int[]> declarations = new ArrayList<>();
-        // The resource of a statement on an existing variable, which the compiler does not copy
-        LocalVariable existing = null;
+        // The resources of a statement on existing variables, which the compiler does not copy
+        Map<Integer, LocalVariable> existing = new HashMap<>();
         for (int resource : cleanup.resources) {
-            int declaration = indexOfStore(list, prologue + 2, cleanup.start, resource);
-            if (declaration >= 0) {
-                declarations.add(new int[] {resource, list.get(declaration).getOffset(), bodyEnd});
-            } else if (cleanup.resources.size() == 1 && method.getLocalVariables() != null) {
-                existing = method.getLocalVariables().getLocalVariableWithIndexAndOffset(resource, bodyEnd);
+            if (indexOfStore(list, prologue + 2, cleanup.start, resource) < 0) {
+                LocalVariable variable = method.getLocalVariables().getLocalVariableWithIndexAndOffset(resource, bodyEnd);
+                if (variable == null) {
+                    return;
+                }
+                existing.put(resource, variable);
             }
-        }
-        if (declarations.size() != cleanup.resources.size() && existing == null) {
-            return;
         }
         List<CodeException> remaining = new ArrayList<>(List.of(method.getCodeExceptions()));
         if (!remaining.removeIf(e -> e.getCatchType() == 0 && cleanup.handlers.contains(e.getHandlerPC()))) {
             return;
         }
         Instruction last = list.get(cleanup.end);
-        if (existing != null) {
-            endWithBody(existing, list.get(cleanup.start - 1).getOffset(), last.getOffset());
-        }
+        int lastOfBody = list.get(cleanup.start - 1).getOffset();
+        existing.values().forEach(variable -> endWithBody(variable, lastOfBody, last.getOffset()));
         list.subList(cleanup.start, cleanup.end + 1).clear();
         // A jump over the code following the last "athrow", such as the catch blocks of the statement, now ends the body
         if (cleanup.exit != null && cleanup.exit.getJumpOffset() > last.getOffset() + 1) {
@@ -131,16 +130,47 @@ public final class EcjTryWithResourcesReconstructor {
                     cleanup.exit.getJumpOffset() - last.getOffset()));
         }
         removeExitCleanups(cp, method.getCodeExceptions(), list, prologue + 2, cleanup);
-        if (existing == null) {
-            list.subList(prologue, prologue + 2).clear();
-        } else {
-            AStore copy = declareCopy(classFile, method.getLocalVariables(), existing, list.get(prologue + 1), bodyEnd);
-            list.set(prologue + 1, copy);
-            list.remove(prologue);
-            declarations.add(new int[] {copy.getIndex(), copy.getOffset(), bodyEnd});
-        }
+        Instruction initialization = list.get(prologue + 1);
+        list.subList(prologue, prologue + 2).clear();
         method.setCodeExceptions(remaining.toArray(new CodeException[0]));
-        method.getTryResources().addAll(declarations);
+        method.getTryResources().addAll(declareResources(classFile, method.getLocalVariables(), list, prologue,
+                cleanup.resources, existing, initialization, bodyEnd));
+    }
+
+    /**
+     * Finds the declarations of the resources, and declares copies of the existing variables among them.
+     *
+     * @param from
+     *            the index of the first instruction of the statement
+     * @param resources
+     *            the variables holding the resources, the innermost first
+     * @param initialization
+     *            the removed instruction preceding the declarations, whose place the first copy takes
+     */
+    private static List<int[]> declareResources(ClassFile classFile, LocalVariables localVariables,
+            List<Instruction> list, int from, List<Integer> resources, Map<Integer, LocalVariable> existing,
+            Instruction initialization, int bodyEnd) {
+        List<int[]> declarations = new ArrayList<>(resources.size());
+        int position = from;
+        int offset = initialization.getOffset();
+        // From the outermost one: a copy is declared after the resource preceding it, at an offset of its own
+        for (int i = resources.size() - 1; i >= 0; i--) {
+            int resource = resources.get(i);
+            LocalVariable variable = existing.get(resource);
+            if (variable == null) {
+                position = indexOfStore(list, from, list.size(), resource);
+                int declaration = list.get(position).getOffset();
+                declarations.add(new int[] {resource, declaration, bodyEnd});
+                offset = declaration + 1;
+            } else {
+                AStore copy = declareCopy(classFile, localVariables, variable, offset++,
+                        initialization.getLineNumber(), bodyEnd);
+                list.add(position, copy);
+                declarations.add(new int[] {copy.getIndex(), copy.getOffset(), bodyEnd});
+            }
+            position++;
+        }
+        return declarations;
     }
 
     /**
@@ -153,14 +183,9 @@ public final class EcjTryWithResourcesReconstructor {
         }
     }
 
-    /**
-     * Declares the variable of a statement on an existing one, as the compilers which copy it do.
-     *
-     * @param position
-     *            the instruction preceding the statement, whose place the declaration takes
-     */
+    /** Declares the variable of a statement on an existing one, as the compilers which copy it do. */
     private static AStore declareCopy(ClassFile classFile, LocalVariables localVariables, LocalVariable existing,
-            Instruction position, int bodyEnd) {
+            int offset, int lineNumber, int bodyEnd) {
         ConstantPool cp = classFile.getConstantPool();
         Set<String> names = new HashSet<>();
         int slot = 0;
@@ -176,11 +201,10 @@ public final class EcjTryWithResourcesReconstructor {
         for (int suffix = 1; names.contains(name); suffix++) {
             name = "resource" + suffix;
         }
-        int offset = position.getOffset();
         localVariables.add(new LocalVariable(offset, bodyEnd - offset, cp.addConstantUtf8(name),
                 existing.getSignatureIndex(), slot));
-        return new AStore(Const.ASTORE, offset, position.getLineNumber(), slot,
-                new ALoad(Const.ALOAD, offset, position.getLineNumber(), existing.getIndex()));
+        return new AStore(Const.ASTORE, offset, lineNumber, slot,
+                new ALoad(Const.ALOAD, offset, lineNumber, existing.getIndex()));
     }
 
     /**
