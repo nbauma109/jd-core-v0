@@ -74,6 +74,7 @@ import jd.core.process.analyzer.classfile.reconstructor.DupStoreThisReconstructo
 import jd.core.process.analyzer.classfile.reconstructor.EcjStringSwitchReconstructor;
 import jd.core.process.analyzer.classfile.reconstructor.InitDexEnumFieldsReconstructor;
 import jd.core.process.analyzer.classfile.reconstructor.InitInstanceFieldsReconstructor;
+import jd.core.process.analyzer.classfile.reconstructor.LambdaCaptureNameReconstructor;
 import jd.core.process.analyzer.classfile.reconstructor.InitStaticFieldsReconstructor;
 import jd.core.process.analyzer.classfile.reconstructor.NewInstructionReconstructor;
 import jd.core.process.analyzer.classfile.reconstructor.OuterReferenceReconstructor;
@@ -898,6 +899,14 @@ public final class ClassFileAnalyzer
             {
                 assert ExceptionUtil.printStackTrace(e);
                 method.setContainsError(true);
+            }
+        }
+
+        // The names of the variables captured by lambdas are only final once their enclosing method is analyzed
+        for (final Method method : methods) {
+            if (!method.isLambda(classFile.getConstantPool()) && !method.containsError()
+                    && method.getLocalVariables() != null) {
+                LambdaCaptureNameReconstructor.reconstruct(classFile, method);
             }
         }
 

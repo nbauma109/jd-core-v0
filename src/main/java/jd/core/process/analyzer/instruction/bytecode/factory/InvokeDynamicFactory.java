@@ -190,7 +190,10 @@ public class InvokeDynamicFactory implements InstructionFactory
             ClassFileAnalyzer.postAnalyzeSingleMethod(classFile, lambdaMethod);
             List<String> lambdaParameterNames = prepareLambdaParameterNames(localVariableNames, parameterCount);
             LambdaInstruction lambda = new LambdaInstruction(opcode, offset+1, lineNumber, lambdaParameterNames, indyMethodTypes.getReturnedType(), lambdaMethod, classFile);
-            lambda.setCapturedArguments(indyParameters);
+            if (indyParameters != null) {
+                lambda.setCapturedArguments(indyParameters);
+            }
+            method.getLambdas().add(lambda);
             stack.push(lambda);
             return Const.getNoOfOperands(opcode);
         }

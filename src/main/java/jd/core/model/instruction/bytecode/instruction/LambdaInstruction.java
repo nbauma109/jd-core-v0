@@ -26,7 +26,7 @@ import jd.core.model.classfile.Method;
 
 public class LambdaInstruction extends Instruction {
 
-    private final List<String> parameterNames;
+    private List<String> parameterNames;
     private final Type returnType;
     private final Method method;
     private final ClassFile classFile;
@@ -68,5 +68,9 @@ public class LambdaInstruction extends Instruction {
 
     public List<String> getParameterNames() {
         return parameterNames;
+    }
+
+    public void renameParameter(String name, String newName) {
+        parameterNames = parameterNames.stream().map(other -> other.equals(name) ? newName : other).toList();
     }
 }

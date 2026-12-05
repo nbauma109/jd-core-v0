@@ -1,0 +1,75 @@
+package jd.core.test.fallbacks;
+
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+public class CapturedVariablesWithoutDebugInfo
+{
+  String field = "f";
+  
+  static String local(int paramInt)
+  {
+    String str = "x" + paramInt; Supplier localSupplier = 
+    
+    () -> str + "!"; return (String)localSupplier.get();
+  }
+  
+  static String flag(boolean paramBoolean)
+  {
+    boolean bool = paramBoolean; char c = 'c'; Supplier localSupplier = 
+    
+    () -> "" + bool + c; return (String)localSupplier.get();
+  }
+  
+  static String param(int paramInt, String paramString)
+  {
+    Function localFunction = 
+    
+    paramString2 -> paramString + paramInt + paramString2; return (String)localFunction.apply("z");
+  }
+  
+  static String two(long paramLong, int paramInt)
+  {
+    long l = paramLong + 1L; double d = paramInt / 2.0D; Supplier localSupplier = 
+    
+    () -> "" + l + d + paramInt; return (String)localSupplier.get();
+  }
+  
+  static String get(Supplier<String> paramSupplier)
+  {
+    return (String)paramSupplier.get();
+  }
+  
+  static String nested(int paramInt)
+  {
+    int i = paramInt + 1; Supplier localSupplier = 
+    
+    () -> 
+    {
+      long l = get(
+      
+      () -> "" + i).length(); return "" + l + paramInt;
+    }; return (String)localSupplier.get();
+  }
+  
+  String instance(int paramInt)
+  {
+    int i = paramInt * 2; Supplier localSupplier = 
+    
+    () -> this.field + i; return (String)localSupplier.get();
+  }
+  
+  static String second(String paramString1, String paramString2)
+  {
+    Function localFunction = 
+    
+    paramString2_1 -> paramString2_1 + paramString2; return (String)localFunction.apply(paramString1);
+  }
+  
+  static String swapped(String paramString, int paramInt)
+  {
+    String str = paramString + "1"; Function localFunction = 
+    
+    paramString3 -> paramString3 + str + paramString; return (String)localFunction.apply("y") + paramInt;
+  }
+}
