@@ -1,7 +1,7 @@
 package jd.core.test.fallbacks;
 
 /** String switches, and switch expressions passed as arguments after other conditions. */
-@SuppressWarnings({ "java:S1488", "java:S1643", "java:S3358" }) // These shapes are the point
+@SuppressWarnings({ "java:S1172", "java:S1488", "java:S1643", "java:S3358" }) // These shapes are the point
 public class StringSwitchArguments {
     static String log = "";
     static int len(int v) { return v; }
