@@ -1,0 +1,102 @@
+/*    */ package jd.core.test.fallbacks;
+/*    */ 
+/*    */ 
+/*    */ 
+/*    */ public class EcjTryResourceShapes
+/*    */ {
+/*  7 */   static StringBuilder log = new StringBuilder();
+/*    */   
+/*    */   static class R implements AutoCloseable {
+/*    */     final String name;
+/*    */     
+/*    */     R(String name) {
+/* 13 */       this.name = name;
+/* 14 */       EcjTryResourceShapes.log.append("+" + name);
+/*    */     }
+/*    */     
+/*    */     public void close()
+/*    */     {
+/* 19 */       EcjTryResourceShapes.log.append("-" + this.name);
+/*    */     }
+/*    */   }
+/*    */   
+/*    */   static void emptyBody(int k) {
+/* 24 */     R r = new R("a");
+/* 25 */     r.close();
+/* 26 */     log.append("e");
+/*    */   }
+/*    */   
+/*    */   static void emptyBodyOnVariable(int k) {
+/* 30 */     R a = new R("a");
+/* 31 */     R localR1 = a;
+/* 32 */     if (localR1 != null) localR1.close();
+/* 33 */     log.append("e");
+/*    */   }
+/*    */   
+/*    */   static void emptyBodyLast(int k) {
+/* 37 */     R r = new R("a");
+/* 38 */     r.close();
+/*    */   }
+/*    */   
+/*    */   static void emptyBodyWithTwoResources(int k) {
+/* 42 */     try (R r = new R("a")) { R s = new R("b");
+/* 43 */       s.close(); }
+/* 44 */     log.append("e");
+/*    */   }
+/*    */   
+/*    */   static void emptyBodyWithCatch(int k) {
+/* 48 */     try { R r = new R("a");
+/* 49 */       r.close();
+/* 50 */     } catch (RuntimeException e) { log.append("c");
+/*    */     }
+/* 52 */     log.append("e");
+/*    */   }
+/*    */   
+/*    */   static void twoVariables(int k) {
+/* 56 */     R a = new R("a");
+/* 57 */     R b = new R("b");
+/* 58 */     try (R localR1 = a; R localR2 = b;) {
+/* 59 */       log.append(k);
+/*    */     }
+/* 61 */     log.append("e");
+/*    */   }
+/*    */   
+/*    */   static void threeVariables(int k) {
+/* 65 */     R a = new R("a");
+/* 66 */     R b = new R("b");
+/* 67 */     R c = new R("c");
+/* 68 */     try (R localR1 = a; R localR2 = b; R localR3 = c;) {
+/* 69 */       log.append(k);
+/*    */     }
+/* 71 */     log.append("e");
+/*    */   }
+/*    */   
+/*    */   static void variableThenResource(int k) {
+/* 75 */     R a = new R("a");
+/* 76 */     try (R localR1 = a; R b = new R("b");) {
+/* 77 */       log.append(k);
+/*    */     }
+/* 79 */     log.append("e");
+/*    */   }
+/*    */   
+/*    */   static void resourceThenVariable(int k) {
+/* 83 */     R a = new R("a");
+/* 84 */     try (R b = new R("b"); R localR1 = a;) {
+/* 85 */       log.append(k);
+/*    */     }
+/* 87 */     log.append("e");
+/*    */   }
+/*    */   
+/*    */   static void variablesAroundResources(int k) {
+/* 91 */     R a = new R("a");
+/* 92 */     R d = new R("d");
+/* 93 */     try (R localR1 = a; R b = new R("b"); R c = new R("c"); R localR2 = d;) {
+/* 94 */       if (k > 0) { if (localR2 != null) localR2.close();
+/*    */         c.close(); b.close(); } else { log.append(k);
+/*    */         
+/* 97 */         log.append("e");
+/*    */       }
+/*    */     }
+/*    */     
+/*    */   }
+/*    */ }
