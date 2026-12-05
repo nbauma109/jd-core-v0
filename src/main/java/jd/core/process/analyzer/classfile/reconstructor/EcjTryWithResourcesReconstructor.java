@@ -68,6 +68,8 @@ public final class EcjTryWithResourcesReconstructor {
     private static final class Cleanup {
         /** The variables holding the resources, the innermost first. */
         private final List<Integer> resources = new ArrayList<>();
+        /** The existing variables among the resources, by their slot. */
+        private final Map<Integer, LocalVariable> existing = new HashMap<>();
         /** The offsets of the exception handlers. */
         private final List<Integer> handlers = new ArrayList<>();
         /** The index of the first handler, which ends the body. */
@@ -106,14 +108,13 @@ public final class EcjTryWithResourcesReconstructor {
         }
         int bodyEnd = list.get(cleanup.start).getOffset();
         // The resources of a statement on existing variables, which the compiler does not copy
-        Map<Integer, LocalVariable> existing = new HashMap<>();
         for (int resource : cleanup.resources) {
             if (indexOfStore(list, prologue + 2, cleanup.start, resource) < 0) {
                 LocalVariable variable = method.getLocalVariables().getLocalVariableWithIndexAndOffset(resource, bodyEnd);
                 if (variable == null) {
                     return;
                 }
-                existing.put(resource, variable);
+                cleanup.existing.put(resource, variable);
             }
         }
         List<CodeException> remaining = new ArrayList<>(List.of(method.getCodeExceptions()));
@@ -122,7 +123,7 @@ public final class EcjTryWithResourcesReconstructor {
         }
         Instruction last = list.get(cleanup.end);
         int lastOfBody = list.get(cleanup.start - 1).getOffset();
-        existing.values().forEach(variable -> endWithBody(variable, lastOfBody, last.getOffset()));
+        cleanup.existing.values().forEach(variable -> endWithBody(variable, lastOfBody, last.getOffset()));
         list.subList(cleanup.start, cleanup.end + 1).clear();
         // A jump over the code following the last "athrow", such as the catch blocks of the statement, now ends the body
         if (cleanup.exit != null && cleanup.exit.getJumpOffset() > last.getOffset() + 1) {
@@ -134,7 +135,7 @@ public final class EcjTryWithResourcesReconstructor {
         list.subList(prologue, prologue + 2).clear();
         method.setCodeExceptions(remaining.toArray(new CodeException[0]));
         method.getTryResources().addAll(declareResources(classFile, method.getLocalVariables(), list, prologue,
-                cleanup.resources, existing, initialization, bodyEnd));
+                cleanup, initialization, bodyEnd));
     }
 
     /**
@@ -142,21 +143,19 @@ public final class EcjTryWithResourcesReconstructor {
      *
      * @param from
      *            the index of the first instruction of the statement
-     * @param resources
-     *            the variables holding the resources, the innermost first
      * @param initialization
      *            the removed instruction preceding the declarations, whose place the first copy takes
      */
     private static List<int[]> declareResources(ClassFile classFile, LocalVariables localVariables,
-            List<Instruction> list, int from, List<Integer> resources, Map<Integer, LocalVariable> existing,
-            Instruction initialization, int bodyEnd) {
+            List<Instruction> list, int from, Cleanup cleanup, Instruction initialization, int bodyEnd) {
+        List<Integer> resources = cleanup.resources;
         List<int[]> declarations = new ArrayList<>(resources.size());
         int position = from;
         int offset = initialization.getOffset();
         // From the outermost one: a copy is declared after the resource preceding it, at an offset of its own
         for (int i = resources.size() - 1; i >= 0; i--) {
             int resource = resources.get(i);
-            LocalVariable variable = existing.get(resource);
+            LocalVariable variable = cleanup.existing.get(resource);
             if (variable == null) {
                 position = indexOfStore(list, from, list.size(), resource);
                 int declaration = list.get(position).getOffset();

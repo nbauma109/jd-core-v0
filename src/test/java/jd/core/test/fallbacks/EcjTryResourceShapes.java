@@ -1,7 +1,7 @@
 package jd.core.test.fallbacks;
 
 /** Resource statements which ECJ compiles apart from the ones declaring their only resource around a body. */
-@SuppressWarnings({ "java:S1643", "java:S2095", "java:S108" }) // These shapes are the point
+@SuppressWarnings({ "java:S108", "java:S1172", "java:S1643", "java:S2095" }) // These shapes are the point
 public class EcjTryResourceShapes {
 
     static StringBuilder log = new StringBuilder();
