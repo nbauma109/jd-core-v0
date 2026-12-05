@@ -1,0 +1,45 @@
+/*    */ package jd.core.test.fallbacks;
+/*    */ 
+/*    */ 
+/*    */ public class StringSwitchArguments
+/*    */ {
+/*  6 */   static String log = "";
+/*  7 */   static int len(int v) { return v; }
+/*  8 */   static String two(String p, int v) { return p + v; }
+/*    */   
+/* 10 */   static int argument(String s) { return len(switch (s) {case "a" -> 1;case "b" -> 2;default -> 3;
+/*    */     }); }
+/*    */   
+/* 13 */   static String second(String s) { String r = two("x", switch (s) {case "a" -> 1;case "b" -> 2;default -> 3;
+/*    */     }); return r;
+/*    */   }
+/*    */   
+/* 17 */   static String integers(int k) { return two("y", switch (k) {case 1 -> 4;case 2 -> 5;default -> 6;
+/*    */     }); }
+/*    */   
+/* 20 */   static int later(int k) { if (k > 0) k++;
+/* 21 */     return len(switch (k) {case 1 -> 4;case 2 -> 5;default -> 6;
+/*    */     }); }
+/*    */   
+/* 24 */   static String after(String s, int k) { if (k > 0) log += "k";
+/* 25 */     String r = two("z", switch (s) {case "a", "c" -> 1;case "b" -> 2;default -> 3;
+/*    */     }); return r;
+/*    */   }
+/*    */   
+/* 29 */   static void statement(String s, int k) { log += two("w", k);
+/* 30 */     switch (s) {
+/* 31 */     case "a":  log += (k > 0 ? "p" : "q"); break;
+/* 32 */     case "b":  log += "b"; break;
+/* 33 */     default:  log += "d";
+/*    */     }
+/*    */   }
+/*    */   
+/*    */   static int first(String s) {
+/* 38 */     return switch (s) {case "a" -> 1;case "b" -> 2;default -> 3;
+/*    */     };
+/*    */   }
+/*    */   
+/* 42 */   static int following(int unused, String s) { return len(switch (s) {case "a" -> 1;case "b" -> 2;default -> 3;
+/*    */     });
+/*    */   }
+/*    */ }

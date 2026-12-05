@@ -956,14 +956,15 @@ public final class ClassFileAnalyzer
         transformTestOnLongOrDouble(list);
         // Set constant type of "String.indexOf(...)" methods
         setConstantTypeInStringIndexOfMethods(classFile, list);
+        // Switches on strings compiled by ECJ, before the copy of a string held in the first slot of a static method
+        // is taken for a copy of "this", and before their instructions are turned into assignments
+        if (classFile.getMajorVersion() >= Const.MAJOR_1_7) {
+            EcjStringSwitchReconstructor.reconstruct(classFile, method, list);
+        }
         // Elimine la séquence DupStore(this) ... DupLoad() ... DupLoad().
         // Cette operation doit être executee avant
         // 'AssignmentInstructionReconstructor'.
         DupStoreThisReconstructor.reconstruct(list);
-        // Switches on strings compiled by ECJ, before their instructions are turned into assignments
-        if (classFile.getMajorVersion() >= Const.MAJOR_1_7) {
-            EcjStringSwitchReconstructor.reconstruct(classFile, method, list);
-        }
         // Reconstruction des affectations multiples
         // Cette operation doit être executee avant
         // 'InitArrayInstructionReconstructor', 'TernaryOpReconstructor'
