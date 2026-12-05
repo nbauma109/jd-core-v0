@@ -68,11 +68,13 @@ jobs:
     - name: Build with Maven
       run: mvn -V -B ${{ matrix.compiler.profile }} test jacoco:report --no-transfer-progress
 
+    - name: Name the coverage report
+      run: cp target/site/jacoco/jacoco.xml "target/site/jacoco/coverage-build-java-${{ matrix.java }}-${{ matrix.compiler.name }}.xml"
     - name: Keep the coverage report
       uses: actions/upload-artifact@v7
       with:
         name: coverage-build-java-${{ matrix.java }}-${{ matrix.compiler.name }}
-        path: target/site/jacoco/jacoco.xml
+        path: target/site/jacoco/coverage-build-java-${{ matrix.java }}-${{ matrix.compiler.name }}.xml
         if-no-files-found: error
         retention-days: 30
         overwrite: true
@@ -90,6 +92,7 @@ jobs:
       with:
         pattern: coverage-*
         path: target/coverage-reports
+        merge-multiple: true
     - name: List coverage reports
       id: reports
       shell: bash
@@ -102,7 +105,7 @@ jobs:
         test -n "$compilers"
         for version in $versions; do
           for compiler in $compilers; do
-            report="target/coverage-reports/coverage-build-java-$version-$compiler/jacoco.xml"
+            report="target/coverage-reports/coverage-build-java-$version-$compiler.xml"
             if [[ ! -s "$report" ]]; then
               echo "::error::Missing coverage report: $report. Rerun all the jobs."
               exit 1
