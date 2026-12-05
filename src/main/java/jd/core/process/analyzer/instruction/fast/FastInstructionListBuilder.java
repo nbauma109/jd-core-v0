@@ -2275,13 +2275,13 @@ public final class FastInstructionListBuilder {
                         afterLoopInstructionIndex = length;
                     }
 
-                    // The code following the back jump moves into the loop, before a jump back added after it: it
-                    // must not reach the code following the loop by itself
-                    if (afterLoopInstructionIndex != -1
-                            && isTerminalInstruction(list.get(afterLoopInstructionIndex - 1))) {
+                    if (afterLoopInstructionIndex != -1) {
                         int lastInstructionoffset = list.get(afterLoopInstructionIndex - 1).getOffset();
 
-                        if (// Check previous instructions
+                        // The code following the back jump moves into the loop, before a jump back added after it:
+                        // it must not reach the code following the loop by itself
+                        if (isTerminalInstruction(list.get(afterLoopInstructionIndex - 1)) &&
+                        // Check previous instructions
                         InstructionUtil.checkNoJumpToInterval(list, 0, firstLoopInstructionIndex, offset,
                                 lastInstructionoffset) &&
                         // Check next instructions
