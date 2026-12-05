@@ -79,7 +79,7 @@ public class GotoFactory implements InstructionFactory
         // Only a switch expression whose value is stored or returned can be reconstructed
         boolean assignsOrReturns = isStoreOrReturn(code, offset + value);
 
-        if (yieldsUnderOtherValues(list, stack, code, offset, offset + value)) {
+        if (yieldsUnderOtherValues(classFile, list, stack, code, offset, offset + value)) {
             // Left on the stack, the value of this case would hide the ones computed before the switch from the
             // instructions following it
             // The last value stays there, even when a branch throwing follows
@@ -87,6 +87,7 @@ public class GotoFactory implements InstructionFactory
                 stack.pop();
             }
         } else if (!stack.isEmpty() && !list.isEmpty()
+                && !isComputedBeforeSwitch(list, stack.peek())
                 && !(assignsOrReturns && startsSwitchBranch(list, offset + 3)
                         && isFollowedByThrowingBranchOnly(code, offset, value))) {
             TernaryOpStore tos = generateTernaryOpStore(
@@ -137,14 +138,13 @@ public class GotoFactory implements InstructionFactory
      * before the switch, and other branches give the value too. Only the switches whose branches all jump to their end,
      * without conditions, are handled.
      */
-    private static boolean yieldsUnderOtherValues(List<Instruction> list, Deque<Instruction> stack, byte[] code,
-            int offset, int target)
+    private static boolean yieldsUnderOtherValues(ClassFile classFile, List<Instruction> list,
+            Deque<Instruction> stack, byte[] code, int offset, int target)
     {
         for (Instruction instruction : list)
         {
             if (instruction instanceof Switch sw) {
-                int[] branches = IntStream.concat(IntStream.of(sw.getDefaultOffset()), IntStream.of(sw.getOffsets()))
-                        .map(o -> sw.getOffset() + o).toArray();
+                int[] branches = branchStarts(classFile, list, sw);
                 if (IntStream.of(branches).anyMatch(o -> o == offset + 3)) {
                     // The value is the last thing the branch computed, above the ones computed before the switch
                     return stack.stream().anyMatch(v -> v.getOffset() < sw.getOffset())
@@ -154,6 +154,37 @@ public class GotoFactory implements InstructionFactory
             }
         }
         return false;
+    }
+
+    /**
+     * @return the offsets of the code of the cases of the switch: the targets of the tests of the strings for a switch
+     *         on the hash codes of strings, built by ECJ
+     */
+    private static int[] branchStarts(ClassFile classFile, List<Instruction> list, Switch sw)
+    {
+        int index = list.indexOf(sw);
+        IntStream cases = IntStream.of(sw.getOffsets()).map(o -> sw.getOffset() + o);
+
+        if (index > 0 && list.get(index - 1) instanceof AStore store
+                && EcjStringSwitchUtil.hashedObject(classFile, sw.getKey()) instanceof DupLoad) {
+            List<Instruction> tests = EcjStringSwitchUtil.dispatch(classFile, list, index, store.getIndex());
+            if (!tests.isEmpty()) {
+                cases = tests.stream().filter(test -> !(test instanceof Goto))
+                        .mapToInt(test -> ((BranchInstruction) test).getJumpOffset());
+            }
+        }
+
+        return IntStream.concat(IntStream.of(sw.getOffset() + sw.getDefaultOffset()), cases).toArray();
+    }
+
+    /**
+     * @return true if the value on the top of the stack is computed before a switch: nothing has been pushed since, so
+     *         the jump does not follow the first value of a ternary operator
+     */
+    private static boolean isComputedBeforeSwitch(List<Instruction> list, Instruction value)
+    {
+        return list.stream()
+                .anyMatch(instruction -> instruction instanceof Switch && value.getOffset() < instruction.getOffset());
     }
 
     private static boolean onlyJumpsTo(byte[] code, int start, int target)
@@ -216,9 +247,11 @@ public class GotoFactory implements InstructionFactory
             Instruction previousInstruction = list.get(i);
 
             if (previousInstruction instanceof Switch sw
-                    && (assignsOrReturns || sw.getKey() instanceof PatternSwitchSelector))
+                    && (assignsOrReturns || sw.getKey() instanceof PatternSwitchSelector
+                        || startsSwitchBranch(List.of(sw), offset + 3)))
             {
-                // The values left on the stack belong to the cases of a switch expression
+                // The values left on the stack belong to the cases of a switch expression: the conditions preceding the
+                // switch, whose case the jump ends, are not the ones of a ternary operator
                 return null;
             }
 
