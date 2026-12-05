@@ -19,9 +19,13 @@ jobs:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   # Codecov reports on its own, after the coverage job has uploaded to it.
+  # Nothing is uploaded for Dependabot, so there is no report to wait for.
   codecov-gate:
     name: Codecov gate
     needs: coverage
+    if: >-
+      !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
