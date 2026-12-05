@@ -2275,7 +2275,10 @@ public final class FastInstructionListBuilder {
                         afterLoopInstructionIndex = length;
                     }
 
-                    if (afterLoopInstructionIndex != -1) {
+                    // The code following the back jump moves into the loop, before a jump back added after it: it
+                    // must not reach the code following the loop by itself
+                    if (afterLoopInstructionIndex != -1
+                            && isTerminalInstruction(list.get(afterLoopInstructionIndex - 1))) {
                         int lastInstructionoffset = list.get(afterLoopInstructionIndex - 1).getOffset();
 
                         if (// Check previous instructions
@@ -2826,6 +2829,12 @@ public final class FastInstructionListBuilder {
             beforeListOffset = list.get(index).getOffset();
         }
         int breakOffset = searchMinusJumpOffset(subList, 0, subListLength, beforeListOffset, test.getOffset());
+        // The condition ends the loop: a jump further than the code following it leaves an enclosing statement, unless
+        // this code jumps there too
+        int afterLoopOffset = test.getOffset() + 3;
+        if (breakOffset > afterLoopOffset && !ByteCodeUtil.jumpTo(method.getCode(), afterLoopOffset, breakOffset)) {
+            breakOffset = afterLoopOffset;
+        }
 
         // Search jump instruction before 'while' loop
         Instruction jumpInstructionBeforeLoop = null;
