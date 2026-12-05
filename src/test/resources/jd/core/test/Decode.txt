@@ -749,53 +749,53 @@
 /* 749 */           s.j = 0;
 /* 750 */           s.runningState = 6;
 /*     */         }
-/*     */         break;
-/*     */       } case 6: {
-/* 754 */         if (s.trivialLiteralContext != 0) {
-/* 755 */           do { if (s.j >= s.insertLength) break;
-/* 756 */             BitReader.readMoreInput(s);
-/* 757 */             if (s.literalBlockLength == 0) {
-/* 758 */               decodeLiteralBlockSwitch(s);
-/*     */             }
-/* 760 */             s.literalBlockLength--;
-/* 761 */             BitReader.fillBitWindow(s);
-/* 762 */             ringBuffer[s.pos] = ((byte)readSymbol(s.hGroup0, s.literalTree, s));
-/* 763 */             s.j++;
-/* 764 */           } while (s.pos++ != ringBufferMask);
-/* 765 */           s.nextRunningState = 6;
-/* 766 */           s.bytesToWrite = s.ringBufferSize;
-/* 767 */           s.bytesWritten = 0;
-/* 768 */           s.runningState = 12;
+/*     */         break; } case 6: { label673:
+/*     */          {
+/* 754 */           if (s.trivialLiteralContext != 0) {
+/* 755 */             do { if (s.j >= s.insertLength) break label673;
+/* 756 */               BitReader.readMoreInput(s);
+/* 757 */               if (s.literalBlockLength == 0) {
+/* 758 */                 decodeLiteralBlockSwitch(s);
+/*     */               }
+/* 760 */               s.literalBlockLength--;
+/* 761 */               BitReader.fillBitWindow(s);
+/* 762 */               ringBuffer[s.pos] = ((byte)readSymbol(s.hGroup0, s.literalTree, s));
+/* 763 */               s.j++;
+/* 764 */             } while (s.pos++ != ringBufferMask);
+/* 765 */             s.nextRunningState = 6;
+/* 766 */             s.bytesToWrite = s.ringBufferSize;
+/* 767 */             s.bytesWritten = 0;
+/* 768 */             s.runningState = 12;
 /*     */ 
-/*     */         }
-/*     */         else
-/*     */         {
-/* 773 */           int prevByte1 = ringBuffer[(s.pos - 1 & ringBufferMask)] & 0xFF;
-/* 774 */           int prevByte2 = ringBuffer[(s.pos - 2 & ringBufferMask)] & 0xFF;
-/* 775 */           while (s.j < s.insertLength) {
-/* 776 */             BitReader.readMoreInput(s);
-/* 777 */             if (s.literalBlockLength == 0) {
-/* 778 */               decodeLiteralBlockSwitch(s);
-/*     */             }
-/* 780 */             int literalTreeIndex = s.contextMap[(s.contextMapSlice + (Context.LOOKUP[(s.contextLookupOffset1 + prevByte1)] | Context.LOOKUP[(s.contextLookupOffset2 + prevByte2)]))] & 0xFF;
-/*     */             
-/*     */ 
-/*     */ 
-/* 784 */             s.literalBlockLength--;
-/* 785 */             prevByte2 = prevByte1;
-/* 786 */             BitReader.fillBitWindow(s);
-/* 787 */             prevByte1 = readSymbol(s.hGroup0, s.hGroup0[literalTreeIndex], s);
-/* 788 */             ringBuffer[s.pos] = ((byte)prevByte1);
-/* 789 */             s.j++;
-/* 790 */             if (s.pos++ == ringBufferMask) {
-/* 791 */               s.nextRunningState = 6;
-/* 792 */               s.bytesToWrite = s.ringBufferSize;
-/* 793 */               s.bytesWritten = 0;
-/* 794 */               s.runningState = 12;
-/* 795 */               break;
-/*     */             }
 /*     */           }
-/*     */         }
+/*     */           else
+/*     */           {
+/* 773 */             int prevByte1 = ringBuffer[(s.pos - 1 & ringBufferMask)] & 0xFF;
+/* 774 */             int prevByte2 = ringBuffer[(s.pos - 2 & ringBufferMask)] & 0xFF;
+/* 775 */             while (s.j < s.insertLength) {
+/* 776 */               BitReader.readMoreInput(s);
+/* 777 */               if (s.literalBlockLength == 0) {
+/* 778 */                 decodeLiteralBlockSwitch(s);
+/*     */               }
+/* 780 */               int literalTreeIndex = s.contextMap[(s.contextMapSlice + (Context.LOOKUP[(s.contextLookupOffset1 + prevByte1)] | Context.LOOKUP[(s.contextLookupOffset2 + prevByte2)]))] & 0xFF;
+/*     */               
+/*     */ 
+/*     */ 
+/* 784 */               s.literalBlockLength--;
+/* 785 */               prevByte2 = prevByte1;
+/* 786 */               BitReader.fillBitWindow(s);
+/* 787 */               prevByte1 = readSymbol(s.hGroup0, s.hGroup0[literalTreeIndex], s);
+/* 788 */               ringBuffer[s.pos] = ((byte)prevByte1);
+/* 789 */               s.j++;
+/* 790 */               if (s.pos++ == ringBufferMask) {
+/* 791 */                 s.nextRunningState = 6;
+/* 792 */                 s.bytesToWrite = s.ringBufferSize;
+/* 793 */                 s.bytesWritten = 0;
+/* 794 */                 s.runningState = 12;
+/* 795 */                 break;
+/*     */               }
+/*     */             }
+/*     */           } }
 /* 799 */         if (s.runningState != 6) {
 /*     */           continue;
 /*     */         }

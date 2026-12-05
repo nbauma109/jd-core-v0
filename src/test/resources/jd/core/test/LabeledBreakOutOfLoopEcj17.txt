@@ -1,0 +1,99 @@
+/*    */ package jd.core.test.fallbacks;
+/*    */ 
+/*    */ 
+/*    */ 
+/*    */ public class LabeledBreakOutOfLoop
+/*    */ {
+/*  7 */   static String log = "";
+/*    */   
+/*    */   static void inForLoop(int a, int b) {
+/*    */     label49:
+/* 11 */      { for (int i = 0; i < a; i++) {
+/* 12 */         if (b == i) {
+/* 13 */           log += "o";
+/*    */           break label49;
+/*    */         }
+/*    */       }
+/* 17 */       log += "after";
+/*    */     }
+/* 19 */     log += "end";
+/*    */   }
+/*    */   
+/*    */   static void inWhileLoop(int a, int b)
+/*    */   {
+/* 24 */     int i = 0;
+/* 25 */     label49:  { while (i < a) {
+/* 26 */         if (b == i) {
+/*    */           break label49;
+/*    */         }
+/* 29 */         log += "w";
+/* 30 */         i++;
+/*    */       }
+/* 32 */       log += "after";
+/*    */     }
+/* 34 */     log += "end";
+/*    */   }
+/*    */   
+/*    */   static void inDoLoop(int a, int b)
+/*    */   {
+/* 39 */     int i = 0;
+/*    */     label46:
+/* 41 */      { do { if (b == i) { log += "x";
+/* 42 */           break label46; } i++;
+/*    */       } while (i < a);
+/* 44 */       log += "after";
+/*    */     }
+/* 46 */     log += "end";
+/*    */   }
+/*    */   
+/*    */   static void firstInDoLoop(int a, int b)
+/*    */   {
+/* 51 */     int i = 0;
+/*    */     label46:
+/* 53 */      { do { if (b == i) break label46;
+/* 54 */         log += "w";
+/* 55 */         i++;
+/*    */       } while (i < a);
+/* 57 */       log += "after";
+/*    */     }
+/* 59 */     log += "end";
+/*    */   }
+/*    */   
+/*    */   static void besidePlainBreak(int a, int b) {
+/*    */     label71:
+/* 64 */      { for (int i = 0; i < a; i++) {
+/* 65 */         log += "i";
+/* 66 */         if (b == i) break label71;
+/* 67 */         if (i == 2) break;
+/* 68 */         log += "n";
+/*    */       }
+/* 70 */       log += "after";
+/*    */     }
+/* 72 */     log += "end";
+/*    */   }
+/*    */   
+/*    */   static void fromNestedLoops(int a, int b) {
+/*    */     label62:
+/* 77 */      { for (int i = 0; i < a; i++) {
+/* 78 */         for (int j = 0; j < b; j++) {
+/* 79 */           if (j == i) break label62;
+/* 80 */           log += "n";
+/*    */         }
+/*    */       }
+/* 83 */       log += "after";
+/*    */     }
+/* 85 */     log += "end";
+/*    */   }
+/*    */   
+/*    */   static void plainBreakBeforeElse(int a, int b) {
+/* 89 */     if (a > 1) {
+/* 90 */       for (int i = 0; i < a; i++) {
+/* 91 */         if (b == i) break;
+/* 92 */         log += "t";
+/*    */       }
+/*    */     } else {
+/* 95 */       log += "else";
+/*    */     }
+/* 97 */     log += "end";
+/*    */   }
+/*    */ }
