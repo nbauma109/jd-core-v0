@@ -1,8 +1,5 @@
-# The coverage workflow uploads one report per build of its matrix, six in all.  Codecov reports
-# once it has them all, so that the Codecov gate never reads a partial result.
+# The coverage workflow sends the reports of all the builds in one upload, so Codecov has no
+# number of builds to wait for.  It does not wait for the other checks either: the Codecov gate is
+# one of them, and it only finishes once Codecov has reported.
 codecov:
-  notify:
-    after_n_builds: 6
-
-comment:
-  after_n_builds: 6
+  require_ci_to_pass: false

@@ -4,6 +4,7 @@ name: Pull request
 # once all the conditions it needs are there.  The last one requests the Codex review.
 on:
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: read
@@ -17,6 +18,21 @@ jobs:
     uses: ./.github/workflows/coverage.yml
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  jitpack:
+    uses: ./.github/workflows/jitpack.yml
+
+  sonarcloud-issues:
+    needs: coverage
+    if: >-
+      !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/sonarcloud-issues.yml
 
   # Codecov reports on its own, after the coverage job has uploaded to it.
   # Nothing is uploaded for Dependabot, so there is no report to wait for.
@@ -110,6 +126,7 @@ jobs:
       - coverage
       - codecov-gate
       - sonar-gate
+      - jitpack
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -145,10 +162,14 @@ jobs:
       - coverage
       - codecov-gate
       - sonar-gate
+      - jitpack
+      - sonarcloud-issues
       - review-threads
     if: >-
       success() &&
       github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      !github.event.pull_request.draft &&
       github.event.pull_request.user.login == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -188,4 +209,4 @@ jobs:
 
           gh api "repos/${REPOSITORY}/issues/${PULL_REQUEST}/comments" --silent -f body="@codex review
 
-          ✅ All checks have passed on ${SHA}, with no open SonarCloud issue and no unresolved review thread."
+          All checks have passed on ${SHA}, with no open SonarCloud issue and no unresolved review thread."

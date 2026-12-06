@@ -54,8 +54,9 @@ jobs:
       - name: Collect the coverage reports
         uses: actions/download-artifact@v8
         with:
-          pattern: sonar-coverage-*
+          pattern: coverage-*
           path: target/coverage-reports
+          merge-multiple: true
       - name: Analyze with SonarQube Cloud
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
