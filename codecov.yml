@@ -1,0 +1,5 @@
+# The coverage workflow sends the reports of all the builds in one upload, so Codecov has no
+# number of builds to wait for.  It does not wait for the other checks either: the Codecov gate is
+# one of them, and it only finishes once Codecov has reported.
+codecov:
+  require_ci_to_pass: false
