@@ -15,11 +15,17 @@ concurrency:
 jobs:
   coverage:
     uses: ./.github/workflows/coverage.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   # Codecov reports on its own, after the coverage job has uploaded to it.
+  # Nothing is uploaded for Dependabot, so there is no report to wait for.
   codecov-gate:
     name: Codecov gate
     needs: coverage
+    if: >-
+      !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -47,9 +53,15 @@ jobs:
           done
           exit 1
 
-  # SonarQube Cloud analyses the pushed commit on its own: its check carries the quality gate.
+  # The coverage workflow sends the analysis to SonarQube Cloud, whose check carries the quality
+  # gate.  There is no analysis to wait for when it is skipped.
   sonar-gate:
     name: SonarCloud gate
+    needs: coverage
+    if: >-
+      !startsWith(github.head_ref || github.ref_name, 'dependabot/') &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
