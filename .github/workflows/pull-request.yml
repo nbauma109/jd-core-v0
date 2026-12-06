@@ -163,6 +163,7 @@ jobs:
       - codecov-gate
       - sonar-gate
       - jitpack
+      - sonarcloud-issues
       - review-threads
     if: >-
       success() &&
