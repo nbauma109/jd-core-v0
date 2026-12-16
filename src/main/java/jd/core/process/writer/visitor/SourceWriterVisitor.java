@@ -138,6 +138,8 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
 
     private ClassFile classFile;
     private int methodAccessFlags;
+    private static final String CONSTRUCTOR_NAME = "<init>";
+
     private int firstOffset;
     private int lastOffset;
     private int previousOffset;
@@ -2415,7 +2417,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
     private boolean requiresWildcardErasureCast(
             Instruction argument, String methodName, String descriptor, int parameterIndex)
     {
-        if (!"<init>".equals(methodName) || descriptor == null) {
+        if (!CONSTRUCTOR_NAME.equals(methodName) || descriptor == null) {
             return false;
         }
         List<String> parameterSignatures = SignatureUtil.getParameterSignatures(descriptor);
@@ -2493,7 +2495,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                 }
             }
         }
-        if (!"<init>".equals(methodName)) {
+        if (!CONSTRUCTOR_NAME.equals(methodName)) {
             for (ClassFile inheritedOwner : owner.getSuperClassAndInterfaces().values()) {
                 if (inheritedOwner != null && hasOverloadWithAnotherInterface(
                         inheritedOwner, methodName, descriptor, parameters, parameterIndex)) {
@@ -2538,7 +2540,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                 return true;
             }
         }
-        if (!"<init>".equals(methodName)) {
+        if (!CONSTRUCTOR_NAME.equals(methodName)) {
             for (ClassFile inheritedOwner : owner.getSuperClassAndInterfaces().values()) {
                 if (inheritedOwner != null && hasAmbiguousOverload(
                         inheritedOwner, methodName, descriptor,
