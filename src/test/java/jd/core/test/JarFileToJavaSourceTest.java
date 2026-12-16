@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -206,7 +208,7 @@ public class JarFileToJavaSourceTest {
     }
 
     /** The jar is a test dependency of the pom, so Maven has put it in its local repository: it is read from there, or downloaded */
-    private static InputStream openJar(String groupId, String artifactId, String version) throws IOException, InterruptedException {
+    private static InputStream openJar(String groupId, String artifactId, String version) throws IOException {
         String localRepository = System.getProperty("maven.repo.local",
                 Paths.get(System.getProperty("user.home"), ".m2", "repository").toString());
         String relative = groupId.replace('.', '/') + "/" + artifactId + "/" + version + "/" + artifactId + "-" + version + ".jar";
@@ -218,14 +220,14 @@ public class JarFileToJavaSourceTest {
     }
 
     /** GitHub and Maven Central answer 429 to jobs which download at the same time: try again, waiting longer each time */
-    private static InputStream openWithRetries(URL url) throws IOException, InterruptedException {
+    private static InputStream openWithRetries(URL url) throws IOException {
         IOException failure = null;
         for (int attempt = 0; attempt < DOWNLOAD_ATTEMPTS; attempt++) {
             try {
                 return url.openStream();
             } catch (IOException e) {
                 failure = e;
-                Thread.sleep((attempt + 1) * 5000L);
+                LockSupport.parkNanos(TimeUnit.SECONDS.toNanos(5L * (attempt + 1)));
             }
         }
         throw failure;
