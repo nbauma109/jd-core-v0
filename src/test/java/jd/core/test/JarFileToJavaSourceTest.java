@@ -1,0 +1,261 @@
+package jd.core.test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import org.apache.commons.io.FileUtils;
+import org.jd.core.v1.util.ZipLoader;
+import org.junit.Test;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+
+import jd.core.preferences.Preferences;
+import jd.core.printer.PrinterImpl;
+import jd.core.process.DecompilerImpl;
+
+/**
+ * Decompiles the released jar of a library, writes the decompiled sources in place of the original ones in the
+ * repository of the library at the tag of the release, and runs the unit tests of the library on them with Maven: the
+ * classes under test are the rebuilt ones, not the released ones.
+ * <p>
+ * A defect of the decompiler must fail this test, not be hidden: do not exclude a class or a test to make it pass.
+ */
+public class JarFileToJavaSourceTest {
+
+    private static final Pattern MODULE_INFO_CLASS = Pattern.compile("(?:META-INF/versions/(\\d+)/)?module-info");
+    private static final int DOWNLOAD_ATTEMPTS = 6;
+
+    @Test
+    public void testCommonsCodec() throws Exception {
+        String version = pomVersion("commons-codec", "commons-codec");
+        test("https://github.com/apache/commons-codec", "commons-codec", "rel/commons-codec-" + version,
+                "commons-codec", "commons-codec", version);
+    }
+
+    @Test
+    public void testCommonsCsv() throws Exception {
+        String version = pomVersion("org.apache.commons", "commons-csv");
+        test("https://github.com/apache/commons-csv", "commons-csv", "rel/commons-csv-" + version,
+                "org.apache.commons", "commons-csv", version);
+    }
+
+    private void test(String repo, String repoName, String tag, String groupId, String artifactId, String version)
+            throws Exception {
+        System.out.println("====== Decompiling, recompiling and running unit tests for " + repoName + " tag " + tag + " ======");
+
+        File repoDir = new File("target/" + repoName);
+        if (repoDir.exists()) {
+            FileUtils.deleteDirectory(repoDir);
+        }
+        File projectDir = downloadRepository(repo, tag, repoDir);
+        Path sourceDirectory = projectDir.toPath().resolve("src/main/java");
+
+        int decompiled = 0;
+        Map<String, Throwable> failures = new TreeMap<>();
+
+        try (InputStream is = openJar(groupId, artifactId, version)) {
+            ZipLoader loader = new ZipLoader(is);
+            Set<String> entries = loader.getMap().keySet();
+
+            // The decompiler writes these classes again: the original sources would make duplicate classes. The
+            // sources of the classes which are not in the jar stay, as the tests of the library may use them.
+            deleteSourcesOfTheClassesOfTheJar(sourceDirectory, entries);
+
+            Preferences preferences = new Preferences();
+            preferences.setRealignmentLineNumber(false);
+            preferences.setShowDefaultConstructor(false);
+            preferences.setShowLineNumbers(false);
+            preferences.setShowPrefixThis(true);
+            preferences.setUnicodeEscape(true);
+            preferences.setWriteMetaData(false);
+            DecompilerImpl decompiler = new DecompilerImpl();
+
+            for (Map.Entry<String, byte[]> entry : new TreeMap<>(loader.getMap()).entrySet()) {
+                // The keys of the loader are internal names, without the suffix of class files
+                String internalTypeName = entry.getKey();
+                // The inner classes are part of the source of their outer class; the classes of the versioned
+                // directories of a multi-release jar cannot be flattened in one source tree.
+                if (!isClassFile(entry.getValue()) || isPackageInfo(internalTypeName) || internalTypeName.indexOf('$') != -1
+                        || internalTypeName.startsWith("META-INF/versions/")
+                        || MODULE_INFO_CLASS.matcher(internalTypeName).matches()) {
+                    continue;
+                }
+                try {
+                    // (a printer accumulates the output of everything it decompiles)
+                    PrinterImpl printer = new PrinterImpl(preferences);
+                    String source = printer.buildDecompiledOutput(loader, internalTypeName, preferences, decompiler);
+                    Path destination = sourceDirectory.resolve(internalTypeName + ".java");
+                    Files.createDirectories(destination.getParent());
+                    Files.writeString(destination, source);
+                    decompiled++;
+                } catch (Throwable t) {
+                    System.err.println("Decompilation failed for " + internalTypeName);
+                    t.printStackTrace();
+                    failures.put(internalTypeName, t);
+                }
+            }
+        }
+
+        System.out.println("Decompiled " + decompiled + " classes, " + failures.size() + " failed: " + failures.keySet());
+        assertTrue("No class of " + repoName + " was decompiled: the tests would run on the original sources", decompiled > 0);
+        assertEquals("Classes which the decompiler failed on: " + failures.keySet(), 0, failures.size());
+
+        int exitCode = runMaven(projectDir);
+        assertEquals(0, exitCode);
+        System.out.println("Verified " + UpstreamTestReports.verifyExecutedTests(projectDir.toPath())
+                + " executed upstream tests of " + repoName);
+    }
+
+    /**
+     * package-info.class holds no code, only the annotations and the documentation of the package: the original
+     * package-info.java stays in the sources, as there is nothing to rebuild (the decompiler writes
+     * "interface package-info {}" for it, which is not valid Java).
+     */
+    private static boolean isPackageInfo(String internalTypeName) {
+        return internalTypeName.equals("package-info") || internalTypeName.endsWith("/package-info");
+    }
+
+    private static boolean isClassFile(byte[] content) {
+        return content.length >= 4 && content[0] == (byte) 0xCA && content[1] == (byte) 0xFE
+                && content[2] == (byte) 0xBA && content[3] == (byte) 0xBE;
+    }
+
+    /** @return the root directory of the repository, extracted from its .zip file for the tag */
+    private static File downloadRepository(String repo, String tag, File repoDir) throws IOException {
+        File projectDir = null;
+        URL url = new URL(repo + "/archive/refs/tags/" + tag + ".zip");
+
+        // The name of the root folder of the archive is the one of the first entry: GitHub does not always name it after the tag
+        try (InputStream in = openWithRetries(url); ZipInputStream zin = new ZipInputStream(in)) {
+            Path root = repoDir.toPath().toAbsolutePath().normalize();
+            ZipEntry entry;
+            while ((entry = zin.getNextEntry()) != null) {
+                Path file = root.resolve(entry.getName()).normalize();
+                if (!file.startsWith(root)) {
+                    throw new IOException("Entry outside of the target directory: " + entry.getName());
+                }
+                if (projectDir == null) {
+                    projectDir = root.resolve(entry.getName().split("/")[0]).toFile();
+                }
+                if (entry.isDirectory()) {
+                    Files.createDirectories(file);
+                } else {
+                    Files.createDirectories(file.getParent());
+                    Files.copy(zin, file, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
+        return projectDir;
+    }
+
+    private static int runMaven(File directory) throws IOException, InterruptedException {
+        String mvn = System.getProperty("os.name").toLowerCase().contains("win") ? "mvn.cmd" : "mvn";
+        List<String> command = new ArrayList<>(List.of(mvn, "--batch-mode", "test", "--no-transfer-progress",
+                "-Danimal.sniffer.skip=true",
+                // The decompiled sources have no license header, and are not formatted as the project wants
+                "-Drat.skip=true", "-Dcheckstyle.skip=true", "-Dspotbugs.skip=true", "-Dpmd.skip=true",
+                "-Dcpd.skip=true", "-Djacoco.skip=true", "-Djapicmp.skip=true", "-Dmaven.javadoc.skip=true",
+                "-Dclirr.skip=true", "-Dspotless.check.skip=true", "-Denforcer.skip=true", "-Dbasepom.check.skip-all=true",
+                "-Dmaven.repo.local=" + Paths.get("target", "m2-local").toAbsolutePath().normalize(),
+                // Maven Central answers 429 when many jobs of the CI resolve the same artifacts at once
+                "-Daether.connector.http.retryHandler.count=10", "-Daether.connector.http.retryHandler.interval=10000",
+                "-Daether.connector.http.retryHandler.serviceUnavailable=429,503"));
+        ProcessBuilder builder = new ProcessBuilder(command);
+        builder.environment().remove("JAVA_TOOL_OPTIONS");
+        builder.directory(directory);
+        builder.redirectErrorStream(true);
+        builder.inheritIO();
+        return builder.start().waitFor();
+    }
+
+    private static void deleteSourcesOfTheClassesOfTheJar(Path sourceDirectory, Set<String> jarEntries)
+            throws IOException {
+        try (Stream<Path> files = Files.walk(sourceDirectory)) {
+            for (Path path : files.filter(file -> file.toString().endsWith(".java")
+                    && !file.endsWith("module-info.java") && !file.endsWith("package-info.java")).toList()) {
+                String relative = sourceDirectory.relativize(path).toString().replace(File.separatorChar, '/');
+                if (jarEntries.contains(relative.substring(0, relative.length() - ".java".length()))) {
+                    Files.delete(path);
+                }
+            }
+        }
+    }
+
+    /** The jar is a test dependency of the pom, so Maven has put it in its local repository: it is read from there, or downloaded */
+    private static InputStream openJar(String groupId, String artifactId, String version) throws IOException {
+        String localRepository = System.getProperty("maven.repo.local",
+                Paths.get(System.getProperty("user.home"), ".m2", "repository").toString());
+        String relative = groupId.replace('.', '/') + "/" + artifactId + "/" + version + "/" + artifactId + "-" + version + ".jar";
+        Path local = Paths.get(localRepository, relative);
+        if (Files.isRegularFile(local)) {
+            return Files.newInputStream(local);
+        }
+        return openWithRetries(new URL("https://repo1.maven.org/maven2/" + relative));
+    }
+
+    /** GitHub and Maven Central answer 429 to jobs which download at the same time: try again, waiting longer each time */
+    private static InputStream openWithRetries(URL url) throws IOException {
+        IOException failure = null;
+        for (int attempt = 0; attempt < DOWNLOAD_ATTEMPTS; attempt++) {
+            try {
+                return url.openStream();
+            } catch (IOException e) {
+                failure = e;
+                LockSupport.parkNanos(TimeUnit.SECONDS.toNanos(5L * (attempt + 1)));
+            }
+        }
+        throw failure;
+    }
+
+    /** Version of a dependency declared in pom.xml (properties resolved): Dependabot bumps the library which is tested */
+    private static String pomVersion(String groupId, String artifactId) throws Exception {
+        Document pom = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new File("pom.xml"));
+        NodeList dependencies = pom.getElementsByTagName("dependency");
+        for (int i = 0; i < dependencies.getLength(); i++) {
+            Element dependency = (Element) dependencies.item(i);
+            if (groupId.equals(childText(dependency, "groupId")) && artifactId.equals(childText(dependency, "artifactId"))) {
+                String version = childText(dependency, "version");
+                Matcher property = Pattern.compile("\\$\\{(.+)}").matcher(version);
+                if (property.matches()) {
+                    version = childText((Element) pom.getElementsByTagName("properties").item(0), property.group(1));
+                }
+                return version;
+            }
+        }
+        throw new IllegalArgumentException("No version of " + groupId + ":" + artifactId + " in pom.xml");
+    }
+
+    private static String childText(Element parent, String name) {
+        for (Node child = parent.getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child instanceof Element element && name.equals(element.getTagName())) {
+                return element.getTextContent().trim();
+            }
+        }
+        return null;
+    }
+}
