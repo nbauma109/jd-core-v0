@@ -1507,23 +1507,31 @@ public final class FastInstructionListBuilder {
      */
     private static void foldArraysBetweenTests(List<Instruction> list)
     {
-        for (int index = list.size() - 1; index > 0; index--)
+        int index = list.size() - 1;
+        while (index > 0)
         {
-            // The test is the call of a method: the test of a conditional operator, which is an element of the array, is not
-            if (!(list.get(index) instanceof IfInstruction test && test.getValue() instanceof InvokeInstruction)) {
-                continue;
-            }
-            int previous = index - 1;
-            while (previous >= 0 && (list.get(previous) instanceof DupStore || list.get(previous) instanceof ArrayStoreInstruction)) {
-                previous--;
-            }
-            if (previous >= 0 && previous < index - 1
-                    && ByteCodeUtil.isIfOrGotoInstruction(list.get(previous).getOpcode(), false)) {
-                InitArrayInstructionReconstructor.reconstruct(list.subList(previous + 1, index + 1));
-                // The folded instructions are fewer: what is before them has not moved
-                index = previous + 1;
-            }
+            index = foldArraysBefore(list, index) - 1;
         }
+    }
+
+    /** Folds the arrays before the test at the index, and gives the index of the test afterwards. */
+    private static int foldArraysBefore(List<Instruction> list, int index)
+    {
+        // The test is the call of a method: the test of a conditional operator, which is an element of the array, is not
+        if (!(list.get(index) instanceof IfInstruction test && test.getValue() instanceof InvokeInstruction)) {
+            return index;
+        }
+        int previous = index - 1;
+        while (previous >= 0 && (list.get(previous) instanceof DupStore || list.get(previous) instanceof ArrayStoreInstruction)) {
+            previous--;
+        }
+        if (previous >= 0 && previous < index - 1
+                && ByteCodeUtil.isIfOrGotoInstruction(list.get(previous).getOpcode(), false)) {
+            InitArrayInstructionReconstructor.reconstruct(list.subList(previous + 1, index + 1));
+            // The folded instructions are fewer: what is before them has not moved
+            return previous + 1;
+        }
+        return index;
     }
 
     /** Remove 'goto' jumping on next instruction. */
@@ -1855,8 +1863,11 @@ public final class FastInstructionListBuilder {
 
             int lastOffset = list.get(list.size() - 1).getOffset();
 
-            for (int i = 0; i < list.size(); i++)
+            int next = 0;
+            while (next < list.size())
             {
+                // 'i' follows the declarations added before the instruction
+                int i = next;
                 Instruction instruction = list.get(i);
                 if (instruction instanceof StoreInstruction si) {
                     LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(si.getIndex(), si.getOffset());
@@ -1946,6 +1957,7 @@ public final class FastInstructionListBuilder {
                             Instruction.UNKNOWN_LINE_NUMBER, lv, null);
                     insertNewDeclaration(localVariables, list, i, fastDeclaration, true, outerDeclarations);
                 }
+                next = i + 1;
             }
 
             // 2) Ajout de declaration pour toutes variables non encore

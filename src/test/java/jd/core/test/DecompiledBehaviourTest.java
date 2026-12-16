@@ -2,9 +2,9 @@ package jd.core.test;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-import java.io.IOException;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -150,7 +150,7 @@ public class DecompiledBehaviourTest extends AbstractTestCase {
         Files.writeString(file, source, StandardCharsets.UTF_8);
 
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        assertTrue("A JDK is needed to compile the decompiled sources", compiler != null);
+        assertNotNull("A JDK is needed to compile the decompiled sources", compiler);
         List<String> arguments = new ArrayList<>(List.of("-proc:none", "-nowarn", "-d", classes.toString(), file.toString()));
         int status = compiler.run(null, null, null, arguments.toArray(String[]::new));
         assertEquals("The decompiled source does not compile:\n" + source, 0, status);

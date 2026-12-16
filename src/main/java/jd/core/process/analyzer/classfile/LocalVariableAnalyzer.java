@@ -641,6 +641,31 @@ public final class LocalVariableAnalyzer
         return signature.substring(1, end == -1 ? signature.length() : end);
     }
 
+    private static void updateRangeOfPreviousVariable(ClassFile classFile, LocalVariables localVariables, IndexInstruction ii)
+    {
+        // Mise à jour de la longueur de la portée de la
+        // variable possedant le même index et precedemment
+        // definie.
+        LocalVariable lv = localVariables.searchLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
+        if (lv != null && ii instanceof AStore store && isStoreOfAnotherVariable(classFile, localVariables, lv, store)) {
+            // The slot is used again, for a variable which has no entry in the table (the iterator of an enhanced for):
+            // it is not the variable of the table, which has gone out of scope
+            ConstantPool constants = classFile.getConstantPool();
+            String signature = store.getValueref().getReturnedSignature(classFile, localVariables);
+            localVariables.add(new LocalVariable(
+                    ii.getOffset(), 1, -1, signature == null ? UNDEFINED_TYPE : constants.addConstantUtf8(signature), ii.getIndex()));
+        } else if (lv != null && ii.getOpcode() == Const.ISTORE && isAfterDeclaredRange(lv, ii)) {
+            // The same for the integers: the counters of an enhanced for over an array
+            localVariables.add(new LocalVariable(
+                    ii.getOffset(), 1, -1, NUMBER_TYPE, ii.getIndex(),
+                    ByteCodeConstants.TBF_INT_INT|ByteCodeConstants.TBF_INT_SHORT|
+                    ByteCodeConstants.TBF_INT_BYTE|ByteCodeConstants.TBF_INT_CHAR|
+                    ByteCodeConstants.TBF_INT_BOOLEAN));
+        } else if (lv != null) {
+            lv.updateRange(ii.getOffset());
+        }
+    }
+
     private static void checkLocalVariableRangesForIndexInstruction(
             ClassFile classFile, byte[] code, LocalVariables localVariables, IndexInstruction ii)
     {
@@ -662,27 +687,7 @@ public final class LocalVariableAnalyzer
             }
             else
             {
-                // Mise à jour de la longueur de la portée de la
-                // variable possedant le même index et precedemment
-                // definie.
-                lv = localVariables.searchLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
-                if (lv != null && ii instanceof AStore store && isStoreOfAnotherVariable(classFile, localVariables, lv, store)) {
-                    // The slot is used again, for a variable which has no entry in the table (the iterator of an enhanced for):
-                    // it is not the variable of the table, which has gone out of scope
-                    ConstantPool constants = classFile.getConstantPool();
-                    String signature = store.getValueref().getReturnedSignature(classFile, localVariables);
-                    localVariables.add(new LocalVariable(
-                            ii.getOffset(), 1, -1, signature == null ? UNDEFINED_TYPE : constants.addConstantUtf8(signature), ii.getIndex()));
-                } else if (lv != null && ii.getOpcode() == Const.ISTORE && isAfterDeclaredRange(lv, ii)) {
-                    // The same for the integers: the counters of an enhanced for over an array
-                    localVariables.add(new LocalVariable(
-                            ii.getOffset(), 1, -1, NUMBER_TYPE, ii.getIndex(),
-                            ByteCodeConstants.TBF_INT_INT|ByteCodeConstants.TBF_INT_SHORT|
-                            ByteCodeConstants.TBF_INT_BYTE|ByteCodeConstants.TBF_INT_CHAR|
-                            ByteCodeConstants.TBF_INT_BOOLEAN));
-                } else if (lv != null) {
-                    lv.updateRange(ii.getOffset());
-                }
+                updateRangeOfPreviousVariable(classFile, localVariables, ii);
             }
         }
         else

@@ -234,10 +234,6 @@ public class Method extends Base implements SignatureInfo
     }
 
     /**
-     * Forgets what a previous analysis removed: the analysis of a lambda runs once from the enclosing method, then
-     * again from the class, and both start from the byte code.
-     */
-    /**
      * The exception table as it was before the try-with-resources were normalized: the entries which the normalization
      * removed are needed again when the method is analyzed again from its bytecode.
      */
