@@ -2614,6 +2614,19 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return first == 'L' || first == '[' || first == 'T';
     }
 
+    private boolean isNameOfALocalVariable(String name)
+    {
+        if (this.localVariables == null) {
+            return false;
+        }
+        for (int i = 0; i < this.localVariables.size(); i++) {
+            if (name.equals(this.localVariables.getLocalVariableAt(i).getName(this.constants))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private int writeGetStatic(GetStatic getStatic)
     {
         int lineNumber = getStatic.getLineNumber();
@@ -2625,7 +2638,13 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             String internalClassName =
                 constants.getConstantClassName(cfr.getClassIndex());
 
-            if (cfr.getClassIndex() != classFile.getThisClassIndex())
+            ConstantNameAndType cnat = constants.getConstantNameAndType(
+                cfr.getNameAndTypeIndex());
+            String descriptor = constants.getConstantUtf8(cnat.getSignatureIndex());
+            String constName = constants.getConstantUtf8(cnat.getNameIndex());
+
+            // A local variable of the same name hides the field of the class: 'Map map = LogFactory.map;'
+            if (cfr.getClassIndex() != classFile.getThisClassIndex() || isNameOfALocalVariable(constName))
             {
                 this.printer.addNewLinesAndPrefix(lineNumber);
 
@@ -2640,11 +2659,6 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                     this.printer.print(lineNumber, '.');
                 }
             }
-
-            ConstantNameAndType cnat = constants.getConstantNameAndType(
-                cfr.getNameAndTypeIndex());
-            String descriptor = constants.getConstantUtf8(cnat.getSignatureIndex());
-            String constName = constants.getConstantUtf8(cnat.getNameIndex());
 
             this.printer.printStaticField(
                 lineNumber, internalClassName, constName,

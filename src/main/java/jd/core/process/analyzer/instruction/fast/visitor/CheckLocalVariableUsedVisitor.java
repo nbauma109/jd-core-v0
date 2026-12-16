@@ -389,13 +389,23 @@ public final class CheckLocalVariableUsedVisitor
     /**
      * The variable, or a part of it, is used: the compiler describes a variable which is not assigned everywhere by
      * several entries of the same name, in the same slot. Another variable of the same name, in another slot, is another variable.
+     * <p>
+     * Another variable of the same name in the same slot, which the next block declares again, is told by its first use,
+     * which is its assignment: the value of the variable of the block which ended is not read by anything.
      */
     public static boolean checkVariableUsed(LocalVariables localVariables, LocalVariable variable, List<Instruction> instructions)
     {
-        return visit(ii -> {
+        IndexInstruction[] first = new IndexInstruction[1];
+        visit(ii -> {
             LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
-            return lv != null && lv.getNameIndex() == variable.getNameIndex() && lv.getIndex() == variable.getIndex();
+            if (lv != null && lv.getNameIndex() == variable.getNameIndex() && lv.getIndex() == variable.getIndex()
+                    && !(lv == variable && ii instanceof StoreInstruction)
+                    && (first[0] == null || ii.getOffset() < first[0].getOffset())) {
+                first[0] = ii;
+            }
+            return false;
         }, instructions);
+        return first[0] != null && !(first[0] instanceof StoreInstruction);
     }
 
     public static boolean visit(LocalVariables localVariables, int maxOffset, Instruction instruction)
