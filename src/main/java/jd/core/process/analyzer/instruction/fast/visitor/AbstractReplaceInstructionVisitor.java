@@ -484,14 +484,11 @@ public abstract class AbstractReplaceInstructionVisitor<T>
 
                 // Only the values: the visitors have never reached the body of the loops, and the else branches of
                 // the conditions, whose output they would change
-                if (ffe.getValues() != null)
-                {
-                    T found = match(ffe, ffe.getValues());
-                    if (found != null) {
-                        ffe.setValues(newInstruction(ffe.getValues(), found));
-                    }
-                    visit(ffe.getValues());
+                T found = match(ffe, ffe.getValues());
+                if (found != null) {
+                    ffe.setValues(newInstruction(ffe.getValues(), found));
                 }
+                visit(ffe.getValues());
             }
             break;
         case FastConstants.SWITCH,

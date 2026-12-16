@@ -427,8 +427,7 @@ public final class ClassFileLayouter {
     {
         List<Instruction> list = method.getFastNodes();
 
-        return method.isLambda(classFile.getConstantPool()) && method.getCode() != null
-                && !method.containsError() && list != null && !isBlockBody(list);
+        return list != null && method.isLambda(classFile.getConstantPool()) && !isBlockBody(list);
     }
 
     /** Only an expression can be the body of a lambda written without braces: '(x) -> if (x) {...}' is invalid. */

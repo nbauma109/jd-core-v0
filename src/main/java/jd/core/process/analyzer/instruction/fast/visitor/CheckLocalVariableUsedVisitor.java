@@ -386,14 +386,6 @@ public final class CheckLocalVariableUsedVisitor
         return visit(new LocalVariables(lv), lv.getStartPc(), instructions);
     }
 
-    public static boolean checkNameUsed(LocalVariables localVariables, int lvNameIndex, List<Instruction> instructions)
-    {
-        return visit(ii -> {
-            LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
-            return lv != null && lv.getNameIndex() == lvNameIndex;
-        }, instructions);
-    }
-
     /**
      * The variable, or a part of it, is used: the compiler describes a variable which is not assigned everywhere by
      * several entries of the same name, in the same slot. Another variable of the same name, in another slot, is another variable.

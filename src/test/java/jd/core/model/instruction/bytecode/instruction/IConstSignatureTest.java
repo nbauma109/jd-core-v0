@@ -38,6 +38,7 @@ public class IConstSignatureTest {
     @Test
     public void otherTypesAreAlwaysTaken() {
         assertEquals("I", signatureAfter(5, "I"));
+        assertEquals("C", new IConst(Const.LDC, 0, 1, 40000).getSignature());
         assertEquals("X", signatureAfter(5, "X"));
     }
 }
