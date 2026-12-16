@@ -3,6 +3,7 @@ package jd.core.test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -17,6 +18,9 @@ final class UpstreamTestReports {
     private UpstreamTestReports() {
     }
 
+    /** The unit tests are run by surefire, the integration tests by failsafe */
+    private static final Set<String> REPORT_DIRECTORIES = Set.of("surefire-reports", "failsafe-reports");
+
     /**
      * @return the number of tests executed (not skipped) below the directory
      * @throws IOException if a test failed or errored, or if no test was executed
@@ -25,7 +29,7 @@ final class UpstreamTestReports {
         long executed = 0;
         try (Stream<Path> paths = Files.walk(directory)) {
             for (Path report : paths.filter(Files::isRegularFile)
-                    .filter(path -> "surefire-reports".equals(path.getParent().getFileName().toString()))
+                    .filter(path -> REPORT_DIRECTORIES.contains(path.getParent().getFileName().toString()))
                     .filter(path -> path.getFileName().toString().startsWith("TEST-")
                             && path.toString().endsWith(".xml"))
                     .toList()) {
