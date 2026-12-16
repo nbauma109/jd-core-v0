@@ -123,7 +123,7 @@ public class GotoFactory implements InstructionFactory
         return lastOpcode == Const.ATHROW;
     }
 
-    private static int followingOffset(byte[] code, int pos)
+    static int followingOffset(byte[] code, int pos)
     {
         int next = ByteCodeUtil.nextInstructionOffset(code, pos);
 
@@ -402,7 +402,7 @@ public class GotoFactory implements InstructionFactory
         return opcode == Const.BIPUSH || opcode == Const.ISTORE ? 2 : 1;
     }
 
-    private static int search2ndValueOffset(
+    static int search2ndValueOffset(
             byte[] code, int offset, int jumpOffset)
     {
         int result = offset;
