@@ -27,7 +27,6 @@ import java.util.zip.ZipInputStream;
 import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.apache.commons.io.FileUtils;
-import org.jd.core.v1.util.ZipLoader;
 import org.junit.Test;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -64,6 +63,13 @@ public class JarFileToJavaSourceTest {
                 "org.apache.commons", "commons-csv", version);
     }
 
+    @Test
+    public void testCommonsDaemon() throws Exception {
+        String version = pomVersion("commons-daemon", "commons-daemon");
+        test("https://github.com/apache/commons-daemon", "commons-daemon", "rel/commons-daemon-" + version,
+                "commons-daemon", "commons-daemon", version);
+    }
+
     private void test(String repo, String repoName, String tag, String groupId, String artifactId, String version)
             throws Exception {
         System.out.println("====== Decompiling, recompiling and running unit tests for " + repoName + " tag " + tag + " ======");
@@ -79,7 +85,8 @@ public class JarFileToJavaSourceTest {
         Map<String, Throwable> failures = new TreeMap<>();
 
         try (InputStream is = openJar(groupId, artifactId, version)) {
-            ZipLoader loader = new ZipLoader(is);
+            // (the classes of the JDK are needed to know the overloads of the methods which the library calls)
+            CompositeLoader loader = new CompositeLoader(is);
             Set<String> entries = loader.getMap().keySet();
 
             // The decompiler writes these classes again: the original sources would make duplicate classes. The

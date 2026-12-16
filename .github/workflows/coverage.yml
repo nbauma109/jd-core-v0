@@ -94,6 +94,7 @@ jobs:
         testMethod:
           - testCommonsCodec
           - testCommonsCsv
+          - testCommonsDaemon
 
     steps:
     - uses: actions/checkout@v7
