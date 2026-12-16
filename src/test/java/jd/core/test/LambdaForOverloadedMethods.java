@@ -2,6 +2,7 @@ package jd.core.test;
 
 import java.security.AccessController;
 import java.security.PrivilegedAction;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -40,5 +41,21 @@ import java.util.concurrent.ScheduledExecutorService;
 
     static String withoutParameter() {
         return use(() -> "supplied");
+    }
+
+    /** The only abstract method of this interface is declared by its super interface. */
+    interface StringSupplier extends Supplier<String> {
+    }
+
+    static String choose(StringSupplier supplier) {
+        return supplier.get();
+    }
+
+    static String choose(Callable<String> callable) throws Exception {
+        return callable.call();
+    }
+
+    static String inheritedMethod() {
+        return choose((StringSupplier) () -> "value");
     }
 }

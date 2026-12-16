@@ -45,8 +45,8 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker.Met
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker.TypeTypes;
 import org.jd.core.v1.util.StringConstants;
 
-import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
@@ -2526,16 +2526,27 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             return false;
         }
         ClassFile type = ClassFileDeserializer.deserialize(this.loader, signature.substring(1, signature.length() - 1));
+        Set<String> abstractMethods = new HashSet<>();
+        collectAbstractMethods(type, abstractMethods);
+        return abstractMethods.size() == 1 && abstractMethods.iterator().next().contains("()");
+    }
+
+    /** The name and the descriptor of the abstract methods of an interface, the ones of its super interfaces included */
+    private static void collectAbstractMethods(ClassFile type, Set<String> abstractMethods)
+    {
         ConstantPool typeConstants = type.getConstantPool();
-        List<Method> abstractMethods = new ArrayList<>();
         for (Method method : type.getMethods()) {
             String name = method.getName(typeConstants);
             if ((method.getAccessFlags() & Const.ACC_ABSTRACT) != 0
                     && !"equals".equals(name) && !"hashCode".equals(name) && !"toString".equals(name)) {
-                abstractMethods.add(method);
+                abstractMethods.add(name + method.getDescriptor(typeConstants));
             }
         }
-        return abstractMethods.size() == 1 && abstractMethods.get(0).getDescriptor(typeConstants).startsWith("()");
+        for (ClassFile inherited : type.getSuperClassAndInterfaces().values()) {
+            if (inherited != null) {
+                collectAbstractMethods(inherited, abstractMethods);
+            }
+        }
     }
 
     private boolean isInterface(String signature)
