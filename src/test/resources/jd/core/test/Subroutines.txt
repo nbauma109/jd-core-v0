@@ -147,11 +147,11 @@
 /* 147 */       if (this.theRET == null && this != Subroutines.this.getTopLevel()) {
 /* 148 */         throw new AssertionViolatedException("This subroutine object must be built up completely before calculating accessed locals.");
 /*     */       }
-/*     */       int idx;
+/*     */       
 /* 151 */       for (InstructionHandle ih : this.instructions)
 /*     */       {
 /* 153 */         if ((ih.getInstruction() instanceof LocalVariableInstruction) || (ih.getInstruction() instanceof RET)) {
-/* 154 */           idx = ((IndexedInstruction)ih.getInstruction()).getIndex();
+/* 154 */           int idx = ((IndexedInstruction)ih.getInstruction()).getIndex();
 /* 155 */           acc.add(Integer.valueOf(idx));
 /*     */           
 /*     */ 
@@ -430,9 +430,9 @@
 /*     */       }
 /*     */     }
 /*     */     
-/*     */     SubroutineImpl sr;
+/*     */ 
 /* 434 */     for (InstructionHandle astore : subLeaders) {
-/* 435 */       sr = new SubroutineImpl();
+/* 435 */       SubroutineImpl sr = new SubroutineImpl();
 /* 436 */       sr.setLocalVariable(((ASTORE)astore.getInstruction()).getIndex());
 /* 437 */       this.subroutines.put(astore, sr);
 /*     */     }
@@ -443,13 +443,13 @@
 /*     */     
 /*     */ 
 /*     */ 
-/*     */     InstructionHandle leader;
-/*     */     
+/*     */ 
+/*     */ 
 /*     */ 
 /* 449 */     for (InstructionHandle element : all) {
 /* 450 */       Instruction inst = element.getInstruction();
 /* 451 */       if ((inst instanceof JsrInstruction)) {
-/* 452 */         leader = ((JsrInstruction)inst).getTarget();
+/* 452 */         InstructionHandle leader = ((JsrInstruction)inst).getTarget();
 /* 453 */         ((SubroutineImpl)getSubroutine(leader)).addEnteringJsrInstruction(element);
 /*     */       }
 /*     */     }
@@ -463,7 +463,7 @@
 /* 463 */     Map<InstructionHandle, ColourConstants> colors = new HashMap<>();
 /*     */     
 /* 465 */     List<InstructionHandle> qList = new ArrayList<>();
-/* 466 */     InstructionHandle u; for (InstructionHandle actual : subLeaders)
+/* 466 */     for (InstructionHandle actual : subLeaders)
 /*     */     {
 /*     */ 
 /* 469 */       for (InstructionHandle element : all) {
@@ -486,11 +486,11 @@
 /*     */         }
 /*     */       }
 /*     */       
-/*     */       InstructionHandle[] successors;
-/*     */       
+/*     */ 
+/*     */ 
 /* 491 */       while (!qList.isEmpty()) {
-/* 492 */         u = (InstructionHandle)qList.remove(0);
-/* 493 */         successors = getSuccessors(u);
+/* 492 */         InstructionHandle u = (InstructionHandle)qList.remove(0);
+/* 493 */         InstructionHandle[] successors = getSuccessors(u);
 /* 494 */         for (InstructionHandle successor : successors) {
 /* 495 */           if (colors.get(successor) == ColourConstants.WHITE) {
 /* 496 */             colors.put(successor, ColourConstants.GRAY);

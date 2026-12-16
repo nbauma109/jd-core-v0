@@ -51,6 +51,7 @@ public class Method extends Base implements SignatureInfo
     private byte[] code; // NO_UCD (use final)
     private LineNumber[] lineNumbers; // NO_UCD (use final)
     private CodeException[] codeExceptions;
+    private CodeException[] codeExceptionsBeforeNormalization;
     private CodeException[] exceptionTable;
     private final List<int[]> tryResources = new ArrayList<>();
     private final List<LambdaInstruction> lambdas = new ArrayList<>();
@@ -236,6 +237,25 @@ public class Method extends Base implements SignatureInfo
      * Forgets what a previous analysis removed: the analysis of a lambda runs once from the enclosing method, then
      * again from the class, and both start from the byte code.
      */
+    /**
+     * The exception table as it was before the try-with-resources were normalized: the entries which the normalization
+     * removed are needed again when the method is analyzed again from its bytecode.
+     */
+    public void rememberCodeExceptionsBeforeNormalization(CodeException[] codeExceptions)
+    {
+        if (this.codeExceptionsBeforeNormalization == null) {
+            this.codeExceptionsBeforeNormalization = codeExceptions;
+        }
+    }
+
+    /** Gives back the entries which the normalization removed, if it ran: the rest of the table is as it was */
+    public void restoreCodeExceptionsBeforeNormalization()
+    {
+        if (this.codeExceptionsBeforeNormalization != null) {
+            this.codeExceptions = this.codeExceptionsBeforeNormalization;
+        }
+    }
+
     public void resetCodeExceptions()
     {
         this.codeExceptions = this.exceptionTable == null ? null : this.exceptionTable.clone();

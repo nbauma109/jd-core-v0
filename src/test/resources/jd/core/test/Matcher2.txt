@@ -101,10 +101,10 @@
 /* 101 */     if (longest == null) {
 /* 102 */       return;
 /*     */     }
-/* 104 */     if (((Long)durations.get(longest)).longValue() > printed) {
+/* 104 */     if (durations.get(longest).longValue() > printed) {
 /* 105 */       Log.info(() -> "---------- Regex " + longest + " " + durations.get(longest) + "ms (" + durations.size() + ")");
 /*     */       
-/* 107 */       printed = ((Long)durations.get(longest)).longValue();
+/* 107 */       printed = durations.get(longest).longValue();
 /*     */     }
 /*     */   }
 /*     */   

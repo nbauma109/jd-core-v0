@@ -75,6 +75,10 @@ final class ModernTryWithResourcesNormalizer {
     }
 
     static void normalize(Method method, ConstantPool cp, Loader loader, List<Instruction> list) {
+        // A lambda is analyzed twice, from its bytecode: the entries removed by the first analysis are in the second one's code
+        if (method.isLambda(cp)) {
+            method.restoreCodeExceptionsBeforeNormalization();
+        }
         CodeException[] codeExceptions = method.getCodeExceptions();
         LocalVariables localVariables = method.getLocalVariables();
         if (ArrayUtils.getLength(codeExceptions) < 2 || localVariables == null) {
@@ -89,6 +93,7 @@ final class ModernTryWithResourcesNormalizer {
             changed |= normalize(cp, loader, list, localVariables, remaining, outer);
         }
         if (changed) {
+            method.rememberCodeExceptionsBeforeNormalization(codeExceptions);
             method.setCodeExceptions(remaining.toArray(new CodeException[0]));
         }
     }

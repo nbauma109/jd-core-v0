@@ -57,6 +57,7 @@ import jd.core.model.instruction.bytecode.instruction.ArrayStoreInstruction;
 import jd.core.model.instruction.bytecode.instruction.BinaryOperatorInstruction;
 import jd.core.model.instruction.bytecode.instruction.CheckCast;
 import jd.core.model.instruction.bytecode.instruction.IfCmp;
+import jd.core.model.instruction.fast.instruction.FastForEach;
 import jd.core.model.instruction.fast.instruction.FastSwitch;
 import jd.core.model.instruction.fast.instruction.FastSynchronized;
 import jd.core.model.instruction.bytecode.instruction.InitArrayInstruction;
@@ -135,6 +136,14 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         }
         // The message of an assertion is an Object: the cast that the compiler adds to a generic result is useless
         if (parentFound instanceof AssertInstruction assertion && assertion.getMsg() == instruction
+            && instruction instanceof CheckCast cast && cast.getObjectref() instanceof InvokeNoStaticInstruction invoke
+            && returnedTypeArgument(invoke) instanceof ObjectType resolved && resolved.getDimension() == 0
+            && resolved.getInternalName().equals(classFile.getConstantPool().getConstantClassName(cast.getIndex())))
+        {
+            return invoke;
+        }
+        // The values of an enhanced for: the raw cast would hide the type of the elements which the loop variable has
+        if (parentFound instanceof FastForEach forEach && forEach.getValues() == instruction
             && instruction instanceof CheckCast cast && cast.getObjectref() instanceof InvokeNoStaticInstruction invoke
             && returnedTypeArgument(invoke) instanceof ObjectType resolved && resolved.getDimension() == 0
             && resolved.getInternalName().equals(classFile.getConstantPool().getConstantClassName(cast.getIndex())))

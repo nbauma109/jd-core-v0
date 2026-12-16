@@ -230,6 +230,17 @@ public class FastTry extends FastList {
             }
             LocalVariable lv1 = localVariables.getLocalVariableWithIndexAndOffset(aLoad1.getIndex(), aLoad1.getOffset());
             LocalVariable lv2 = localVariables.getLocalVariableWithIndexAndOffset(aLoad2.getIndex(), aLoad2.getOffset());
+            // The variable of the exception has no entry in the table: its range may stop before this use
+            if (lv1 == null) {
+                lv1 = localVariables.searchLocalVariableWithIndexAndOffset(aLoad1.getIndex(), aLoad1.getOffset());
+            }
+            if (lv2 == null) {
+                lv2 = localVariables.searchLocalVariableWithIndexAndOffset(aLoad2.getIndex(), aLoad2.getOffset());
+            }
+            // A lambda is analyzed twice: the variable of the exception, which the first analysis removed, is no more there
+            if (lv1 == null) {
+                continue;
+            }
             lv1.setTryResources(this);
             ConstantCP catchInstructionMethodref = cp.getConstantMethodref(catchInstruction.getIndex());
             ConstantClass catchInstructionClass = cp.getConstantClass(catchInstructionMethodref.getClassIndex());
@@ -240,9 +251,11 @@ public class FastTry extends FastList {
             if ("java/lang/Throwable".equals(catchInstructionClassName)
                 && "addSuppressed".equals(catchInstructionMethodName)
                 && "(Ljava/lang/Throwable;)V".equals(catchInstructionMethodDesc)) {
-                lv2.setThrowableFromTryResources(true);
-                if (lv2.isExceptionOrThrowable(cp)) {
-                    lv2.setToBeRemoved(true);
+                if (lv2 != null) {
+                    lv2.setThrowableFromTryResources(true);
+                    if (lv2.isExceptionOrThrowable(cp)) {
+                        lv2.setToBeRemoved(true);
+                    }
                 }
             }
             instructions.remove(i);

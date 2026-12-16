@@ -163,6 +163,14 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
      *  - firstOffset <= offset
      *  - offset <= lastOffset.
      */
+    /** Writes the name of a type, as the other references to it in the source are written (qualified, nested...) */
+    public void writeTypeName(String internalTypeName)
+    {
+        String className = SignatureWriter.internalClassNameToClassName(
+            this.loader, this.referenceMap, this.classFile, internalTypeName);
+        this.printer.printType(internalTypeName, className, this.classFile.getThisClassName());
+    }
+
     public ClassFile getClassFile() {
         return this.classFile;
     }
@@ -1109,7 +1117,13 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
     protected int writeBinaryOperatorParameterInHexaOrBoolean(
         Instruction parent, Instruction child)
     {
-        if (parent.getPriority() >= child.getPriority()) {
+        return writeBinaryOperatorParameterInHexaOrBoolean(parent.getPriority(), child);
+    }
+
+    protected int writeBinaryOperatorParameterInHexaOrBoolean(
+        int parentPriority, Instruction child)
+    {
+        if (parentPriority >= child.getPriority()) {
             return writeBinaryOperatorParameterInHexaOrBoolean(child);
         }
         int nextOffset = this.previousOffset + 1;
@@ -2818,10 +2832,10 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (!op.isEmpty() && Arrays.binarySearch(BIN_OPS, op.charAt(0)) >= 0)
         {
             // Binary operators
-            return writeBinaryOperatorParameterInHexaOrBoolean(ai, ai.getValue2());
+            return writeBinaryOperatorParameterInHexaOrBoolean(ai.getOperandPriority(), ai.getValue2());
         }
 
-        return visit(ai, ai.getValue2());
+        return visit(ai.getOperandPriority(), ai.getValue2());
     }
 
     private int writeConvertInstruction(ConvertInstruction instruction)

@@ -119,9 +119,9 @@
 /* 119 */     if (throwable == null) {
 /* 120 */       return null;
 /*     */     }
-/*     */     Throwable cause;
+/*     */     
 /* 123 */     if (methodNames == null) {
-/* 124 */       cause = throwable.getCause();
+/* 124 */       Throwable cause = throwable.getCause();
 /* 125 */       if (cause != null) {
 /* 126 */         return cause;
 /*     */       }

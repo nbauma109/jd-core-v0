@@ -87,6 +87,7 @@ import jd.core.model.reference.Reference;
 import jd.core.model.reference.ReferenceMap;
 import jd.core.printer.InstructionPrinter;
 import jd.core.printer.Printer;
+import jd.core.process.layouter.ClassFileLayouter;
 import jd.core.process.writer.visitor.SourceWriterVisitor;
 import jd.core.util.SignatureUtil;
 import jd.core.util.StringUtil;
@@ -240,32 +241,67 @@ public final class ClassFileWriter
                 writeType((TypeNameLayoutBlock)lb);
                 break;
             case LayoutBlockConstants.EXTENDS_SUPER_TYPE:
-                writeExtendsSuperType((ExtendsSuperTypeLayoutBlock)lb);
+                SignatureWriter.beginTypeHeader(((ExtendsSuperTypeLayoutBlock)lb).getClassFile());
+                try {
+                    writeExtendsSuperType((ExtendsSuperTypeLayoutBlock)lb);
+                } finally {
+                    SignatureWriter.endTypeHeader();
+                }
                 break;
             case LayoutBlockConstants.EXTENDS_SUPER_INTERFACES:
-                writeExtendsSuperInterfaces(
-                    (ExtendsSuperInterfacesLayoutBlock)lb);
+                SignatureWriter.beginTypeHeader(((ExtendsSuperInterfacesLayoutBlock)lb).getClassFile());
+                try {
+                    writeExtendsSuperInterfaces(
+                        (ExtendsSuperInterfacesLayoutBlock)lb);
+                } finally {
+                    SignatureWriter.endTypeHeader();
+                }
                 break;
             case LayoutBlockConstants.IMPLEMENTS_INTERFACES:
-                writeImplementsInterfaces((ImplementsInterfacesLayoutBlock)lb);
+                SignatureWriter.beginTypeHeader(((ImplementsInterfacesLayoutBlock)lb).getClassFile());
+                try {
+                    writeImplementsInterfaces((ImplementsInterfacesLayoutBlock)lb);
+                } finally {
+                    SignatureWriter.endTypeHeader();
+                }
                 break;
             case LayoutBlockConstants.PERMITS_SUBCLASSES:
                 writePermitsSubclasses((PermitsSubclassesLayoutBlock)lb);
                 break;
             case LayoutBlockConstants.GENERIC_TYPE_NAME:
-                writeGenericType((GenericTypeNameLayoutBlock)lb);
+                SignatureWriter.beginTypeHeader(((GenericTypeNameLayoutBlock)lb).getClassFile());
+                try {
+                    writeGenericType((GenericTypeNameLayoutBlock)lb);
+                } finally {
+                    SignatureWriter.endTypeHeader();
+                }
                 break;
             case LayoutBlockConstants.GENERIC_EXTENDS_SUPER_TYPE:
-                writeGenericExtendsSuperType(
-                    (GenericExtendsSuperTypeLayoutBlock)lb);
+                SignatureWriter.beginTypeHeader(((GenericExtendsSuperTypeLayoutBlock)lb).getClassFile());
+                try {
+                    writeGenericExtendsSuperType(
+                        (GenericExtendsSuperTypeLayoutBlock)lb);
+                } finally {
+                    SignatureWriter.endTypeHeader();
+                }
                 break;
             case LayoutBlockConstants.GENERIC_EXTENDS_SUPER_INTERFACES:
-                writeGenericExtendsSuperInterfaces(
-                    (GenericExtendsSuperInterfacesLayoutBlock)lb);
+                SignatureWriter.beginTypeHeader(((GenericExtendsSuperInterfacesLayoutBlock)lb).getClassFile());
+                try {
+                    writeGenericExtendsSuperInterfaces(
+                        (GenericExtendsSuperInterfacesLayoutBlock)lb);
+                } finally {
+                    SignatureWriter.endTypeHeader();
+                }
                 break;
             case LayoutBlockConstants.GENERIC_IMPLEMENTS_INTERFACES:
-                writeGenericImplementsInterfaces(
-                    (GenericImplementsInterfacesLayoutBlock)lb);
+                SignatureWriter.beginTypeHeader(((GenericImplementsInterfacesLayoutBlock)lb).getClassFile());
+                try {
+                    writeGenericImplementsInterfaces(
+                        (GenericImplementsInterfacesLayoutBlock)lb);
+                } finally {
+                    SignatureWriter.endTypeHeader();
+                }
                 break;
             case LayoutBlockConstants.TYPE_BODY_BLOCK_START,
                  LayoutBlockConstants.INNER_TYPE_BODY_BLOCK_START,
@@ -2016,7 +2052,9 @@ public final class ClassFileWriter
                 this.instructionPrinter.startOfInstruction();
             }
 
-            boolean inlineLambda = this.printer.toString().endsWith(" -> ");
+            // (the text ends with the arrow only before the first part of the expression: another lambda splits it)
+            boolean inlineLambda = this.printer.toString().endsWith(" -> ")
+                    || ClassFileLayouter.hasExpressionBody(ilb.getClassFile(), ilb.getMethod());
 
             this.visitor.visit(instruction);
 

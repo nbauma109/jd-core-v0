@@ -176,14 +176,14 @@
 /*      */         
 /*      */ 
 /*  178 */         CodeException[] excTable = obj.getExceptionTable();
-/*  179 */         int excIndex; ConstantClass cc; String cname; JavaClass t; JavaClass o; for (CodeException element : excTable) {
-/*  180 */           excIndex = element.getCatchType();
+/*  179 */         for (CodeException element : excTable) {
+/*  180 */           int excIndex = element.getCatchType();
 /*  181 */           if (excIndex != 0) {
 /*  182 */             checkIndex(obj, excIndex, this.CONST_Class);
-/*  183 */             cc = (ConstantClass)this.cp.getConstant(excIndex);
+/*  183 */             ConstantClass cc = (ConstantClass)this.cp.getConstant(excIndex);
 /*      */             
 /*  185 */             checkIndex(cc, cc.getNameIndex(), this.CONST_Utf8);
-/*  186 */             cname = Utility.pathToPackage(((ConstantUtf8)this.cp.getConstant(cc.getNameIndex())).getBytes());
+/*  186 */             String cname = Utility.pathToPackage(((ConstantUtf8)this.cp.getConstant(cc.getNameIndex())).getBytes());
 /*      */             
 /*  188 */             Verifier v = VerifierFactory.getVerifier(cname);
 /*  189 */             VerificationResult vr = v.doPass1();
@@ -195,8 +195,8 @@
 /*      */             
 /*      */ 
 /*  197 */             JavaClass e = Repository.lookupClass(cname);
-/*  198 */             t = Repository.lookupClass(Type.THROWABLE.getClassName());
-/*  199 */             o = Repository.lookupClass(Type.OBJECT.getClassName());
+/*  198 */             JavaClass t = Repository.lookupClass(Type.THROWABLE.getClassName());
+/*  199 */             JavaClass o = Repository.lookupClass(Type.OBJECT.getClassName());
 /*  200 */             while (e != o && 
 /*  201 */               e != t)
 /*      */             {
@@ -285,22 +285,22 @@
 /*      */ 
 /*  286 */             checkIndex(lvt, localvariable.getSignatureIndex(), this.CONST_Utf8);
 /*  287 */             String localsig = ((ConstantUtf8)this.cp.getConstant(localvariable.getSignatureIndex())).getBytes();
-/*      */             Type t2;
+/*      */             Type t;
 /*      */             try {
-/*  290 */               t2 = Type.getType(localsig);
+/*  290 */               t = Type.getType(localsig);
 /*      */             }
 /*      */             catch (ClassFormatException cfe) {
 /*  293 */               throw new ClassConstraintException("Illegal descriptor (==signature) '" + localsig + "' used by LocalVariable '" + Pass2Verifier.tostring(localvariable) + "' referenced by '" + Pass2Verifier.tostring(lvt) + "'.", cfe);
 /*      */             }
 /*  295 */             int localindex = localvariable.getIndex();
-/*  296 */             if ((t2 == Type.LONG || t2 == Type.DOUBLE ? localindex + 1 : localindex) >= obj.getMaxLocals())
+/*  296 */             if ((t == Type.LONG || t == Type.DOUBLE ? localindex + 1 : localindex) >= obj.getMaxLocals())
 /*      */             {
 /*      */ 
 /*  299 */               throw new ClassConstraintException("LocalVariableTable attribute '" + Pass2Verifier.tostring(lvt) + "' references a LocalVariable '" + Pass2Verifier.tostring(localvariable) + "' with an index that exceeds the surrounding Code attribute's max_locals value of '" + obj.getMaxLocals() + "'.");
 /*      */             }
 /*      */             try
 /*      */             {
-/*  303 */               Pass2Verifier.this.localVariablesInfos[methodNumber].add(localindex, localname, localvariable.getStartPC(), localvariable.getLength(), t2);
+/*  303 */               Pass2Verifier.this.localVariablesInfos[methodNumber].add(localindex, localname, localvariable.getStartPC(), localvariable.getLength(), t);
 /*      */             }
 /*      */             catch (LocalVariableInfoInconsistentException lviie) {
 /*  306 */               throw new ClassConstraintException("Conflicting information in LocalVariableTable '" + Pass2Verifier.tostring(lvt) + "' found in Code attribute '" + Pass2Verifier.tostring(obj) + "' (method '" + Pass2Verifier.tostring(m) + "'). " + lviie.getMessage(), lviie);
@@ -589,7 +589,7 @@
 /*      */         }
 /*      */       }
 /*      */       
-/*  592 */       if ((obj.getAccessFlags() & 0xFF20) > 0)
+/*  592 */       if ((obj.getAccessFlags() & 0xFFFFFF20) > 0)
 /*      */       {
 /*  594 */         Pass2Verifier.this.addMessage("Field '" + Pass2Verifier.tostring(obj) + "' has access flag(s) other than ACC_PUBLIC, ACC_PRIVATE, ACC_PROTECTED, ACC_STATIC, ACC_FINAL, ACC_VOLATILE, ACC_TRANSIENT set (ignored).");
 /*      */       }
@@ -665,7 +665,7 @@
 /*  665 */           checkIndex(innerClasses, innernameIdx, this.CONST_Utf8);
 /*      */         }
 /*  667 */         int acc = ic.getInnerAccessFlags();
-/*  668 */         acc &= 0xF9E0;
+/*  668 */         acc &= 0xFFFFF9E0;
 /*      */         
 /*  670 */         if (acc != 0) {
 /*  671 */           Pass2Verifier.this.addMessage("Unknown access flag for inner class '" + Pass2Verifier.tostring(ic) + "' set (InnerClasses attribute '" + Pass2Verifier.tostring(innerClasses) + "').");
@@ -804,12 +804,12 @@
 /*      */       
 /*      */ 
 /*  806 */       Type act = t;
-/*  807 */       if ((act instanceof ArrayType))
+/*  807 */       if ((act instanceof ArrayType)) {
 /*  808 */         act = ((ArrayType)act).getBasicType();
-/*      */       Verifier v;
-/*  810 */       VerificationResult vr; if ((act instanceof ObjectType)) {
-/*  811 */         v = VerifierFactory.getVerifier(((ObjectType)act).getClassName());
-/*  812 */         vr = v.doPass1();
+/*      */       }
+/*  810 */       if ((act instanceof ObjectType)) {
+/*  811 */         Verifier v = VerifierFactory.getVerifier(((ObjectType)act).getClassName());
+/*  812 */         VerificationResult vr = v.doPass1();
 /*  813 */         if (vr != VerificationResult.VR_OK)
 /*      */         {
 /*  815 */           throw new ClassConstraintException("Method '" + Pass2Verifier.tostring(obj) + "' has a return type that does not pass verification pass 1: '" + vr + "'.");
@@ -822,8 +822,8 @@
 /*  822 */           act = ((ArrayType)act).getBasicType();
 /*      */         }
 /*  824 */         if ((act instanceof ObjectType)) {
-/*  825 */           v = VerifierFactory.getVerifier(((ObjectType)act).getClassName());
-/*  826 */           vr = v.doPass1();
+/*  825 */           Verifier v = VerifierFactory.getVerifier(((ObjectType)act).getClassName());
+/*  826 */           VerificationResult vr = v.doPass1();
 /*  827 */           if (vr == VerificationResult.VR_OK)
 /*      */             continue;
 /*  829 */           throw new ClassConstraintException("Method '" + Pass2Verifier.tostring(obj) + "' has an argument type that does not pass verification pass 1: '" + vr + "'.");
@@ -908,7 +908,7 @@
 /*      */       
 /*      */ 
 /*      */ 
-/*  911 */       if ((obj.getAccessFlags() & 0xF2C0) > 0)
+/*  911 */       if ((obj.getAccessFlags() & 0xFFFFF2C0) > 0)
 /*      */       {
 /*  913 */         Pass2Verifier.this.addMessage("Method '" + Pass2Verifier.tostring(obj) + "' has access flag(s) other than ACC_PUBLIC, ACC_PRIVATE, ACC_PROTECTED, ACC_STATIC, ACC_FINAL, ACC_SYNCHRONIZED, ACC_NATIVE, ACC_ABSTRACT, ACC_STRICT set (ignored).");
 /*      */       }
