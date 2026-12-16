@@ -17,6 +17,7 @@
 package jd.core.process.analyzer.instruction.fast.visitor;
 
 import jd.core.model.instruction.bytecode.instruction.Instruction;
+import jd.core.model.instruction.bytecode.instruction.LambdaInstruction;
 
 /*
  * utilisé par TernaryOpReconstructor
@@ -39,7 +40,8 @@ public class ReplaceInstructionVisitor extends AbstractReplaceInstructionVisitor
     @Override
     protected Instruction match(Instruction instruction)
     {
-        if (instruction.getOffset() == offset) {
+        // (a lambda is at the offset which follows the one of its invokedynamic)
+        if (instruction.getOffset() == offset || instruction instanceof LambdaInstruction && instruction.getOffset() == offset + 1) {
             return instruction;
         }
         return null;

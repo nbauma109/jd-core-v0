@@ -41,7 +41,6 @@ import static org.apache.bcel.Const.GETFIELD;
 import static org.apache.bcel.Const.GETSTATIC;
 import static org.apache.bcel.Const.IASTORE;
 import static org.apache.bcel.Const.INSTANCEOF;
-import static org.apache.bcel.Const.INVOKEINTERFACE;
 import static org.apache.bcel.Const.INVOKEVIRTUAL;
 import static org.apache.bcel.Const.MULTIANEWARRAY;
 import static org.apache.bcel.Const.NEW;
@@ -419,7 +418,7 @@ public class GotoFactory implements InstructionFactory
              || opcode >= DUP           && opcode <= DCMPG           // 89..152
              || opcode == GETSTATIC                                  // 178
              || opcode == GETFIELD                                   // 180
-             || opcode >= INVOKEVIRTUAL && opcode <= INVOKEINTERFACE // 182..185
+             || opcode >= INVOKEVIRTUAL && opcode <= Const.INVOKEDYNAMIC // 182..186
              || opcode >= NEW           && opcode <= ARRAYLENGTH     // 187..190
              || opcode >= CHECKCAST     && opcode <= INSTANCEOF      // 192..193
              || opcode >= WIDE          && opcode <= MULTIANEWARRAY  // 196..197
