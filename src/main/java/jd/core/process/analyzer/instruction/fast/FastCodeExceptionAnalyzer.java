@@ -201,7 +201,7 @@ public final class FastCodeExceptionAnalyzer
     {
         CodeException[] table = method.getCodeExceptions();
         byte[] code = method.getCode();
-        if (table == null || code == null) {
+        if (ArrayUtils.isEmpty(table)) {
             return;
         }
 
@@ -218,7 +218,6 @@ public final class FastCodeExceptionAnalyzer
                 if (finallyEntry.getCatchType() == 0
                         && finallyEntry.getStartPC() == catchEntry.getStartPC()
                         && finallyEntry.getEndPC() == catchEntry.getEndPC()
-                        && finallyEntry.getHandlerPC() > handler
                         && !protects(table, handler, finallyEntry.getHandlerPC())
                         && !protects(added.toArray(new CodeException[0]), handler, finallyEntry.getHandlerPC())) {
                     added.add(new CodeException(handler, ByteCodeUtil.nextInstructionOffset(code, handler),
