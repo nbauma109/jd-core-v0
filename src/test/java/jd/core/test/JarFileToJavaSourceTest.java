@@ -156,7 +156,9 @@ public class JarFileToJavaSourceTest {
         assertEquals("Classes which the decompiler failed on: " + failures.keySet(), 0, failures.size());
 
         int exitCode = runMaven(projectDir, mavenGoal);
-        assertEquals(0, exitCode);
+        // (when the build fails, the failed tests of the library are named: the output of Maven does not)
+        assertEquals("Maven failed, the failed tests of " + repoName + ": " + UpstreamTestReports.failedTests(projectDir.toPath()),
+                0, exitCode);
         System.out.println("Verified " + UpstreamTestReports.verifyExecutedTests(projectDir.toPath())
                 + " executed upstream tests of " + repoName);
     }
