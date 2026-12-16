@@ -51,6 +51,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
@@ -2614,6 +2615,14 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return first == 'L' || first == '[' || first == 'T';
     }
 
+    private boolean isNameOfALocalVariable(String name)
+    {
+        return Optional.ofNullable(this.localVariables)
+                .map(variables -> IntStream.range(0, variables.size())
+                        .anyMatch(i -> name.equals(variables.getLocalVariableAt(i).getName(this.constants))))
+                .orElse(false);
+    }
+
     private int writeGetStatic(GetStatic getStatic)
     {
         int lineNumber = getStatic.getLineNumber();
@@ -2625,7 +2634,13 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             String internalClassName =
                 constants.getConstantClassName(cfr.getClassIndex());
 
-            if (cfr.getClassIndex() != classFile.getThisClassIndex())
+            ConstantNameAndType cnat = constants.getConstantNameAndType(
+                cfr.getNameAndTypeIndex());
+            String descriptor = constants.getConstantUtf8(cnat.getSignatureIndex());
+            String constName = constants.getConstantUtf8(cnat.getNameIndex());
+
+            // A local variable of the same name hides the field of the class: 'Map map = LogFactory.map;'
+            if (cfr.getClassIndex() != classFile.getThisClassIndex() || isNameOfALocalVariable(constName))
             {
                 this.printer.addNewLinesAndPrefix(lineNumber);
 
@@ -2640,11 +2655,6 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                     this.printer.print(lineNumber, '.');
                 }
             }
-
-            ConstantNameAndType cnat = constants.getConstantNameAndType(
-                cfr.getNameAndTypeIndex());
-            String descriptor = constants.getConstantUtf8(cnat.getSignatureIndex());
-            String constName = constants.getConstantUtf8(cnat.getNameIndex());
 
             this.printer.printStaticField(
                 lineNumber, internalClassName, constName,

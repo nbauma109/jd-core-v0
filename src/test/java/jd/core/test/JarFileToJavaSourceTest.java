@@ -70,8 +70,24 @@ public class JarFileToJavaSourceTest {
                 "commons-daemon", "commons-daemon", version);
     }
 
+    @Test
+    public void testCommonsLogging() throws Exception {
+        String version = pomVersion("commons-logging", "commons-logging");
+        test("https://github.com/apache/commons-logging", "commons-logging", "rel/commons-logging-" + version,
+                "commons-logging", "commons-logging", version, "verify");
+    }
+
     private void test(String repo, String repoName, String tag, String groupId, String artifactId, String version)
             throws Exception {
+        test(repo, repoName, tag, groupId, artifactId, version, "test");
+    }
+
+    /**
+     * @param mavenGoal the phase which runs the tests of the library: "verify" for the ones which need the packaged
+     *                  library, such as those of Commons Logging, which run with the failsafe plugin
+     */
+    private void test(String repo, String repoName, String tag, String groupId, String artifactId, String version,
+            String mavenGoal) throws Exception {
         System.out.println("====== Decompiling, recompiling and running unit tests for " + repoName + " tag " + tag + " ======");
 
         File repoDir = new File("target/" + repoName);
@@ -132,7 +148,7 @@ public class JarFileToJavaSourceTest {
         assertTrue("No class of " + repoName + " was decompiled: the tests would run on the original sources", decompiled > 0);
         assertEquals("Classes which the decompiler failed on: " + failures.keySet(), 0, failures.size());
 
-        int exitCode = runMaven(projectDir);
+        int exitCode = runMaven(projectDir, mavenGoal);
         assertEquals(0, exitCode);
         System.out.println("Verified " + UpstreamTestReports.verifyExecutedTests(projectDir.toPath())
                 + " executed upstream tests of " + repoName);
@@ -180,9 +196,9 @@ public class JarFileToJavaSourceTest {
         return projectDir;
     }
 
-    private static int runMaven(File directory) throws IOException, InterruptedException {
+    private static int runMaven(File directory, String goal) throws IOException, InterruptedException {
         String mvn = System.getProperty("os.name").toLowerCase().contains("win") ? "mvn.cmd" : "mvn";
-        List<String> command = new ArrayList<>(List.of(mvn, "--batch-mode", "test", "--no-transfer-progress",
+        List<String> command = new ArrayList<>(List.of(mvn, "--batch-mode", goal, "--no-transfer-progress",
                 "-Danimal.sniffer.skip=true",
                 // The decompiled sources have no license header, and are not formatted as the project wants
                 "-Drat.skip=true", "-Dcheckstyle.skip=true", "-Dspotbugs.skip=true", "-Dpmd.skip=true",
