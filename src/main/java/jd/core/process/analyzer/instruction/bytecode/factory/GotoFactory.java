@@ -423,23 +423,33 @@ public class GotoFactory implements InstructionFactory
         return result;
     }
 
+    /** The first and the last opcode of the instructions which push a value, of the byte code and of the decompiler. */
+    private static final int[][] PUSHING_OPCODE_RANGES = {
+        {ACONST_NULL, SALOAD},          // 1..53
+        {IASTORE, SASTORE},             // 79..86
+        {DUP, DCMPG},                   // 89..152
+        {GETSTATIC, GETSTATIC},         // 178
+        {GETFIELD, GETFIELD},           // 180
+        {INVOKEVIRTUAL, Const.INVOKEDYNAMIC}, // 182..186
+        {NEW, ARRAYLENGTH},             // 187..190
+        {CHECKCAST, INSTANCEOF},        // 192..193
+        {WIDE, MULTIANEWARRAY},         // 196..197
+        {ICONST, DCONST},               // 256..259
+        {DUPLOAD, DUPLOAD},             // 263
+        {ASSIGNMENT, LOAD},             // 265..268
+        {EXCEPTIONLOAD, ARRAYLOAD},     // 270..271
+        {INVOKENEW, POSTINC},           // 274..278
+        {OUTERTHIS, OUTERTHIS}          // 285
+    };
+
     static boolean pushesAValue(int opcode)
     {
-        return opcode >= ACONST_NULL   && opcode <= SALOAD          // 1..53
-            || opcode >= IASTORE       && opcode <= SASTORE         // 79..86
-            || opcode >= DUP           && opcode <= DCMPG           // 89..152
-            || opcode == GETSTATIC                                  // 178
-            || opcode == GETFIELD                                   // 180
-            || opcode >= INVOKEVIRTUAL && opcode <= Const.INVOKEDYNAMIC // 182..186
-            || opcode >= NEW           && opcode <= ARRAYLENGTH     // 187..190
-            || opcode >= CHECKCAST     && opcode <= INSTANCEOF      // 192..193
-            || opcode >= WIDE          && opcode <= MULTIANEWARRAY  // 196..197
-            || opcode >= ICONST        && opcode <= DCONST          // 256..259
-            || opcode == DUPLOAD                                    // 263
-            || opcode >= ASSIGNMENT    && opcode <= LOAD            // 265..268
-            || opcode >= EXCEPTIONLOAD && opcode <= ARRAYLOAD       // 270..271
-            || opcode >= INVOKENEW     && opcode <= POSTINC         // 274..278
-            || opcode == OUTERTHIS;                                 // 285
+        for (int[] range : PUSHING_OPCODE_RANGES) {
+            if (opcode >= range[0] && opcode <= range[1]) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The offset of the last byte of the instruction: the one of the next instruction follows. */
