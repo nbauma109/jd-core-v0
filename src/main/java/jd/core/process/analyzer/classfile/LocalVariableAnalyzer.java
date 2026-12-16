@@ -30,6 +30,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jd.core.v1.model.javasyntax.type.ObjectType;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
+
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
 import jd.core.model.classfile.LocalVariable;
@@ -45,6 +48,7 @@ import jd.core.model.instruction.bytecode.instruction.BinaryOperatorInstruction;
 import jd.core.model.instruction.bytecode.instruction.DupLoad;
 import jd.core.model.instruction.bytecode.instruction.ExceptionLoad;
 import jd.core.model.instruction.bytecode.instruction.GetField;
+import jd.core.model.instruction.bytecode.instruction.GetStatic;
 import jd.core.model.instruction.bytecode.instruction.IConst;
 import jd.core.model.instruction.bytecode.instruction.ILoad;
 import jd.core.model.instruction.bytecode.instruction.IfCmp;
@@ -181,7 +185,7 @@ public final class LocalVariableAnalyzer
                 generateMissingMonitorLocalVariables(
                         constants, localVariables, listForAnalyze);
                 checkLocalVariableRanges(
-                        constants, code, localVariables,
+                        classFile, constants, code, localVariables,
                         variableNameGenerator, listForAnalyze);
             }
 
@@ -459,7 +463,7 @@ public final class LocalVariableAnalyzer
      * recalculée.
      */
     private static void checkLocalVariableRanges(
-            ConstantPool constants, byte[] code, LocalVariables localVariables,
+            ClassFile classFile, ConstantPool constants, byte[] code, LocalVariables localVariables,
             VariableNameGenerator variableNameGenerator,
             List<Instruction> listForAnalyze)
     {
@@ -468,7 +472,10 @@ public final class LocalVariableAnalyzer
 
         // Remise à 1 de la longueur des portées
         for (int i=localVariables.getIndexOfFirstLocalVariable(); i<length; i++) {
-            localVariables.getLocalVariableAt(i).setLength(1);
+            LocalVariable lv = localVariables.getLocalVariableAt(i);
+            // The range which the compiler gave to the variable: a store after it, to the same slot, is another variable's
+            lv.rememberDeclaredRange();
+            lv.setLength(1);
         }
 
         // Update range
@@ -487,7 +494,7 @@ public final class LocalVariableAnalyzer
                 if (instruction.getOpcode() == Const.ILOAD ||
                         instruction.getOpcode() == ByteCodeConstants.LOAD) {
                     checkLocalVariableRangesForIndexInstruction(
-                            code, localVariables, (IndexInstruction)instruction);
+                            classFile, code, localVariables, (IndexInstruction)instruction);
                 }
             }
             break;
@@ -567,7 +574,7 @@ public final class LocalVariableAnalyzer
                         {
                             // Default case
                             checkLocalVariableRangesForIndexInstruction(
-                                    code, localVariables, astore);
+                                    classFile, code, localVariables, astore);
                         }
                     }
                 }
@@ -575,7 +582,7 @@ public final class LocalVariableAnalyzer
                 {
                     // Default case
                     checkLocalVariableRangesForIndexInstruction(
-                            code, localVariables, astore);
+                            classFile, code, localVariables, astore);
                 }
             }
             break;
@@ -586,14 +593,81 @@ public final class LocalVariableAnalyzer
                  Const.ALOAD,
                  Const.IINC:
                 checkLocalVariableRangesForIndexInstruction(
-                        code, localVariables, (IndexInstruction)instruction);
+                        classFile, code, localVariables, (IndexInstruction)instruction);
                 break;
             }
         }
     }
 
+    /**
+     * The store comes after the range which the compiler gave to the variable of the table, and the variable which it
+     * stores is not of the type of this one or of a related type: another variable uses the slot again.
+     */
+    private static boolean isStoreOfAnotherVariable(
+            ClassFile classFile, LocalVariables localVariables, LocalVariable lv, AStore store)
+    {
+        if (!isAfterDeclaredRange(lv, store)) {
+            return false;
+        }
+        ConstantPool constants = classFile.getConstantPool();
+        String variableSignature = lv.getSignature(constants);
+        String valueSignature = store.getValueref().getReturnedSignature(classFile, localVariables);
+        if (variableSignature == null || valueSignature == null) {
+            return true;
+        }
+        if (variableSignature.charAt(0) != 'L' || valueSignature.charAt(0) != 'L') {
+            // An array or a primitive type, which the variable of the table is not: a value of another kind
+            return !variableSignature.equals(valueSignature);
+        }
+        // The classes, not their type arguments: 'CArray<O>' and 'CArray<ST_pointf>' are the same class
+        TypeMaker typeMaker = new TypeMaker(classFile.getLoader());
+        ObjectType variableType = typeMaker.makeFromInternalTypeName(erasedClassName(variableSignature));
+        ObjectType valueType = typeMaker.makeFromInternalTypeName(erasedClassName(valueSignature));
+        return !typeMaker.isAssignable(variableType, valueType) && !typeMaker.isAssignable(valueType, variableType);
+    }
+
+    private static boolean isAfterDeclaredRange(LocalVariable lv, IndexInstruction store)
+    {
+        return lv.getNameIndex() > 0 && lv.getDeclaredEndPc() != -1 && store.getOffset() >= lv.getDeclaredEndPc();
+    }
+
+    /** 'Ljava/util/List<Ljava/lang/String;>;' is 'java/util/List' */
+    private static String erasedClassName(String signature)
+    {
+        int end = signature.indexOf('<');
+        if (end == -1) {
+            end = signature.indexOf(';');
+        }
+        return signature.substring(1, end);
+    }
+
+    private static void updateRangeOfPreviousVariable(ClassFile classFile, LocalVariables localVariables, IndexInstruction ii)
+    {
+        // Mise à jour de la longueur de la portée de la
+        // variable possedant le même index et precedemment
+        // definie.
+        LocalVariable lv = localVariables.searchLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
+        if (lv != null && ii instanceof AStore store && isStoreOfAnotherVariable(classFile, localVariables, lv, store)) {
+            // The slot is used again, for a variable which has no entry in the table (the iterator of an enhanced for):
+            // it is not the variable of the table, which has gone out of scope
+            ConstantPool constants = classFile.getConstantPool();
+            String signature = store.getValueref().getReturnedSignature(classFile, localVariables);
+            localVariables.add(new LocalVariable(
+                    ii.getOffset(), 1, -1, signature == null ? UNDEFINED_TYPE : constants.addConstantUtf8(signature), ii.getIndex()));
+        } else if (lv != null && ii.getOpcode() == Const.ISTORE && isAfterDeclaredRange(lv, ii)) {
+            // The same for the integers: the counters of an enhanced for over an array
+            localVariables.add(new LocalVariable(
+                    ii.getOffset(), 1, -1, NUMBER_TYPE, ii.getIndex(),
+                    ByteCodeConstants.TBF_INT_INT|ByteCodeConstants.TBF_INT_SHORT|
+                    ByteCodeConstants.TBF_INT_BYTE|ByteCodeConstants.TBF_INT_CHAR|
+                    ByteCodeConstants.TBF_INT_BOOLEAN));
+        } else if (lv != null) {
+            lv.updateRange(ii.getOffset());
+        }
+    }
+
     private static void checkLocalVariableRangesForIndexInstruction(
-            byte[] code, LocalVariables localVariables, IndexInstruction ii)
+            ClassFile classFile, byte[] code, LocalVariables localVariables, IndexInstruction ii)
     {
         LocalVariable lv =
                 localVariables.getLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
@@ -613,13 +687,7 @@ public final class LocalVariableAnalyzer
             }
             else
             {
-                // Mise à jour de la longueur de la portée de la
-                // variable possedant le même index et precedemment
-                // definie.
-                lv = localVariables.searchLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
-                if (lv != null) {
-                    lv.updateRange(ii.getOffset());
-                }
+                updateRangeOfPreviousVariable(classFile, localVariables, ii);
             }
         }
         else
@@ -1614,6 +1682,13 @@ public final class LocalVariableAnalyzer
         if (ali.getArrayref() instanceof GetField gf && "B".equals(ali.getReturnedSignature(classFile, localVariables))) {
             String signature = gf.getReturnedSignature(classFile, localVariables);
             ali.setReturnedSignature(SignatureUtil.cutArrayDimensionPrefix(signature));
+        }
+        // BALOAD loads the elements of arrays of bytes and of booleans: any other array (static field, call...) says which
+        if (ali.getArrayref() instanceof GetStatic gs && "B".equals(ali.getReturnedSignature(classFile, localVariables))) {
+            String signature = gs.getReturnedSignature(classFile, localVariables);
+            if (signature != null && signature.startsWith("[")) {
+                ali.setReturnedSignature(SignatureUtil.cutArrayDimensionPrefix(signature));
+            }
         }
     }
 

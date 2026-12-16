@@ -58,7 +58,8 @@ public class StaticMethodReference extends Instruction implements SourceWriteabl
 
     @Override
     public void write(Printer printer, SourceWriterVisitor visitor) {
-        printer.print(objectType.getObjectType().getName());
+        // The name which the other references to the type have: Rule.Phoneme, not Phoneme, for a type of another class
+        visitor.writeTypeName(typeName);
         printer.print("::");
         printer.print(name);
     }

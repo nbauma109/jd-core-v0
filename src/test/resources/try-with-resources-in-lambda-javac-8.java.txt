@@ -1,0 +1,44 @@
+package jd.core.test;
+
+import java.io.StringReader;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Scanner;
+
+public class TryWithResourcesInLambda {
+    static final Map<String, Map<String, Object>> RESULTS = new HashMap<>();
+
+    static {
+        for (String kind : Arrays.asList("a", "b")) {
+            Map<String, Object> map = new HashMap<>();
+            for (String mode : Arrays.asList("x", "y")) {
+                Map<String, Object> inner = new HashMap<>();
+                Arrays.asList("1", "2").forEach(l -> {
+                    try {
+                        try (Scanner scanner = open(kind, mode, l)) {
+                            inner.put(l, parse(scanner, name(kind, mode, l)));
+                        }
+                    } catch (IllegalStateException e) {
+                        throw new IllegalStateException("Problem processing " + name(kind, mode, l), e);
+                    }
+                });
+                map.put(mode, inner);
+            }
+            RESULTS.put(kind, map);
+        }
+    }
+
+    static String name(String kind, String mode, String l) {
+        return kind + mode + l;
+    }
+
+    static Scanner open(String kind, String mode, String l) {
+        return new Scanner(new StringReader(kind + mode + l));
+    }
+
+    static Object parse(Scanner scanner, String name) {
+        return name + scanner.next();
+    }
+}

@@ -419,6 +419,17 @@ public final class ClassFileLayouter {
                 && isBlockBody(list);
     }
 
+    /**
+     * The method is a lambda whose body is an expression, written without braces after the arrow: no ';' ends the
+     * expression, whatever the part of it which is written (the expression may contain other lambdas, which split it).
+     */
+    public static boolean hasExpressionBody(ClassFile classFile, Method method)
+    {
+        List<Instruction> list = method.getFastNodes();
+
+        return list != null && method.isLambda(classFile.getConstantPool()) && !isBlockBody(list);
+    }
+
     /** Only an expression can be the body of a lambda written without braces: '(x) -> if (x) {...}' is invalid. */
     private static boolean isBlockBody(List<Instruction> list)
     {

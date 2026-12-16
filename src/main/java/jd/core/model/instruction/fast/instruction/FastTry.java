@@ -29,6 +29,7 @@ import jd.core.model.classfile.LocalVariable;
 import jd.core.model.classfile.LocalVariables;
 import jd.core.model.instruction.bytecode.instruction.ALoad;
 import jd.core.model.instruction.bytecode.instruction.IfInstruction;
+import jd.core.model.instruction.bytecode.instruction.IndexInstruction;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.InvokeNoStaticInstruction;
 import jd.core.model.instruction.bytecode.instruction.Invokevirtual;
@@ -161,6 +162,19 @@ public class FastTry extends FastList {
             }
         }
     }
+    /**
+     * The variable which the load reads. The variable of the exception has no entry in the table when its range stops
+     * before this use: the nearest one of the slot is then the one.
+     */
+    static LocalVariable variableOfLoad(LocalVariables localVariables, IndexInstruction load)
+    {
+        LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(load.getIndex(), load.getOffset());
+        if (lv == null) {
+            lv = localVariables.searchLocalVariableWithIndexAndOffset(load.getIndex(), load.getOffset());
+        }
+        return lv;
+    }
+
 
     public boolean removeTryResourcesPattern(LocalVariables localVariables, ConstantPool cp, List<Instruction> instructions) {
         if (instructions == null || instructions.size() < 4) {
@@ -228,8 +242,12 @@ public class FastTry extends FastList {
             if (((ALoad) firstIf.getValue()).getIndex() != aLoad1.getIndex()) {
                 continue;
             }
-            LocalVariable lv1 = localVariables.getLocalVariableWithIndexAndOffset(aLoad1.getIndex(), aLoad1.getOffset());
-            LocalVariable lv2 = localVariables.getLocalVariableWithIndexAndOffset(aLoad2.getIndex(), aLoad2.getOffset());
+            LocalVariable lv1 = variableOfLoad(localVariables, aLoad1);
+            LocalVariable lv2 = variableOfLoad(localVariables, aLoad2);
+            // A lambda is analyzed twice: the variable of the exception, which the first analysis removed, is no more there
+            if (lv1 == null) {
+                continue;
+            }
             lv1.setTryResources(this);
             ConstantCP catchInstructionMethodref = cp.getConstantMethodref(catchInstruction.getIndex());
             ConstantClass catchInstructionClass = cp.getConstantClass(catchInstructionMethodref.getClassIndex());
@@ -237,7 +255,8 @@ public class FastTry extends FastList {
             String catchInstructionMethodName = cp.getConstantUtf8(catchInstructionMethod.getNameIndex());
             String catchInstructionMethodDesc = cp.getConstantUtf8(catchInstructionMethod.getSignatureIndex());
             String catchInstructionClassName = cp.getConstantUtf8(catchInstructionClass.getNameIndex());
-            if ("java/lang/Throwable".equals(catchInstructionClassName)
+            if (lv2 != null
+                && "java/lang/Throwable".equals(catchInstructionClassName)
                 && "addSuppressed".equals(catchInstructionMethodName)
                 && "(Ljava/lang/Throwable;)V".equals(catchInstructionMethodDesc)) {
                 lv2.setThrowableFromTryResources(true);

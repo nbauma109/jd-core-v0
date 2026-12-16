@@ -25,6 +25,7 @@ public class LocalVariable
 {
     private int startPc;
     private int length;
+    private int declaredEndPc = -1;
     private int nameIndex;
     private int signatureIndex;
     private final int index;
@@ -193,6 +194,15 @@ public class LocalVariable
 
     public int getLength() {
         return length;
+    }
+
+    /** @return the offset where the range which the compiler gave to the variable ends, -1 if it gave none */
+    public int getDeclaredEndPc() {
+        return declaredEndPc;
+    }
+
+    public void rememberDeclaredRange() {
+        this.declaredEndPc = this.startPc + this.length;
     }
 
     public void setLength(int length) {

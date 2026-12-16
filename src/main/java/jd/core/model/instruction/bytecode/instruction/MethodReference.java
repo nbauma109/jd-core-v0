@@ -18,6 +18,7 @@ package jd.core.model.instruction.bytecode.instruction;
 
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import jd.core.model.classfile.ClassFile;
@@ -35,7 +36,8 @@ public class MethodReference extends Instruction implements SourceWriteable {
 
     public MethodReference(int opcode, int offset, int lineNumber, List<Instruction> parameters, String internalTypeName, String name, String descriptor) {
         super(opcode, offset, lineNumber);
-        this.parameters = parameters;
+        // (the visitors which replace instructions, such as 'this.this$0' by 'Outer.this', change the receiver in place)
+        this.parameters = parameters == null ? null : new ArrayList<>(parameters);
         this.internalTypeName = internalTypeName;
         this.name = name;
         this.descriptor = descriptor;
@@ -67,11 +69,11 @@ public class MethodReference extends Instruction implements SourceWriteable {
     public void write(Printer printer, SourceWriterVisitor visitor) {
         if (!parameters.isEmpty()) {
             Instruction parameter = parameters.get(0);
-            if (parameter instanceof ALoad aLoad) {
-                visitor.visit(aLoad);
-            }
+            // The first captured value is the receiver of the method: a local variable, 'Outer.this', a field, a call...
             if (parameter instanceof DupLoad dupLoad) {
                 writeReceiver(printer, visitor, dupLoad.getDupStore().getObjectref());
+            } else {
+                writeReceiver(printer, visitor, parameter);
             }
         }
         printer.print("::");

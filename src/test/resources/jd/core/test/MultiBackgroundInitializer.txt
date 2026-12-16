@@ -97,7 +97,7 @@
 /*     */ 
 /*     */ 
 /*     */ public class MultiBackgroundInitializer
-/*     */   extends BackgroundInitializer<MultiBackgroundInitializerResults>
+/*     */   extends BackgroundInitializer<MultiBackgroundInitializer.MultiBackgroundInitializerResults>
 /*     */ {
 /* 102 */   private final Map<String, BackgroundInitializer<?>> childInitializers = new HashMap<>();
 /*     */   

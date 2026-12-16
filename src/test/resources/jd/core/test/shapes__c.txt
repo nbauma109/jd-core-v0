@@ -678,10 +678,10 @@
 /*  678 */       if (bp != null) {
 /*  679 */         ST_boxf bbox = new ST_boxf();
 /*  680 */         bbox.___(bp);
-/*  681 */         return Macro.INSIDE(P, bbox); }
-/*      */       double n_width;
+/*  681 */         return Macro.INSIDE(P, bbox);
+/*      */       }
 /*  683 */       if (n != zz.lastn) {
-/*  684 */         n_width = 0.0D; double n_height = 0.0D;
+/*  684 */         double n_width = 0.0D; double n_height = 0.0D;
 /*  685 */         zz.poly = (ST_polygon_t)Macro.ND_shape_info(n);
 /*  686 */         zz.vertex = zz.poly.vertices;
 /*  687 */         zz.sides = zz.poly.sides;
@@ -1150,14 +1150,14 @@
 /* 1150 */       if (compass == null)
 /* 1151 */         compass = new CString("_");
 /* 1152 */       sides[0] = 15;
-/* 1153 */       ST_inside_t ictxtp; ST_boxf bp; if (Macro.ND_label(n).html && (bp = htmltable__c.html_port(n, portname, sides)) != null) {
+/* 1153 */       ST_boxf bp; if (Macro.ND_label(n).html && (bp = htmltable__c.html_port(n, portname, sides)) != null) {
 /* 1154 */         Macro.UNSUPPORTED("dl6n43wu7irkeiaxb6wed3388");
 /* 1155 */         Macro.UNSUPPORTED("cw5grwj6gbj94jcztvnp2ooyj");
 /* 1156 */         Macro.UNSUPPORTED("en2xpqtprfng8gmc77dzq7klv");
 /* 1157 */         Macro.UNSUPPORTED("cmo03yl2q1wgn0c1r45y1ay5e");
 /* 1158 */         Macro.UNSUPPORTED("flupwh3kosf3fkhkxllllt1");
 /*      */       } else {
-/* 1160 */         ictxtp = null;
+/* 1160 */         ST_inside_t ictxtp = null;
 /* 1161 */         ST_inside_t ictxt = new ST_inside_t();
 /*      */         
 /* 1163 */         if (IS_BOX(zz, n)) {
