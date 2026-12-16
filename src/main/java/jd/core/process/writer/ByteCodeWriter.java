@@ -38,7 +38,7 @@ import jd.core.model.reference.ReferenceMap;
 import jd.core.printer.Printer;
 import jd.core.printer.PlainTextPrinter;
 import jd.core.preferences.Preferences;
-import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
+import jd.core.process.analyzer.util.InstructionOffsets;
 
 public final class ByteCodeWriter
 {
@@ -365,7 +365,7 @@ public final class ByteCodeWriter
                         }
                         break;
                     case Const.WIDE:
-                        index = ByteCodeUtil.nextWideOffset(code, index);
+                        index = InstructionOffsets.last(code, index);
                         break;
                     default:
                         for (int j=Const.getNoOfOperands(opcode); j>0; --j)

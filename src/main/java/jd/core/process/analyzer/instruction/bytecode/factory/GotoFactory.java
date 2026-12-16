@@ -60,6 +60,7 @@ import jd.core.model.instruction.bytecode.instruction.Switch;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.TernaryOpStore;
 import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
+import jd.core.process.analyzer.util.InstructionOffsets;
 import jd.core.process.analyzer.util.EcjStringSwitchUtil;
 
 public class GotoFactory implements InstructionFactory
@@ -125,11 +126,7 @@ public class GotoFactory implements InstructionFactory
 
     private static int followingOffset(byte[] code, int pos)
     {
-        int opcode = code[pos] & 255;
-        int next = ByteCodeUtil.nextInstructionOffset(code, pos);
-
-        // For variable length instructions, the offset of their last byte is returned
-        return Const.getNoOfOperands(opcode) == Const.UNPREDICTABLE ? next + 1 : next;
+        return InstructionOffsets.next(code, pos);
     }
 
     /**
@@ -446,14 +443,12 @@ public class GotoFactory implements InstructionFactory
             case Const.UNPREDICTABLE:
                 switch (opcode)
                 {
-                case Const.TABLESWITCH:
-                    offset = ByteCodeUtil.nextTableSwitchOffset(code, offset);
+                case Const.TABLESWITCH, Const.LOOKUPSWITCH, Const.WIDE:
+                    // (the offset of the last byte: the one of the next instruction follows)
+                    offset = InstructionOffsets.last(code, offset);
                     break;
-                case Const.LOOKUPSWITCH:
-                    offset = ByteCodeUtil.nextLookupSwitchOffset(code, offset);
+                default:
                     break;
-                case Const.WIDE:
-                    offset = ByteCodeUtil.nextWideOffset(code, offset);
                 }
                 break;
             case Const.UNDEFINED:

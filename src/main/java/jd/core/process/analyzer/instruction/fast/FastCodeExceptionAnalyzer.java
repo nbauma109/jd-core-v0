@@ -56,6 +56,7 @@ import jd.core.model.instruction.fast.instruction.FastTry;
 import jd.core.model.instruction.fast.instruction.FastTry.FastCatch;
 import jd.core.process.analyzer.instruction.bytecode.ComparisonInstructionAnalyzer;
 import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
+import jd.core.process.analyzer.util.InstructionOffsets;
 import jd.core.process.analyzer.instruction.fast.visitor.CheckLocalVariableUsedVisitor;
 import jd.core.process.analyzer.instruction.fast.visitor.FastCompareInstructionVisitor;
 import jd.core.process.analyzer.util.InstructionUtil;
@@ -220,7 +221,7 @@ public final class FastCodeExceptionAnalyzer
                         && finallyEntry.getEndPC() == catchEntry.getEndPC()
                         && !protects(table, handler, finallyEntry.getHandlerPC())
                         && !protects(added.toArray(new CodeException[0]), handler, finallyEntry.getHandlerPC())) {
-                    added.add(new CodeException(handler, ByteCodeUtil.nextInstructionOffset(code, handler),
+                    added.add(new CodeException(handler, InstructionOffsets.next(code, handler),
                             finallyEntry.getHandlerPC(), 0));
                 }
             }
