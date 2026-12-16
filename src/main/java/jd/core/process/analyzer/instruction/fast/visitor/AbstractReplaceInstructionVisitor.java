@@ -37,6 +37,7 @@ import jd.core.model.instruction.bytecode.instruction.IncInstruction;
 import jd.core.model.instruction.bytecode.instruction.InitArrayInstruction;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.InvokeInstruction;
+import jd.core.model.instruction.bytecode.instruction.MethodReference;
 import jd.core.model.instruction.bytecode.instruction.MultiANewArray;
 import jd.core.model.instruction.bytecode.instruction.NewArray;
 import jd.core.model.instruction.bytecode.instruction.PutField;
@@ -50,6 +51,7 @@ import jd.core.model.instruction.fast.instruction.FastDeclaration;
 import jd.core.model.instruction.fast.instruction.FastFor;
 import jd.core.model.instruction.fast.instruction.FastInstruction;
 import jd.core.model.instruction.fast.instruction.FastLabel;
+import jd.core.model.instruction.fast.instruction.FastForEach;
 import jd.core.model.instruction.fast.instruction.FastList;
 import jd.core.model.instruction.fast.instruction.FastSwitch;
 import jd.core.model.instruction.fast.instruction.FastSynchronized;
@@ -476,6 +478,19 @@ public abstract class AbstractReplaceInstructionVisitor<T>
                 }
             }
             break;
+        case FastConstants.FOREACH:
+            {
+                FastForEach ffe = (FastForEach)instruction;
+
+                // Only the values: the visitors have never reached the body of the loops, and the else branches of
+                // the conditions, whose output they would change
+                T found = match(ffe, ffe.getValues());
+                if (found != null) {
+                    ffe.setValues(newInstruction(ffe.getValues(), found));
+                }
+                visit(ffe.getValues());
+            }
+            break;
         case FastConstants.SWITCH,
              FastConstants.SWITCH_ENUM,
              FastConstants.SWITCH_STRING:
@@ -567,9 +582,14 @@ public abstract class AbstractReplaceInstructionVisitor<T>
              Const.SIPUSH,
              Const.RET,
              Const.RETURN,
-             Const.INVOKEDYNAMIC,
              ByteCodeConstants.EXCEPTIONLOAD,
              ByteCodeConstants.RETURNADDRESSLOAD:
+            break;
+        case Const.INVOKEDYNAMIC:
+            if (instruction instanceof MethodReference methodReference) {
+                // The receiver of 'receiver::method' is evaluated where the reference is: 'Outer.this::method'
+                visit(instruction, methodReference.getParameters());
+            }
             break;
         case FastConstants.LABEL:
             {

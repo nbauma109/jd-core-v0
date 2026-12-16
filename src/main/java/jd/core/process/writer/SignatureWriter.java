@@ -40,6 +40,23 @@ public final class SignatureWriter
     private SignatureWriter() {
     }
 
+    /** The class whose header (extends, implements, type parameters) is being written, which does not see its own members */
+    private static final ThreadLocal<ClassFile> TYPE_HEADER = new ThreadLocal<>();
+
+    /**
+     * The members of a class are in scope in its body, not in its header: {@code class A extends B<A.Member>}.
+     * The names of the types written between this call and {@link #endTypeHeader()} are qualified accordingly.
+     */
+    public static void beginTypeHeader(ClassFile classFile)
+    {
+        TYPE_HEADER.set(classFile);
+    }
+
+    public static void endTypeHeader()
+    {
+        TYPE_HEADER.remove();
+    }
+
     public static void writeTypeDeclaration(
             Loader loader, Printer printer, ReferenceMap referenceMap,
             ClassFile classFile, String signature)
@@ -567,8 +584,10 @@ public final class SignatureWriter
                 } else if (classFile.getInnerClassFile(internalName) != null)
                 {
                     // Dans le cas d'une classe interne, on retire le nom
-                    // de la classe externe
-                    internalName = internalName.substring(classFile.getThisClassName().length() + 1);
+                    // de la classe externe, sauf dans l'en-tete de la classe, ou elle n'est pas visible
+                    internalName = TYPE_HEADER.get() == classFile
+                        ? internalName.substring(simpleNameStart(classFile.getThisClassName()))
+                        : internalName.substring(classFile.getThisClassName().length() + 1);
                 }
                 else
                 {
@@ -632,6 +651,14 @@ public final class SignatureWriter
         }
         return TypeNameUtil.localTypeQualifiedName(
                 internalName.replace(StringConstants.INTERNAL_INNER_SEPARATOR, StringConstants.INNER_SEPARATOR));
+    }
+
+    /** @return the index where the simple name of the class starts: 'a/b/Outer$Inner' is 'Inner' */
+    private static int simpleNameStart(String internalName)
+    {
+        return Math.max(
+            internalName.lastIndexOf(StringConstants.INTERNAL_PACKAGE_SEPARATOR),
+            internalName.lastIndexOf(StringConstants.INTERNAL_INNER_SEPARATOR)) + 1;
     }
 
     public static String internalClassNameToShortClassName(

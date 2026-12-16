@@ -76,6 +76,8 @@ import jd.core.model.instruction.bytecode.instruction.IfCmp;
 import jd.core.model.instruction.bytecode.instruction.IfInstruction;
 import jd.core.model.instruction.bytecode.instruction.IncInstruction;
 import jd.core.model.instruction.bytecode.instruction.IndexInstruction;
+import jd.core.model.instruction.bytecode.instruction.ArrayStoreInstruction;
+import jd.core.model.instruction.bytecode.instruction.InvokeInstruction;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.InvokeNoStaticInstruction;
 import jd.core.model.instruction.bytecode.instruction.Invokestatic;
@@ -207,7 +209,9 @@ public final class FastInstructionListBuilder {
 
         analyzeList(classFile, method, list, localVariables, offsetLabelSet, -1, -1, -1, -1, -1, -1, returnOffset);
 
-        if (localVariables != null) {
+        // A lambda is analyzed twice (where it is created, then with the methods of the class): its useless variables, such
+        // as the exception of a try-with-resources, are removed once the class is analyzed
+        if (localVariables != null && !method.isLambda(classFile.getConstantPool())) {
             localVariables.removeUselessLocalVariables();
         }
 
@@ -1472,6 +1476,7 @@ public final class FastInstructionListBuilder {
         // Transformation de l'ensemble 'if-break' en simple 'if'
         // A executer avant 'ComparisonInstructionAnalyzer'
         IfGotoToIfReconstructor.reconstruct(list);
+        foldArraysBetweenTests(list);
         // Aggregation des instructions 'if'
         // A executer après 'IfGotoToIfReconstructor'
         // A executer avant 'TernaryOpReconstructor'
@@ -1493,6 +1498,40 @@ public final class FastInstructionListBuilder {
         RemoveDupConstantsAttributes.reconstruct(list);
         // Replace StringBuffer and StringBuilder in java source line
         ClassFileAnalyzer.replaceStringBufferAndStringBuilder(classFile, localVariables, list);
+    }
+
+    /**
+     * The arguments of the call of a test, {@code a() || contains(value, "A", "B")}, may build an array, whose
+     * initialization stands between the tests in the list: they are not next to each other, and not aggregated.
+     * The arrays between two tests are folded first, and these only.
+     */
+    private static void foldArraysBetweenTests(List<Instruction> list)
+    {
+        int index = list.size() - 1;
+        while (index > 0)
+        {
+            index = foldArraysBefore(list, index) - 1;
+        }
+    }
+
+    /** Folds the arrays before the test at the index, and gives the index of the test afterwards. */
+    private static int foldArraysBefore(List<Instruction> list, int index)
+    {
+        // The test is the call of a method: the test of a conditional operator, which is an element of the array, is not
+        if (!(list.get(index) instanceof IfInstruction test && test.getValue() instanceof InvokeInstruction)) {
+            return index;
+        }
+        int previous = index - 1;
+        while (previous >= 0 && (list.get(previous) instanceof DupStore || list.get(previous) instanceof ArrayStoreInstruction)) {
+            previous--;
+        }
+        if (previous >= 0 && previous < index - 1
+                && ByteCodeUtil.isIfOrGotoInstruction(list.get(previous).getOpcode(), false)) {
+            InitArrayInstructionReconstructor.reconstruct(list.subList(previous + 1, index + 1));
+            // The folded instructions are fewer: what is before them has not moved
+            return previous + 1;
+        }
+        return index;
     }
 
     /** Remove 'goto' jumping on next instruction. */
@@ -1770,7 +1809,7 @@ public final class FastInstructionListBuilder {
             Set<FastDeclaration> outerDeclarations) {
         for (FastDeclaration outerDeclaration : outerDeclarations) {
             LocalVariable lv = outerDeclaration.getLv();
-            if (CheckLocalVariableUsedVisitor.checkNameUsed(localVariables, lv.getNameIndex(), list.subList(index+1, list.size()))) {
+            if (CheckLocalVariableUsedVisitor.checkVariableUsed(localVariables, lv, list.subList(index+1, list.size()))) {
                 if (outerDeclaration.getInstruction() != null) {
                     outerDeclaration.setInstruction(null);
                     outerDeclaration.setLineNumber(Instruction.UNKNOWN_LINE_NUMBER);
@@ -1824,8 +1863,11 @@ public final class FastInstructionListBuilder {
 
             int lastOffset = list.get(list.size() - 1).getOffset();
 
-            for (int i = 0; i < list.size(); i++)
+            int next = 0;
+            while (next < list.size())
             {
+                // 'i' follows the declarations added before the instruction
+                int i = next;
                 Instruction instruction = list.get(i);
                 if (instruction instanceof StoreInstruction si) {
                     LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(si.getIndex(), si.getOffset());
@@ -1847,12 +1889,41 @@ public final class FastInstructionListBuilder {
                                     Instruction.UNKNOWN_LINE_NUMBER, lv, null);
                             insertNewDeclaration(localVariables, list, i, fastDeclaration, true, outerDeclarations);
                         } else {
-                            ff.setInit(new FastDeclaration(si.getOffset(), si.getLineNumber(), lv, si));
-                            for (IndexInstruction ii = si; ii != null; ii = (IndexInstruction) ii.getNext()) {
+                            StoreInstruction firstInit = si;
+                            // A declaration holds the variables of one type: 'byte[] a = bytes, j = a.length, i = 0' is not
+                            // Java, the variables of the other types are declared before the loop
+                            List<IndexInstruction> initializers = new ArrayList<>();
+                            for (Instruction ii = si; ii != null; ii = ii.getNext()) {
+                                initializers.add((IndexInstruction) ii);
+                            }
+                            int first = initializers.size() - 1;
+                            IndexInstruction lastInitializer = initializers.get(first);
+                            int lastSignature = localVariables.getLocalVariableWithIndexAndOffset(
+                                    lastInitializer.getIndex(), lastInitializer.getOffset()).getSignatureIndex();
+                            while (first > 0 && localVariables.getLocalVariableWithIndexAndOffset(
+                                    initializers.get(first - 1).getIndex(), initializers.get(first - 1).getOffset())
+                                    .getSignatureIndex() == lastSignature) {
+                                first--;
+                            }
+                            for (int k = 0; k < first; k++) {
+                                StoreInstruction hoisted = (StoreInstruction) initializers.get(k);
+                                LocalVariable hoistedVariable = localVariables.getLocalVariableWithIndexAndOffset(
+                                        hoisted.getIndex(), hoisted.getOffset());
+                                hoisted.setNext(null);
+                                hoistedVariable.setDeclarationFlag(DECLARED);
+                                list.add(i, new FastDeclaration(hoisted.getOffset(), hoisted.getLineNumber(), hoistedVariable, hoisted));
+                                i++;
+                            }
+                            if (first > 0) {
+                                firstInit = (StoreInstruction) initializers.get(first);
+                                lv = localVariables.getLocalVariableWithIndexAndOffset(firstInit.getIndex(), firstInit.getOffset());
+                            }
+                            ff.setInit(new FastDeclaration(firstInit.getOffset(), firstInit.getLineNumber(), lv, firstInit));
+                            for (IndexInstruction ii = firstInit; ii != null; ii = (IndexInstruction) ii.getNext()) {
                                 lv = localVariables.getLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
                                 lv.setDeclarationFlag(DECLARED);
                             }
-                            updateNewAndInitArrayInstruction(classFile, si, lv);
+                            updateNewAndInitArrayInstruction(classFile, firstInit, lv);
                         }
                     }
                 }
@@ -1886,6 +1957,7 @@ public final class FastInstructionListBuilder {
                             Instruction.UNKNOWN_LINE_NUMBER, lv, null);
                     insertNewDeclaration(localVariables, list, i, fastDeclaration, true, outerDeclarations);
                 }
+                next = i + 1;
             }
 
             // 2) Ajout de declaration pour toutes variables non encore
@@ -3059,6 +3131,15 @@ public final class FastInstructionListBuilder {
 
                 if (jumpOffset != -1 && (jumpOffset <= beforeListOffset || lastListOffset < jumpOffset) && (breakOffset == -1 || breakOffset > jumpOffset)) {
                     breakOffset = jumpOffset;
+                }
+
+                // The jump of the block, which the statement holds: a 'continue' or the end of a branch of an 'if'
+                if (ft.hasRemovedTryGoto()) {
+                    jumpOffset = ft.getRemovedTryGotoJumpOffset();
+
+                    if (jumpOffset != -1 && (jumpOffset <= beforeListOffset || lastListOffset < jumpOffset) && (breakOffset == -1 || breakOffset > jumpOffset)) {
+                        breakOffset = jumpOffset;
+                    }
                 }
 
                 // Try block
@@ -5084,7 +5165,8 @@ public final class FastInstructionListBuilder {
                         Instruction instruction = instructions.get(nbrInstructions - 1);
                         // The 'return' of a case which is not the last one is not the synthetic one: without it, the case falls through
                         if (instruction.getOpcode() == FastConstants.GOTO_BREAK
-                                || instruction.getOpcode() == Const.RETURN && i < pairLength)
+                                || instruction.getOpcode() == Const.RETURN && i < pairLength
+                                    && !isSkippedByABranch(instructions, instruction))
                         {
                             removeLastInstruction(instructions);
                             analyzeList(classFile, method, instructions, localVariables, offsetLabelSet,
@@ -5250,6 +5332,18 @@ public final class FastInstructionListBuilder {
     private static boolean startsCase(FastSwitch.Pair[] pairs, int from, int last, int offset) {
         return offset < pairs[last].getOffset()
                 && Arrays.stream(pairs, from, last).anyMatch(pair -> pair.getOffset() == offset);
+    }
+
+    /**
+     * A 'return' which a test jumps over, to the next case or to the end of the switch, is the end of the block of
+     * that test, not the end of the case: {@code if (!quote) { out.append(value); return; }} followed by the code
+     * after the switch.
+     */
+    private static boolean isSkippedByABranch(List<Instruction> instructions, Instruction last) {
+        return instructions.stream()
+                .filter(instruction -> instruction != last
+                        && ByteCodeUtil.isIfOrGotoInstruction(instruction.getOpcode(), true))
+                .anyMatch(instruction -> ((BranchInstruction) instruction).getJumpOffset() > last.getOffset());
     }
 
     private static void removeLastInstruction(List<Instruction> instructions) {

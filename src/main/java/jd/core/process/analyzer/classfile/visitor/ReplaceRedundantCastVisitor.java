@@ -57,6 +57,7 @@ import jd.core.model.instruction.bytecode.instruction.ArrayStoreInstruction;
 import jd.core.model.instruction.bytecode.instruction.BinaryOperatorInstruction;
 import jd.core.model.instruction.bytecode.instruction.CheckCast;
 import jd.core.model.instruction.bytecode.instruction.IfCmp;
+import jd.core.model.instruction.fast.instruction.FastForEach;
 import jd.core.model.instruction.fast.instruction.FastSwitch;
 import jd.core.model.instruction.fast.instruction.FastSynchronized;
 import jd.core.model.instruction.bytecode.instruction.InitArrayInstruction;
@@ -122,6 +123,18 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         return item;
     }
 
+    /** The call under a cast to the type argument which the call returns, or null */
+    private Instruction castedGenericResult(Instruction instruction)
+    {
+        if (instruction instanceof CheckCast cast && cast.getObjectref() instanceof InvokeNoStaticInstruction invoke
+            && returnedTypeArgument(invoke) instanceof ObjectType resolved && resolved.getDimension() == 0
+            && resolved.getInternalName().equals(classFile.getConstantPool().getConstantClassName(cast.getIndex())))
+        {
+            return invoke;
+        }
+        return null;
+    }
+
     @Override
     protected Instruction match(Instruction parentFound, Instruction instruction)
     {
@@ -133,13 +146,15 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         {
             return invoke;
         }
-        // The message of an assertion is an Object: the cast that the compiler adds to a generic result is useless
+        // The message of an assertion is an Object, and the values of an enhanced for must show the type of the elements
+        // which the loop variable has: the cast that the compiler adds to a generic result is useless there
         if (parentFound instanceof AssertInstruction assertion && assertion.getMsg() == instruction
-            && instruction instanceof CheckCast cast && cast.getObjectref() instanceof InvokeNoStaticInstruction invoke
-            && returnedTypeArgument(invoke) instanceof ObjectType resolved && resolved.getDimension() == 0
-            && resolved.getInternalName().equals(classFile.getConstantPool().getConstantClassName(cast.getIndex())))
+            || parentFound instanceof FastForEach forEach && forEach.getValues() == instruction)
         {
-            return invoke;
+            Instruction invoke = castedGenericResult(instruction);
+            if (invoke != null) {
+                return invoke;
+            }
         }
         // An argument already has the type of the parameter: the compiler only erased its type variable
         if (parentFound instanceof InvokeNoStaticInstruction call && instruction instanceof CheckCast cast

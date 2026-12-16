@@ -21,6 +21,9 @@ import jd.core.model.classfile.LocalVariables;
 
 public class AssignmentInstruction extends BinaryOperatorInstruction
 {
+    /** The priority of the assignment operators, the loosest of the operators: an assignment needs parentheses as an operand */
+    public static final int PRIORITY = 14;
+
     public AssignmentInstruction(
         int opcode, int offset, int lineNumber, int priority, String operator,
         Instruction value1, Instruction value2)
@@ -28,6 +31,19 @@ public class AssignmentInstruction extends BinaryOperatorInstruction
         super(
             opcode, offset, lineNumber, priority,
             null, operator, value1, value2);
+    }
+
+    /** An assignment, whatever its operator, is the loosest of the operators for the expression which contains it */
+    @Override
+    public int getPriority()
+    {
+        return PRIORITY;
+    }
+
+    /** The priority which the operands are compared with: the one of the operator of the compound assignment (+= is +) */
+    public int getOperandPriority()
+    {
+        return super.getPriority();
     }
 
     @Override

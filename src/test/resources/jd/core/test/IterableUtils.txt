@@ -664,28 +664,28 @@
 /*      */ 
 /*      */ 
 /*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
+/*      */ 
 /*      */   public static <O, R extends Collection<O>> List<R> partition(Iterable<? extends O> iterable, Factory<R> partitionFactory, Predicate<? super O>... predicates)
 /*      */   {
-/*      */     Iterable<O> empty;
-/*      */     
-/*      */ 
-/*      */ 
-/*      */ 
-/*      */ 
-/*      */ 
-/*      */ 
-/*      */ 
-/*      */ 
-/*      */ 
-/*      */ 
-/*      */ 
-/*      */ 
-/*      */ 
-/*      */ 
-/*      */ 
-/*      */ 
 /*  687 */     if (iterable == null) {
-/*  688 */       empty = emptyIterable();
+/*  688 */       Iterable<O> empty = emptyIterable();
 /*  689 */       return partition(empty, partitionFactory, predicates);
 /*      */     }
 /*  691 */     Objects.requireNonNull(predicates, "predicates");

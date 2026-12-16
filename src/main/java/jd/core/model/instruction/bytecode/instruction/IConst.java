@@ -75,7 +75,23 @@ public class IConst extends ConstInstruction
 
     public void setReturnedSignature(String signature)
     {
-        this.setSignature(signature);
+        // The type of the other operand, or of a parameter, does not change the value: -2 is not a char
+        if (this.fits(signature)) {
+            this.setSignature(signature);
+        }
+    }
+
+    /** @return false if the type is a primitive type which cannot hold the value of the constant */
+    private boolean fits(String signature)
+    {
+        final int value = this.getValue();
+
+        return switch (signature) {
+            case "C" -> value >= Character.MIN_VALUE && value <= Character.MAX_VALUE;
+            case "B" -> value >= Byte.MIN_VALUE && value <= Byte.MAX_VALUE;
+            case "S" -> value >= Short.MIN_VALUE && value <= Short.MAX_VALUE;
+            default -> true;
+        };
     }
 
     public void setSignature(String signature) {

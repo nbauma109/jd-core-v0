@@ -18,9 +18,11 @@ package jd.core.model.instruction.bytecode.instruction;
 
 import org.apache.bcel.classfile.ConstantFieldref;
 import org.apache.bcel.classfile.ConstantNameAndType;
+import org.apache.bcel.classfile.Signature;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
+import jd.core.model.classfile.Field;
 import jd.core.model.classfile.LocalVariables;
 
 public class GetStatic extends IndexInstruction
@@ -44,6 +46,17 @@ public class GetStatic extends IndexInstruction
         ConstantNameAndType cnat =
             constants.getConstantNameAndType(cfr.getNameAndTypeIndex());
 
+        // The generic signature of a field of the class, not of a field of another class with the same name: its type arguments are those of the values read from it
+        String fieldName = constants.getConstantUtf8(cnat.getNameIndex());
+        String fieldSignature = constants.getConstantUtf8(cnat.getSignatureIndex());
+        Field field = constants.getConstantClassName(cfr.getClassIndex()).equals(classFile.getThisClassName())
+                ? classFile.getField(fieldName, fieldSignature) : null;
+        if (field != null) {
+            Signature attributeSignature = field.getAttributeSignature();
+            if (attributeSignature != null) {
+                return attributeSignature.getSignature();
+            }
+        }
         return constants.getConstantUtf8(cnat.getSignatureIndex());
     }
 }

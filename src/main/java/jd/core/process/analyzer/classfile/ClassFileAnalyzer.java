@@ -893,12 +893,37 @@ public final class ClassFileAnalyzer
 
             try
             {
+                if (method.isLambda(classFile.getConstantPool()) && method.getFastNodes() != null) {
+                    // The lambda was analyzed where it is created, which changed its instructions (the tests were inverted):
+                    // they are built again from the bytecode
+                    preAnalyzeSingleMethod(classFile, classFile.getVariableNameGenerator(), -1, method);
+                }
                 analyzeSingleMethod(referenceMap, classFile, outerReferenceReconstructor, method);
             }
             catch (Exception e)
             {
                 assert ExceptionUtil.printStackTrace(e);
                 method.setContainsError(true);
+            }
+        }
+
+        finishLambdas(classFile, methods);
+
+        // Recherche des initialisations des attributs statiques Enum
+        InitDexEnumFieldsReconstructor.reconstruct(classFile);
+        // Recherche des initialisations des attributs statiques
+        InitStaticFieldsReconstructor.reconstruct(classFile);
+        // Recherche des initialisations des attributs d'instance
+        InitInstanceFieldsReconstructor.reconstruct(classFile);
+
+        postAnalyzeMethods(classFile, methods);
+    }
+
+    private static void finishLambdas(ClassFile classFile, Method[] methods) {
+        // The useless variables of the lambdas were kept for their second analysis
+        for (final Method method : methods) {
+            if (method.isLambda(classFile.getConstantPool()) && method.getLocalVariables() != null) {
+                method.getLocalVariables().removeUselessLocalVariables();
             }
         }
 
@@ -909,15 +934,6 @@ public final class ClassFileAnalyzer
                 LambdaCaptureNameReconstructor.reconstruct(classFile, method);
             }
         }
-
-        // Recherche des initialisations des attributs statiques Enum
-        InitDexEnumFieldsReconstructor.reconstruct(classFile);
-        // Recherche des initialisations des attributs statiques
-        InitStaticFieldsReconstructor.reconstruct(classFile);
-        // Recherche des initialisations des attributs d'instance
-        InitInstanceFieldsReconstructor.reconstruct(classFile);
-
-        postAnalyzeMethods(classFile, methods);
     }
 
     private static void postAnalyzeMethods(ClassFile classFile, Method[] methods) {
