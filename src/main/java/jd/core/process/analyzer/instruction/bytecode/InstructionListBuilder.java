@@ -37,7 +37,7 @@ import jd.core.model.instruction.bytecode.instruction.ReturnAddressLoad;
 import jd.core.process.analyzer.instruction.bytecode.factory.InstructionFactory;
 import jd.core.process.analyzer.instruction.bytecode.factory.InstructionFactoryConstants;
 import jd.core.process.analyzer.instruction.bytecode.factory.UnexpectedOpcodeException;
-import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
+import jd.core.process.analyzer.util.InstructionOffsets;
 import jd.core.util.IntSet;
 import jd.core.util.SignatureUtil;
 
@@ -368,9 +368,7 @@ public final class InstructionListBuilder
                 break;
             default:
                 offset = switch (opcode) {
-                case Const.TABLESWITCH -> ByteCodeUtil.nextTableSwitchOffset(code, offset);
-                case Const.LOOKUPSWITCH -> ByteCodeUtil.nextLookupSwitchOffset(code, offset);
-                case Const.WIDE -> ByteCodeUtil.nextWideOffset(code, offset);
+                case Const.TABLESWITCH, Const.LOOKUPSWITCH, Const.WIDE -> InstructionOffsets.last(code, offset);
                 default -> offset + Const.getNoOfOperands(opcode);
                 };
             }

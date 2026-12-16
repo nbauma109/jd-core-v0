@@ -29,7 +29,7 @@ import org.apache.bcel.classfile.ConstantNameAndType;
 import org.apache.bcel.classfile.ConstantCP;
 
 import jd.core.model.classfile.ClassFile;
-import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
+import jd.core.process.analyzer.util.InstructionOffsets;
 import jd.core.process.analyzer.instruction.fast.visitor.CheckLocalVariableUsedVisitor;
 import jd.core.process.deserializer.ClassFileDeserializer;
 import jd.core.model.classfile.ConstantPool;
@@ -432,7 +432,7 @@ public final class PatternMatchingReconstructor {
     /** Whether the store is the one declaring the variable, not an assignment to a variable that existed before. */
     static boolean declaredBy(Method method, LocalVariable lv, StoreInstruction store) {
         byte[] code = method.getCode();
-        int next = code == null ? store.getOffset() : ByteCodeUtil.nextInstructionOffset(code, store.getOffset());
+        int next = code == null ? store.getOffset() : InstructionOffsets.nextLegacy(code, store.getOffset());
         return lv.getStartPc() == store.getOffset() || lv.getStartPc() == next;
     }
 

@@ -119,6 +119,7 @@ import jd.core.process.analyzer.classfile.visitor.SearchInstructionByTypeVisitor
 import jd.core.process.analyzer.instruction.bytecode.ComparisonInstructionAnalyzer;
 import jd.core.process.analyzer.instruction.bytecode.reconstructor.AssertInstructionReconstructor;
 import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
+import jd.core.process.analyzer.util.InstructionOffsets;
 import jd.core.process.analyzer.instruction.fast.FastCodeExceptionAnalyzer.FastCodeExcepcion;
 import jd.core.process.analyzer.instruction.fast.FastCodeExceptionAnalyzer.FastCodeExceptionCatch;
 import jd.core.process.analyzer.instruction.fast.reconstructor.DotClass118BReconstructor;
@@ -4557,7 +4558,7 @@ public final class FastInstructionListBuilder {
                     && (afterListOffset == -1 || afterListOffset == returnOffset ||
                             ByteCodeUtil.jumpTo(
                                 method.getCode(),
-                                ByteCodeUtil.nextInstructionOffset(method.getCode(), lastListOffset), returnOffset)) && (subList.get(subListLength - 2).getLineNumber() > beforeElseBlock.getLineNumber() || index < length && list.get(index).getLineNumber() < beforeElseBlock.getLineNumber())) {
+                                InstructionOffsets.nextLegacy(method.getCode(), lastListOffset), returnOffset)) && (subList.get(subListLength - 2).getLineNumber() > beforeElseBlock.getLineNumber() || index < length && list.get(index).getLineNumber() < beforeElseBlock.getLineNumber())) {
                 // Si la derniere instruction est un 'return' et si son
                 // numéro de ligne est inférieur à l'instruction precedente,
                 // il s'agit d'une instruction synthetique ==> if-else
@@ -4615,7 +4616,7 @@ public final class FastInstructionListBuilder {
                         && (afterListOffset == -1 || afterIfElseOffset <= afterListOffset ||
                                 ByteCodeUtil.jumpTo(
                                     method.getCode(),
-                                    ByteCodeUtil.nextInstructionOffset(method.getCode(), lastListOffset), afterIfElseOffset)))
+                                    InstructionOffsets.nextLegacy(method.getCode(), lastListOffset), afterIfElseOffset)))
                 {
                     // If-else or If-elseif-...
                     if (beforeElseBlock.getOpcode() == Const.GOTO && ((Goto) beforeElseBlock).getJumpOffset() == minusJumpOffset
@@ -5444,23 +5445,12 @@ public final class FastInstructionListBuilder {
     }
 
     /**
-     * @return the offset of the instruction which follows the one at the offset. ByteCodeUtil gives the offset of the
-     *         last byte of a switch, where no instruction starts: walking on from there never ends (the byte may be
-     *         the opcode of an instruction which has no length).
-     */
-    static int nextInstructionOffset(byte[] code, int offset) {
-        int next = ByteCodeUtil.nextInstructionOffset(code, offset);
-        int opcode = code[offset] & 255;
-        return opcode == Const.TABLESWITCH || opcode == Const.LOOKUPSWITCH ? next + 1 : next;
-    }
-
-    /**
      * @return whether a jump to the given offset leaves the block ending at the given offset, if there is one. A jump
      *         to where the block goes when it ends, over an "else" block for instance, does not need to leave it first.
      */
     private static IntPredicate leavesBlock(byte[] code, int lastCaseOffset, int blockEnd) {
         int last = -1;
-        for (int offset = lastCaseOffset; offset < blockEnd; offset = nextInstructionOffset(code, offset)) {
+        for (int offset = lastCaseOffset; offset < blockEnd; offset = InstructionOffsets.nextLegacy(code, offset)) {
             last = offset;
         }
         int exit = last != -1 && (code[last] & 255) == Const.GOTO
