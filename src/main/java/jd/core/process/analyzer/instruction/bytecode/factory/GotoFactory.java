@@ -412,62 +412,45 @@ public class GotoFactory implements InstructionFactory
             int opcode = code[offset] & 255;
             // on retient l'offset de la derniere opération placant une
             // information sur la pile.
-            if (opcode >= ACONST_NULL   && opcode <= SALOAD          // 1..53
-             || opcode >= IASTORE       && opcode <= SASTORE         // 79..86
-             || opcode >= DUP           && opcode <= DCMPG           // 89..152
-             || opcode == GETSTATIC                                  // 178
-             || opcode == GETFIELD                                   // 180
-             || opcode >= INVOKEVIRTUAL && opcode <= Const.INVOKEDYNAMIC // 182..186
-             || opcode >= NEW           && opcode <= ARRAYLENGTH     // 187..190
-             || opcode >= CHECKCAST     && opcode <= INSTANCEOF      // 192..193
-             || opcode >= WIDE          && opcode <= MULTIANEWARRAY  // 196..197
-             || opcode >= ICONST        && opcode <= DCONST          // 256..259
-             || opcode == DUPLOAD                                    // 263
-             || opcode >= ASSIGNMENT    && opcode <= LOAD            // 265..268
-             || opcode >= EXCEPTIONLOAD && opcode <= ARRAYLOAD       // 270..271
-             || opcode >= INVOKENEW     && opcode <= POSTINC         // 274..278
-             || opcode == OUTERTHIS                                  // 285
-            )
+            if (pushesAValue(opcode))
             {
-                if (opcode == Const.DUP_X1)
-                {
-                    result = offset - 1;
-                } else
-                {
-                    result = offset;
-                }
+                result = opcode == Const.DUP_X1 ? offset - 1 : offset;
             }
 
-            int nbOfOperands = Const.getNoOfOperands(opcode);
-
-            switch (nbOfOperands)
-            {
-            case Const.UNPREDICTABLE:
-                switch (opcode)
-                {
-                case Const.TABLESWITCH:
-                    // (the offset of the last byte: the one of the next instruction follows)
-                    offset = ByteCodeUtil.nextTableSwitchOffset(code, offset) - 1;
-                    break;
-                case Const.LOOKUPSWITCH:
-                    offset = ByteCodeUtil.nextLookupSwitchOffset(code, offset) - 1;
-                    break;
-                case Const.WIDE:
-                    offset = ByteCodeUtil.nextWideOffset(code, offset);
-                    break;
-                default:
-                    break;
-                }
-                break;
-            case Const.UNDEFINED:
-                break;
-            default:
-                offset += nbOfOperands;
-            }
-
-            ++offset;
+            offset = lastByteOfInstruction(code, offset, opcode) + 1;
         }
 
         return result;
+    }
+
+    private static boolean pushesAValue(int opcode)
+    {
+        return opcode >= ACONST_NULL   && opcode <= SALOAD          // 1..53
+            || opcode >= IASTORE       && opcode <= SASTORE         // 79..86
+            || opcode >= DUP           && opcode <= DCMPG           // 89..152
+            || opcode == GETSTATIC                                  // 178
+            || opcode == GETFIELD                                   // 180
+            || opcode >= INVOKEVIRTUAL && opcode <= Const.INVOKEDYNAMIC // 182..186
+            || opcode >= NEW           && opcode <= ARRAYLENGTH     // 187..190
+            || opcode >= CHECKCAST     && opcode <= INSTANCEOF      // 192..193
+            || opcode >= WIDE          && opcode <= MULTIANEWARRAY  // 196..197
+            || opcode >= ICONST        && opcode <= DCONST          // 256..259
+            || opcode == DUPLOAD                                    // 263
+            || opcode >= ASSIGNMENT    && opcode <= LOAD            // 265..268
+            || opcode >= EXCEPTIONLOAD && opcode <= ARRAYLOAD       // 270..271
+            || opcode >= INVOKENEW     && opcode <= POSTINC         // 274..278
+            || opcode == OUTERTHIS;                                 // 285
+    }
+
+    /** The offset of the last byte of the instruction: the one of the next instruction follows. */
+    private static int lastByteOfInstruction(byte[] code, int offset, int opcode)
+    {
+        return switch (opcode)
+        {
+            case Const.TABLESWITCH -> ByteCodeUtil.nextTableSwitchOffset(code, offset) - 1;
+            case Const.LOOKUPSWITCH -> ByteCodeUtil.nextLookupSwitchOffset(code, offset) - 1;
+            case Const.WIDE -> ByteCodeUtil.nextWideOffset(code, offset);
+            default -> Math.max(offset, offset + Const.getNoOfOperands(opcode));
+        };
     }
 }
