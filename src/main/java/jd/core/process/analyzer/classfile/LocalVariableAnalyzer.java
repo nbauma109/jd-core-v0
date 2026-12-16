@@ -638,7 +638,7 @@ public final class LocalVariableAnalyzer
         if (end == -1) {
             end = signature.indexOf(';');
         }
-        return signature.substring(1, end == -1 ? signature.length() : end);
+        return signature.substring(1, end);
     }
 
     private static void updateRangeOfPreviousVariable(ClassFile classFile, LocalVariables localVariables, IndexInstruction ii)
