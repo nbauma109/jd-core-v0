@@ -2032,32 +2032,48 @@ public final class FastInstructionListBuilder {
     {
         List<Instruction> holder = list;
         while (true) {
-            // (the offset of a loop is the one of its end: it is the first instruction which ends after the start of the variable)
-            int index = -1;
-            for (int i = 0; i < holder.size() && index == -1; i++) {
-                if (holder.get(i).getOffset() >= lv.getStartPc()) {
-                    index = i;
-                }
-            }
-            if (index == -1 || !isLoop(holder.get(index))
-                    || CheckLocalVariableUsedVisitor.checkVariableUsed(localVariables, lv, holder.subList(index + 1, holder.size()),
-                            variablesOfEnhancedFors(holder.subList(index + 1, holder.size())))) {
+            int index = indexOfTheFirstInstructionWhichEndsAfterTheStart(holder, lv);
+            if (index == -1 || !isLoopWhichCanHoldTheVariable(localVariables, lv, holder, index)) {
                 return holder;
             }
-            if (isUsedOutsideOfTheBody(localVariables, lv, holder.get(index))) {
-                return holder;
-            }
-            List<Instruction> body = null;
-            for (List<Instruction> block : getBlocks(holder.get(index))) {
-                if (block != null && !block.isEmpty() && block.get(0).getOffset() <= lv.getStartPc()) {
-                    body = block;
-                }
-            }
+            List<Instruction> body = bodyWhichStartsBeforeTheVariable(holder.get(index), lv);
             if (body == null) {
                 return holder;
             }
             holder = body;
         }
+    }
+
+    /** The offset of a loop is the one of its end: the index of the first instruction which ends after the start of the variable */
+    private static int indexOfTheFirstInstructionWhichEndsAfterTheStart(List<Instruction> instructions, LocalVariable lv)
+    {
+        for (int i = 0; i < instructions.size(); i++) {
+            if (instructions.get(i).getOffset() >= lv.getStartPc()) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** The instruction is a loop which the variable does not leave: not read after it, not used by its test or its update */
+    private static boolean isLoopWhichCanHoldTheVariable(
+            LocalVariables localVariables, LocalVariable lv, List<Instruction> instructions, int index)
+    {
+        List<Instruction> after = instructions.subList(index + 1, instructions.size());
+        return isLoop(instructions.get(index))
+                && !CheckLocalVariableUsedVisitor.checkVariableUsed(localVariables, lv, after, variablesOfEnhancedFors(after))
+                && !isUsedOutsideOfTheBody(localVariables, lv, instructions.get(index));
+    }
+
+    private static List<Instruction> bodyWhichStartsBeforeTheVariable(Instruction loop, LocalVariable lv)
+    {
+        List<Instruction> body = null;
+        for (List<Instruction> block : getBlocks(loop)) {
+            if (block != null && !block.isEmpty() && block.get(0).getOffset() <= lv.getStartPc()) {
+                body = block;
+            }
+        }
+        return body;
     }
 
     private static void declareInTheListWhichHoldsTheVariable(LocalVariables localVariables, List<Instruction> list,

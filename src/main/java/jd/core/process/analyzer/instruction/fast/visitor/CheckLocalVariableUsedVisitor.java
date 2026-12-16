@@ -425,15 +425,24 @@ public final class CheckLocalVariableUsedVisitor
             Set<Instruction> definitions)
     {
         for (Instruction definition : definitions) {
-            LocalVariable declared = definition instanceof FastDeclaration declaration ? declaration.getLv()
-                    : definition instanceof IndexInstruction index
-                    ? localVariables.getLocalVariableWithIndexAndOffset(index.getIndex(), index.getOffset()) : null;
+            LocalVariable declared = declaredBy(localVariables, definition);
             if (declared != null && declared != variable && declared.getNameIndex() == variable.getNameIndex()
                     && declared.getIndex() == variable.getIndex() && definition.getOffset() <= use.getOffset()) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static LocalVariable declaredBy(LocalVariables localVariables, Instruction definition)
+    {
+        if (definition instanceof FastDeclaration declaration) {
+            return declaration.getLv();
+        }
+        if (definition instanceof IndexInstruction index) {
+            return localVariables.getLocalVariableWithIndexAndOffset(index.getIndex(), index.getOffset());
+        }
+        return null;
     }
 
     public static boolean visit(LocalVariables localVariables, int maxOffset, Instruction instruction)

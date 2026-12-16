@@ -386,7 +386,7 @@ public final class CheckCastAndConvertInstructionVisitor
     }
 
     /** 'Ljava/util/Map<TK;TV;>;' gives 'TK;', 'TV;' */
-    private static List<String> typeArguments(String signature)
+    static List<String> typeArguments(String signature)
     {
         List<String> arguments = new ArrayList<>();
         int index = 0;
@@ -403,7 +403,7 @@ public final class CheckCastAndConvertInstructionVisitor
     }
 
     /** '<K:Ljava/lang/Object;V::Ljava/lang/Comparable<TV;>;>Ljava/lang/Object;' gives 'K', 'V' */
-    private static List<String> typeParameterNames(String signature)
+    static List<String> typeParameterNames(String signature)
     {
         List<String> names = new ArrayList<>();
         if (signature.isEmpty() || signature.charAt(0) != '<') {
@@ -426,7 +426,7 @@ public final class CheckCastAndConvertInstructionVisitor
     }
 
     /** The index after the type which starts at the index: 'TT;', 'Ljava/util/List<TT;>;', '[I' */
-    private static int endOfType(String signature, int start)
+    static int endOfType(String signature, int start)
     {
         int index = start;
         while (signature.charAt(index) == '[') {
