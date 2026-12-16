@@ -69,7 +69,7 @@ jobs:
         key: ${{ needs.prepare.outputs.cache-key }}
         fail-on-cache-miss: true
     - name: Build with Maven
-      run: mvn -V -B ${{ matrix.compiler.profile }} test jacoco:report --no-transfer-progress
+      run: mvn -V -B ${{ matrix.compiler.profile }} "-Dtest=!JarFileToJavaSourceTest" test jacoco:report --no-transfer-progress
 
     - name: Name the coverage report
       run: cp target/site/jacoco/jacoco.xml "target/site/jacoco/coverage-build-java-${{ matrix.java }}-${{ matrix.compiler.name }}.xml"
@@ -82,8 +82,51 @@ jobs:
         retention-days: 30
         overwrite: true
 
+  # Decompiles the released jar of a library, rebuilds the library from the decompiled sources and runs its own unit tests on them.
+  # A failure is a defect of the decompiler: do not exclude the library or the class, fix the decompiler.
+  jar-pipeline:
+    needs: prepare
+    name: Decompile, recompile and test ${{ matrix.testMethod }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        testMethod:
+          - testCommonsCodec
+          - testCommonsCsv
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Set up JDK 25
+      uses: actions/setup-java@v6
+      with:
+        distribution: 'temurin'
+        java-version: 25
+    - name: Configure Maven repositories
+      run: install -D .github/maven-settings.xml "$HOME/.m2/settings.xml"
+    - name: Restore prepared Maven repository
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.m2/repository
+        key: ${{ needs.prepare.outputs.cache-key }}
+        fail-on-cache-miss: true
+    - name: Build with Maven (JarFileToJavaSourceTest#${{ matrix.testMethod }})
+      run: mvn -V -B "-Dtest=JarFileToJavaSourceTest#${{ matrix.testMethod }}" test jacoco:report --no-transfer-progress
+    - name: Name the coverage report
+      run: cp target/site/jacoco/jacoco.xml "target/site/jacoco/coverage-jarfile-java-25-${{ matrix.testMethod }}.xml"
+    - name: Keep the coverage report
+      uses: actions/upload-artifact@v7
+      with:
+        name: coverage-jarfile-java-25-${{ matrix.testMethod }}
+        path: target/site/jacoco/coverage-jarfile-java-25-${{ matrix.testMethod }}.xml
+        if-no-files-found: error
+        retention-days: 30
+        overwrite: true
+
   coverage-report:
-    needs: build
+    needs: [build, jar-pipeline]
     runs-on: ubuntu-latest
 
     steps:
@@ -136,7 +179,7 @@ jobs:
         verbose: true
 
   sonar:
-    needs: build
+    needs: [build, jar-pipeline]
     uses: ./.github/workflows/sonar.yml
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
