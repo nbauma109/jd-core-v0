@@ -146,8 +146,7 @@ public class JarFileToJavaSourceTest {
     }
 
     /** @return the root directory of the repository, extracted from its .zip file for the tag */
-    private static File downloadRepository(String repo, String tag, File repoDir)
-            throws IOException, InterruptedException {
+    private static File downloadRepository(String repo, String tag, File repoDir) throws IOException {
         File projectDir = null;
         URL url = new URL(repo + "/archive/refs/tags/" + tag + ".zip");
 
