@@ -2349,6 +2349,12 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return lineNumber;
     }
 
+    /** Whether what follows the receiver of the call, its arguments, is written in this part of the instructions */
+    private boolean startsThisPartOfTheCall()
+    {
+        return this.firstOffset <= this.previousOffset && this.previousOffset + 1 <= this.lastOffset;
+    }
+
     private int writeArgument(
             int lineNumber, Instruction argument, int parameterIndex,
             MethodReference methodReference)
@@ -2356,8 +2362,11 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         parameterIndex += methodReference.parameterOffset();
         String descriptor = methodReference.descriptor();
         boolean castWritten = false;
-        if ((argument.getOpcode() == Const.ACONST_NULL
-                && requiresNullCast(methodReference, parameterIndex)) || (methodReference.allowWildcardErasureCast()
+        // A null, a lambda or a method reference fits the parameters of several overloads: the type is written
+        // (the body of a lambda splits the call: the type is written with the first part only)
+        if ((argument.getOpcode() == Const.ACONST_NULL && requiresNullCast(methodReference, parameterIndex))
+                || (argument.getOpcode() == Const.INVOKEDYNAMIC && startsThisPartOfTheCall()
+                && requiresFunctionalCast(methodReference, parameterIndex)) || (methodReference.allowWildcardErasureCast()
                 && requiresWildcardErasureCast(
                 argument, methodReference.methodName(), descriptor, parameterIndex)))
         {
@@ -2378,7 +2387,8 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             this.printer.print(lineNumber, ')');
             castWritten = true;
         }
-        return castWritten ? visit(2, argument, true) : visit(argument);
+        // The cast applies to a lambda or to a method reference without parentheses
+        return castWritten && argument.getOpcode() != Const.INVOKEDYNAMIC ? visit(2, argument, true) : visit(argument);
     }
 
     private boolean requiresGenericParameterCast(
@@ -2442,6 +2452,75 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return owner != null && hasAmbiguousOverload(
                 owner, methodReference.methodName(), descriptor,
                 parameters, parameterIndex);
+    }
+
+    /**
+     * A lambda or a method reference is a candidate for every parameter which is a functional interface: it needs the
+     * type of the parameter when another method of the same name takes another interface in its place, and the same
+     * types for the other parameters ({@code AccessController.doPrivileged(PrivilegedAction)} and
+     * {@code doPrivileged(PrivilegedExceptionAction)}).
+     */
+    private boolean requiresFunctionalCast(MethodReference methodReference, int parameterIndex)
+    {
+        String descriptor = methodReference.descriptor();
+        if (descriptor == null || descriptor.indexOf('<') >= 0) {
+            return false;
+        }
+        List<String> parameters = SignatureUtil.getParameterSignatures(descriptor);
+        if (parameterIndex >= parameters.size() || !isInterface(parameters.get(parameterIndex))) {
+            return false;
+        }
+        ClassFile owner = this.classFile;
+        if (!owner.getThisClassName().equals(methodReference.internalClassName())) {
+            owner = ClassFileDeserializer.deserialize(this.loader, methodReference.internalClassName());
+        }
+        return owner != null && hasOverloadWithAnotherInterface(owner, methodReference.methodName(), descriptor, parameters, parameterIndex);
+    }
+
+    private boolean hasOverloadWithAnotherInterface(
+            ClassFile owner, String methodName, String descriptor, List<String> parameters, int parameterIndex)
+    {
+        ConstantPool ownerConstants = owner.getConstantPool();
+        for (Method method : owner.getMethods())
+        {
+            String candidateDescriptor = method.getDescriptor(ownerConstants);
+            if (methodName.equals(method.getName(ownerConstants)) && !descriptor.equals(candidateDescriptor)) {
+                List<String> candidate = SignatureUtil.getParameterSignatures(candidateDescriptor);
+                if (candidate.size() == parameters.size()
+                        && isInterface(candidate.get(parameterIndex))
+                        && sameParametersExcept(parameters, candidate, parameterIndex)) {
+                    return true;
+                }
+            }
+        }
+        if (!"<init>".equals(methodName)) {
+            for (ClassFile inheritedOwner : owner.getSuperClassAndInterfaces().values()) {
+                if (inheritedOwner != null && hasOverloadWithAnotherInterface(
+                        inheritedOwner, methodName, descriptor, parameters, parameterIndex)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean sameParametersExcept(List<String> parameters, List<String> candidate, int parameterIndex)
+    {
+        for (int i = 0; i < parameters.size(); i++) {
+            if (i != parameterIndex && !parameters.get(i).equals(candidate.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isInterface(String signature)
+    {
+        if (signature.charAt(0) != 'L') {
+            return false;
+        }
+        ClassFile type = ClassFileDeserializer.deserialize(this.loader, signature.substring(1, signature.length() - 1));
+        return type != null && (type.getAccessFlags() & Const.ACC_INTERFACE) != 0;
     }
 
     private static boolean hasAmbiguousOverload(

@@ -5311,12 +5311,23 @@ public final class FastInstructionListBuilder {
     }
 
     /**
+     * @return the offset of the instruction which follows the one at the offset. ByteCodeUtil gives the offset of the
+     *         last byte of a switch, where no instruction starts: walking on from there never ends (the byte may be
+     *         the opcode of an instruction which has no length).
+     */
+    static int nextInstructionOffset(byte[] code, int offset) {
+        int next = ByteCodeUtil.nextInstructionOffset(code, offset);
+        int opcode = code[offset] & 255;
+        return opcode == Const.TABLESWITCH || opcode == Const.LOOKUPSWITCH ? next + 1 : next;
+    }
+
+    /**
      * @return whether a jump to the given offset leaves the block ending at the given offset, if there is one. A jump
      *         to where the block goes when it ends, over an "else" block for instance, does not need to leave it first.
      */
     private static IntPredicate leavesBlock(byte[] code, int lastCaseOffset, int blockEnd) {
         int last = -1;
-        for (int offset = lastCaseOffset; offset < blockEnd; offset = ByteCodeUtil.nextInstructionOffset(code, offset)) {
+        for (int offset = lastCaseOffset; offset < blockEnd; offset = nextInstructionOffset(code, offset)) {
             last = offset;
         }
         int exit = last != -1 && (code[last] & 255) == Const.GOTO

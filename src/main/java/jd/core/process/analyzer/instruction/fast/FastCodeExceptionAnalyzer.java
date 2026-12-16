@@ -71,6 +71,7 @@ public final class FastCodeExceptionAnalyzer
     public static List<FastCodeExcepcion> aggregateCodeExceptions(
             Method method, List<Instruction> list)
     {
+        addRangesOfEmptyCatches(method);
         CodeException[] arrayOfCodeException = method.getCodeExceptions();
 
         if (ArrayUtils.isEmpty(arrayOfCodeException)) {
@@ -189,6 +190,52 @@ public final class FastCodeExceptionAnalyzer
         Collections.sort(fastCodeExceptions);
 
         return fastCodeExceptions;
+    }
+
+    /**
+     * The compiler protects the body of a catch with the handler of the finally block of the same try, which tells where
+     * the catch is. It protects nothing when the catch is empty, as the only instruction is the store of the exception:
+     * the range of this one is added, which makes it as the other catch blocks.
+     */
+    static void addRangesOfEmptyCatches(Method method)
+    {
+        CodeException[] table = method.getCodeExceptions();
+        byte[] code = method.getCode();
+        if (table == null || code == null) {
+            return;
+        }
+
+        List<CodeException> added = new ArrayList<>();
+        for (CodeException catchEntry : table) {
+            int handler = catchEntry.getHandlerPC();
+            int opcode = code[handler] & 255;
+            boolean storesTheException = opcode == Const.ASTORE
+                    || opcode >= Const.ASTORE_0 && opcode <= Const.ASTORE_3;
+            if (catchEntry.getCatchType() == 0 || !storesTheException) {
+                continue;
+            }
+            for (CodeException finallyEntry : table) {
+                if (finallyEntry.getCatchType() == 0
+                        && finallyEntry.getStartPC() == catchEntry.getStartPC()
+                        && finallyEntry.getEndPC() == catchEntry.getEndPC()
+                        && finallyEntry.getHandlerPC() > handler
+                        && !protects(table, handler, finallyEntry.getHandlerPC())
+                        && !protects(added.toArray(new CodeException[0]), handler, finallyEntry.getHandlerPC())) {
+                    added.add(new CodeException(handler, ByteCodeUtil.nextInstructionOffset(code, handler),
+                            finallyEntry.getHandlerPC(), 0));
+                }
+            }
+        }
+
+        if (!added.isEmpty()) {
+            method.setCodeExceptions(ArrayUtils.addAll(table, added.toArray(new CodeException[0])));
+        }
+    }
+
+    private static boolean protects(CodeException[] table, int offset, int finallyHandler)
+    {
+        return Arrays.stream(table).anyMatch(entry -> entry.getCatchType() == 0
+                && entry.getHandlerPC() == finallyHandler && entry.getStartPC() <= offset && offset < entry.getEndPC());
     }
 
     private static void populateListOfFastAggregatedCodeException(
