@@ -96,6 +96,7 @@ jobs:
           - testCommonsCsv
           - testCommonsDaemon
           - testCommonsLogging
+          - testCommonsCli
 
     steps:
     - uses: actions/checkout@v7

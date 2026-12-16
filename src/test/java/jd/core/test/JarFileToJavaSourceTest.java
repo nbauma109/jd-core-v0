@@ -77,6 +77,13 @@ public class JarFileToJavaSourceTest {
                 "commons-logging", "commons-logging", version, "verify");
     }
 
+    @Test
+    public void testCommonsCli() throws Exception {
+        String version = pomVersion("commons-cli", "commons-cli");
+        test("https://github.com/apache/commons-cli", "commons-cli", "rel/commons-cli-" + version,
+                "commons-cli", "commons-cli", version);
+    }
+
     private void test(String repo, String repoName, String tag, String groupId, String artifactId, String version)
             throws Exception {
         test(repo, repoName, tag, groupId, artifactId, version, "test");
