@@ -67,7 +67,6 @@ import jd.core.model.instruction.bytecode.instruction.TernaryOpStore;
 import jd.core.model.instruction.bytecode.instruction.TernaryOperator;
 import jd.core.process.analyzer.classfile.visitor.SearchInstructionByTypeVisitor;
 import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
-import jd.core.process.analyzer.util.InstructionOffsets;
 import jd.core.process.analyzer.util.InstructionUtil;
 import jd.core.process.analyzer.variable.VariableNameGenerator;
 import jd.core.util.SignatureUtil;
@@ -520,7 +519,7 @@ public final class LocalVariableAnalyzer
                             // l'offset suivant car les compilateurs place 'startPc'
                             // une instruction plus après.
                             int nextOffset =
-                                    InstructionOffsets.nextLegacy(code, astore.getOffset());
+                                    ByteCodeUtil.nextInstructionOffset(code, astore.getOffset());
                             lv = localVariables.getLocalVariableWithIndexAndOffset(
                                     astore.getIndex(), nextOffset);
                             if (lv == null)
@@ -678,7 +677,7 @@ public final class LocalVariableAnalyzer
             // Variable non trouvée. Recherche de la variable avec
             // l'offset suivant car les compilateurs place 'startPc'
             // une instruction plus après.
-            int nextOffset = InstructionOffsets.nextLegacy(code, ii.getOffset());
+            int nextOffset = ByteCodeUtil.nextInstructionOffset(code, ii.getOffset());
             lv = localVariables.getLocalVariableWithIndexAndOffset(ii.getIndex(), nextOffset);
             if (lv != null)
             {
