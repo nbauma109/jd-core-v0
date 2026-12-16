@@ -51,6 +51,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
@@ -2616,15 +2617,10 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
 
     private boolean isNameOfALocalVariable(String name)
     {
-        if (this.localVariables == null) {
-            return false;
-        }
-        for (int i = 0; i < this.localVariables.size(); i++) {
-            if (name.equals(this.localVariables.getLocalVariableAt(i).getName(this.constants))) {
-                return true;
-            }
-        }
-        return false;
+        return Optional.ofNullable(this.localVariables)
+                .map(variables -> IntStream.range(0, variables.size())
+                        .anyMatch(i -> name.equals(variables.getLocalVariableAt(i).getName(this.constants))))
+                .orElse(false);
     }
 
     private int writeGetStatic(GetStatic getStatic)
