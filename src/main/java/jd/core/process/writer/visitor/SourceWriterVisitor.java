@@ -2531,7 +2531,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return abstractMethods.size() == 1 && abstractMethods.iterator().next().contains("()");
     }
 
-    /** The name and the descriptor of the abstract methods of an interface, the ones of its super interfaces included */
+    /** The name and the parameters of the abstract methods of an interface, the ones of its super interfaces included */
     private static void collectAbstractMethods(ClassFile type, Set<String> abstractMethods)
     {
         ConstantPool typeConstants = type.getConstantPool();
@@ -2539,7 +2539,9 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             String name = method.getName(typeConstants);
             if ((method.getAccessFlags() & Const.ACC_ABSTRACT) != 0
                     && !"equals".equals(name) && !"hashCode".equals(name) && !"toString".equals(name)) {
-                abstractMethods.add(name + method.getDescriptor(typeConstants));
+                // (the return type is left out: an interface may override the method with a covariant return type)
+                String descriptor = method.getDescriptor(typeConstants);
+                abstractMethods.add(name + descriptor.substring(0, descriptor.indexOf(')') + 1));
             }
         }
         for (ClassFile inherited : type.getSuperClassAndInterfaces().values()) {

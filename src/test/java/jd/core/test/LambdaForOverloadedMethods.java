@@ -58,4 +58,26 @@ import java.util.concurrent.ScheduledExecutorService;
     static String inheritedMethod() {
         return choose((StringSupplier) () -> "value");
     }
+
+    interface Parent {
+        Object get();
+    }
+
+    /** The method of the interface is declared twice, with the return types of the interface and of its super interface. */
+    interface Child extends Parent {
+        @Override
+        String get();
+    }
+
+    static String pick(Child child) {
+        return child.get();
+    }
+
+    static String pick(Callable<String> callable) throws Exception {
+        return callable.call();
+    }
+
+    static String covariantMethod() {
+        return pick((Child) () -> "value");
+    }
 }
