@@ -25,11 +25,13 @@ public class IConstSignatureTest {
         assertEquals("B", signatureAfter(100, "B"));
         assertEquals("S", signatureAfter(300, "B"));
         assertEquals("B", signatureAfter(-100, "B"));
+        assertEquals("S", signatureAfter(-200, "B"));
     }
 
     @Test
     public void shortOnlyHoldsTheValuesOfAShort() {
         assertEquals("S", signatureAfter(-300, "S"));
+        assertEquals("I", signatureAfter(-40000, "S"));
         assertEquals("I", signatureAfter(70000, "S"));
     }
 
