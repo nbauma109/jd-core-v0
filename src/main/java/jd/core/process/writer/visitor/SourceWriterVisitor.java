@@ -45,6 +45,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker.Met
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker.TypeTypes;
 import org.jd.core.v1.util.StringConstants;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
@@ -2467,7 +2468,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             return false;
         }
         List<String> parameters = SignatureUtil.getParameterSignatures(descriptor);
-        if (parameterIndex >= parameters.size() || !isInterface(parameters.get(parameterIndex))) {
+        if (parameterIndex >= parameters.size() || !hasNoParameterInItsMethod(parameters.get(parameterIndex))) {
             return false;
         }
         ClassFile owner = this.classFile;
@@ -2512,6 +2513,29 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             }
         }
         return true;
+    }
+
+    /**
+     * The cast is written with the erased type, which is raw: a lambda or a method reference which takes parameters
+     * could no more be typed ({@code (Function) String::trim} takes an Object), when the one of a functional
+     * interface which has no parameter ({@code Supplier}, {@code Callable}, {@code PrivilegedAction}) can.
+     */
+    private boolean hasNoParameterInItsMethod(String signature)
+    {
+        if (!isInterface(signature)) {
+            return false;
+        }
+        ClassFile type = ClassFileDeserializer.deserialize(this.loader, signature.substring(1, signature.length() - 1));
+        ConstantPool typeConstants = type.getConstantPool();
+        List<Method> abstractMethods = new ArrayList<>();
+        for (Method method : type.getMethods()) {
+            String name = method.getName(typeConstants);
+            if ((method.getAccessFlags() & Const.ACC_ABSTRACT) != 0
+                    && !"equals".equals(name) && !"hashCode".equals(name) && !"toString".equals(name)) {
+                abstractMethods.add(method);
+            }
+        }
+        return abstractMethods.size() == 1 && abstractMethods.get(0).getDescriptor(typeConstants).startsWith("()");
     }
 
     private boolean isInterface(String signature)
