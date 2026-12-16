@@ -423,7 +423,7 @@ public class GotoFactory implements InstructionFactory
         return result;
     }
 
-    private static boolean pushesAValue(int opcode)
+    static boolean pushesAValue(int opcode)
     {
         return opcode >= ACONST_NULL   && opcode <= SALOAD          // 1..53
             || opcode >= IASTORE       && opcode <= SASTORE         // 79..86
