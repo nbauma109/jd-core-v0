@@ -1883,11 +1883,12 @@ public final class ClassFileWriter
                 if ((mlb.getClassFile().getAccessFlags() & Const.ACC_INTERFACE) == 0) {
                     writeAccessMethod(method.getAccessFlags());
                 } else {
-                    if ((method.getAccessFlags() & Const.ACC_ABSTRACT) == 0) {
+                    // (a static method or a private one of an interface is not a default method)
+                    if ((method.getAccessFlags() & (Const.ACC_ABSTRACT|Const.ACC_STATIC|Const.ACC_PRIVATE)) == 0) {
                         this.printer.printKeyword(DEFAULT);
                         this.printer.print(' ');
                     }
-                    writeAccessMethod(method.getAccessFlags() & ~(Const.ACC_PUBLIC|Const.ACC_ABSTRACT|Const.ACC_STATIC));
+                    writeAccessMethod(method.getAccessFlags() & ~(Const.ACC_PUBLIC|Const.ACC_ABSTRACT));
                 }
                 SignatureWriter.writeMethodDeclaration(
                         keywords, this.loader, this.printer, this.referenceMap,

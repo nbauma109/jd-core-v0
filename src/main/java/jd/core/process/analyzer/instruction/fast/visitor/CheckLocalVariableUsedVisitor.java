@@ -19,6 +19,8 @@ package jd.core.process.analyzer.instruction.fast.visitor;
 import org.apache.bcel.Const;
 
 import java.util.List;
+import java.util.Set;
+import java.util.Collections;
 import java.util.function.Predicate;
 
 import jd.core.model.classfile.LocalVariable;
@@ -395,6 +397,16 @@ public final class CheckLocalVariableUsedVisitor
      */
     public static boolean checkVariableUsed(LocalVariables localVariables, LocalVariable variable, List<Instruction> instructions)
     {
+        return checkVariableUsed(localVariables, variable, instructions, Collections.emptySet());
+    }
+
+    /**
+     * @param definitions the instructions which stand for the declaration of a variable, though they are loads: the
+     *                    variable of an enhanced for
+     */
+    public static boolean checkVariableUsed(LocalVariables localVariables, LocalVariable variable, List<Instruction> instructions,
+            Set<Instruction> definitions)
+    {
         IndexInstruction[] first = new IndexInstruction[1];
         visit(ii -> {
             LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
@@ -405,7 +417,23 @@ public final class CheckLocalVariableUsedVisitor
             }
             return false;
         }, instructions);
-        return first[0] != null && !(first[0] instanceof StoreInstruction);
+        return first[0] != null && !(first[0] instanceof StoreInstruction) && !isDefinedBefore(localVariables, variable, first[0], definitions);
+    }
+
+    /** Whether a variable of the same name, in the same slot, is declared by an instruction of the definitions before the one */
+    private static boolean isDefinedBefore(LocalVariables localVariables, LocalVariable variable, IndexInstruction use,
+            Set<Instruction> definitions)
+    {
+        for (Instruction definition : definitions) {
+            LocalVariable declared = definition instanceof FastDeclaration declaration ? declaration.getLv()
+                    : definition instanceof IndexInstruction index
+                    ? localVariables.getLocalVariableWithIndexAndOffset(index.getIndex(), index.getOffset()) : null;
+            if (declared != null && declared != variable && declared.getNameIndex() == variable.getNameIndex()
+                    && declared.getIndex() == variable.getIndex() && definition.getOffset() <= use.getOffset()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static boolean visit(LocalVariables localVariables, int maxOffset, Instruction instruction)

@@ -838,6 +838,12 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                     this.printer.print(lineNumber, " ? ");
                 }
 
+                if (this.firstOffset <= this.previousOffset && nextOffset <= this.lastOffset
+                        && areDifferentNumericWrappers(tp.getValue1(), tp.getValue2())) {
+                    // 'b ? Double.valueOf(s) : Long.valueOf(s)' is a double: the byte code merges the two references
+                    this.printer.print(lineNumber, "(Number)");
+                }
+
                 lineNumber = visit(tp, tp.getValue1());
 
                 nextOffset = this.previousOffset + 1;
@@ -2613,6 +2619,30 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
     {
         char first = signature.charAt(0);
         return first == 'L' || first == '[' || first == 'T';
+    }
+
+    private static final Set<String> NUMERIC_WRAPPERS = Set.of("Ljava/lang/Byte;", "Ljava/lang/Short;", "Ljava/lang/Integer;",
+            "Ljava/lang/Long;", "Ljava/lang/Float;", "Ljava/lang/Double;");
+
+    /**
+     * Two operands of a conditional operator which are wrappers of two numeric types are unboxed, and the result has
+     * the type of the widest: the byte code of the operator which keeps the references has a cast in the source.
+     */
+    private boolean areDifferentNumericWrappers(Instruction value1, Instruction value2)
+    {
+        String signature1 = returnedSignatureOf(value1);
+        String signature2 = returnedSignatureOf(value2);
+        return signature1 != null && signature2 != null && !signature1.equals(signature2)
+                && NUMERIC_WRAPPERS.contains(signature1) && NUMERIC_WRAPPERS.contains(signature2);
+    }
+
+    private String returnedSignatureOf(Instruction instruction)
+    {
+        try {
+            return instruction.getReturnedSignature(this.classFile, this.localVariables);
+        } catch (UnsupportedOperationException ignored) {
+            return null;
+        }
     }
 
     private boolean isNameOfALocalVariable(String name)

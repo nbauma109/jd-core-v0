@@ -33,6 +33,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -374,6 +375,17 @@ public final class FastInstructionListBuilder {
     }
 
     /**
+     * A variable of the same name and type which is visible is the one: another slot does not make another variable of
+     * what Java does not allow to declare again.
+     */
+    private static boolean isAlreadyDeclared(FastDeclaration declaration, Set<FastDeclaration> visibleDeclarations)
+    {
+        return visibleDeclarations.stream().anyMatch(visible ->
+                visible.getLv().getNameIndex() == declaration.getLv().getNameIndex()
+                && visible.getLv().getSignatureIndex() == declaration.getLv().getSignatureIndex());
+    }
+
+    /**
      * Remove re-declarations of unassigned local variables
      * Convert re-declarations of assigned local variables into assignments
      * Attempt to manage a simplified scope of local variables.
@@ -387,7 +399,7 @@ public final class FastInstructionListBuilder {
         for (int i = 0; i < instructions.size(); i++) {
             instruction = instructions.get(i);
             if (instruction instanceof FastDeclaration declaration) {
-                if (insideDeclarations.contains(declaration) || outsideDeclarations.contains(declaration)) {
+                if (isAlreadyDeclared(declaration, insideDeclarations) || isAlreadyDeclared(declaration, outsideDeclarations)) {
                     if (declaration.getInstruction() == null) {
                         // remove re-declaration if no assignment
                         instructions.remove(i);
@@ -471,6 +483,9 @@ public final class FastInstructionListBuilder {
         }
         if (instruction instanceof FastList fastList) {
             return Collections.singletonList(fastList.getInstructions());
+        }
+        if (instruction instanceof FastSwitch fastSwitch) {
+            return Arrays.stream(fastSwitch.getPairs()).map(FastSwitch.Pair::getInstructions).toList();
         }
         return Collections.emptyList();
     }
@@ -1942,7 +1957,7 @@ public final class FastInstructionListBuilder {
                     LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(li.getIndex(), li.getOffset());
                     FastDeclaration fastDeclaration = new FastDeclaration(lv.getStartPc(),
                             Instruction.UNKNOWN_LINE_NUMBER, lv, null);
-                    insertNewDeclaration(localVariables, list, i, fastDeclaration, true, outerDeclarations);
+                    declareInTheListWhichHoldsTheVariable(localVariables, list, i, lv, fastDeclaration, outerDeclarations);
                 }
                 SearchInstructionByTypeVisitor<StoreInstruction> siVisitor = new SearchInstructionByTypeVisitor<>(
                     StoreInstruction.class, si -> {
@@ -1955,7 +1970,7 @@ public final class FastInstructionListBuilder {
                     LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(si.getIndex(), si.getOffset());
                     FastDeclaration fastDeclaration = new FastDeclaration(lv.getStartPc(),
                             Instruction.UNKNOWN_LINE_NUMBER, lv, null);
-                    insertNewDeclaration(localVariables, list, i, fastDeclaration, true, outerDeclarations);
+                    declareInTheListWhichHoldsTheVariable(localVariables, list, i, lv, fastDeclaration, outerDeclarations);
                 }
                 next = i + 1;
             }
@@ -1997,11 +2012,113 @@ public final class FastInstructionListBuilder {
                     }
                     FastDeclaration fastDeclaration = new FastDeclaration(lv.getStartPc(),
                             Instruction.UNKNOWN_LINE_NUMBER, lv, null);
-                    insertNewDeclaration(localVariables, list, -1, fastDeclaration, addDeclarations, outerDeclarations);
+                    insertNewDeclaration(localVariables, addDeclarations ? listWhichHoldsTheVariable(list, localVariables, lv) : list,
+                            -1, fastDeclaration, addDeclarations, outerDeclarations);
                 }
             }
         }
         return outerDeclarations;
+    }
+
+    /**
+     * The compiler gives the variable of a loop a range which goes a little further than the instructions of the body,
+     * which makes it undeclared in it: it is declared in the body, where it is not read after the loop, and not before
+     * the loop, where another variable of the same name, in the loops which follow, could not be declared.
+     *
+     * @return the body of the loop which holds the variable, the one of the loop it holds, or the list
+     */
+    private static List<Instruction> listWhichHoldsTheVariable(
+            List<Instruction> list, LocalVariables localVariables, LocalVariable lv)
+    {
+        List<Instruction> holder = list;
+        while (true) {
+            // (the offset of a loop is the one of its end: it is the first instruction which ends after the start of the variable)
+            int index = -1;
+            for (int i = 0; i < holder.size() && index == -1; i++) {
+                if (holder.get(i).getOffset() >= lv.getStartPc()) {
+                    index = i;
+                }
+            }
+            if (index == -1 || !isLoop(holder.get(index))
+                    || CheckLocalVariableUsedVisitor.checkVariableUsed(localVariables, lv, holder.subList(index + 1, holder.size()),
+                            variablesOfEnhancedFors(holder.subList(index + 1, holder.size())))) {
+                return holder;
+            }
+            if (isUsedOutsideOfTheBody(localVariables, lv, holder.get(index))) {
+                return holder;
+            }
+            List<Instruction> body = null;
+            for (List<Instruction> block : getBlocks(holder.get(index))) {
+                if (block != null && !block.isEmpty() && block.get(0).getOffset() <= lv.getStartPc()) {
+                    body = block;
+                }
+            }
+            if (body == null) {
+                return holder;
+            }
+            holder = body;
+        }
+    }
+
+    private static void declareInTheListWhichHoldsTheVariable(LocalVariables localVariables, List<Instruction> list,
+            int index, LocalVariable lv, FastDeclaration fastDeclaration, Set<FastDeclaration> outerDeclarations)
+    {
+        List<Instruction> holder = listWhichHoldsTheVariable(list, localVariables, lv);
+        if (holder == list) {
+            insertNewDeclaration(localVariables, list, index, fastDeclaration, true, outerDeclarations);
+        } else {
+            insertNewDeclaration(localVariables, holder, -1, fastDeclaration, true, outerDeclarations);
+        }
+    }
+
+    /** The variables of the enhanced for loops: they are declared by the loop, though they are written as loads */
+    private static Set<Instruction> variablesOfEnhancedFors(List<Instruction> instructions)
+    {
+        Set<Instruction> variables = Collections.newSetFromMap(new IdentityHashMap<>());
+        collectVariablesOfEnhancedFors(instructions, variables);
+        return variables;
+    }
+
+    private static void collectVariablesOfEnhancedFors(List<Instruction> instructions, Set<Instruction> variables)
+    {
+        if (instructions == null) {
+            return;
+        }
+        for (Instruction instruction : instructions) {
+            if (instruction instanceof FastForEach forEach) {
+                variables.add(forEach.getVariable());
+            }
+            for (List<Instruction> block : getBlocks(instruction)) {
+                collectVariablesOfEnhancedFors(block, variables);
+            }
+        }
+    }
+
+    /** Whether the variable is used by what is not the body of the loop: the test, the initialization, the increment */
+    private static boolean isUsedOutsideOfTheBody(LocalVariables localVariables, LocalVariable lv, Instruction loop)
+    {
+        List<Instruction> parts = new ArrayList<>();
+        if (loop instanceof FastFor fastFor) {
+            parts.add(fastFor.getInit());
+            parts.add(fastFor.getInc());
+        }
+        if (loop instanceof FastTestList fastTestList) {
+            parts.add(fastTestList.getTest());
+        }
+        if (loop instanceof FastForEach forEach) {
+            parts.add(forEach.getValues());
+        }
+        parts.removeIf(Objects::isNull);
+        return CheckLocalVariableUsedVisitor.visit(ii -> {
+            LocalVariable used = localVariables.getLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
+            return used != null && used.getNameIndex() == lv.getNameIndex() && used.getIndex() == lv.getIndex();
+        }, parts);
+    }
+
+    private static boolean isLoop(Instruction instruction)
+    {
+        int opcode = instruction.getOpcode();
+        return opcode >= FastConstants.WHILE && opcode <= FastConstants.FOREACH;
     }
 
     private static void insertNewDeclaration(LocalVariables localVariables,

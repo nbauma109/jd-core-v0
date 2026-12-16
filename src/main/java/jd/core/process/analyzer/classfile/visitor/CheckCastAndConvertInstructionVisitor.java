@@ -34,10 +34,12 @@ import org.jd.core.v1.model.javasyntax.type.WildcardTypeArgument;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker.MethodTypes;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
+import jd.core.process.deserializer.ClassFileDeserializer;
 import jd.core.model.classfile.Field;
 import jd.core.model.classfile.LocalVariable;
 import jd.core.model.classfile.LocalVariables;
@@ -347,6 +349,104 @@ public final class CheckCastAndConvertInstructionVisitor
         }
     }
 
+    /**
+     * The call returns a type variable of the type of the value which it is made on, and this value has a wildcard in
+     * the place of the type variable: the type of the result is a capture of the wildcard, not the type variable of the
+     * same name of the method which returns it. The cast is not in the byte code, as the type variable is erased.
+     */
+    private static boolean isResultOfAWildcard(ClassFile classFile, LocalVariables localVariables, Instruction valueref)
+    {
+        if (!(valueref instanceof InvokeNoStaticInstruction invoke)) {
+            return false;
+        }
+        String result = valueref.getReturnedSignature(classFile, localVariables);
+        if (result != null && result.indexOf('^') != -1) {
+            // 'TT;^TE;': the exceptions which the method throws follow its result
+            result = result.substring(0, result.indexOf('^'));
+        }
+        String receiver = invoke.getObjectref().getReturnedSignature(classFile, localVariables);
+        if (result == null || receiver == null || result.charAt(0) != 'T' || receiver.charAt(0) != 'L') {
+            return false;
+        }
+        ConstantPool constants = classFile.getConstantPool();
+        String owner = constants.getConstantClassName(constants.getConstantMethodref(invoke.getIndex()).getClassIndex());
+        int start = receiver.indexOf('<');
+        if (start == -1 || !receiver.substring(1, start).equals(owner)) {
+            return false;
+        }
+        ClassFile ownerClass = ClassFileDeserializer.deserialize(classFile.getLoader(), owner);
+        Signature ownerSignature = ownerClass == null ? null : ownerClass.getAttributeSignature();
+        if (ownerSignature == null) {
+            return false;
+        }
+        int position = typeParameterNames(ownerSignature.getSignature()).indexOf(result.substring(1, result.length() - 1));
+        List<String> arguments = typeArguments(receiver.substring(start + 1));
+        // (a wildcard which has an upper bound, '? extends T', gives a result which is a T)
+        return position >= 0 && position < arguments.size() && "*-".indexOf(arguments.get(position).charAt(0)) != -1;
+    }
+
+    /** 'Ljava/util/Map<TK;TV;>;' gives 'TK;', 'TV;' */
+    private static List<String> typeArguments(String signature)
+    {
+        List<String> arguments = new ArrayList<>();
+        int index = 0;
+        while (index < signature.length() && signature.charAt(index) != '>') {
+            int end = index;
+            while ("+-".indexOf(signature.charAt(end)) != -1) {
+                end++;
+            }
+            end = signature.charAt(end) == '*' ? end + 1 : endOfType(signature, end);
+            arguments.add(signature.substring(index, end));
+            index = end;
+        }
+        return arguments;
+    }
+
+    /** '<K:Ljava/lang/Object;V::Ljava/lang/Comparable<TV;>;>Ljava/lang/Object;' gives 'K', 'V' */
+    private static List<String> typeParameterNames(String signature)
+    {
+        List<String> names = new ArrayList<>();
+        if (signature.isEmpty() || signature.charAt(0) != '<') {
+            return names;
+        }
+        int index = 1;
+        while (signature.charAt(index) != '>') {
+            int colon = signature.indexOf(':', index);
+            names.add(signature.substring(index, colon));
+            index = colon;
+            // the bounds: ':' followed by a type, or by nothing when the class bound is missing
+            while (signature.charAt(index) == ':') {
+                index++;
+                if (signature.charAt(index) != ':') {
+                    index = endOfType(signature, index);
+                }
+            }
+        }
+        return names;
+    }
+
+    /** The index after the type which starts at the index: 'TT;', 'Ljava/util/List<TT;>;', '[I' */
+    private static int endOfType(String signature, int start)
+    {
+        int index = start;
+        while (signature.charAt(index) == '[') {
+            index++;
+        }
+        if (signature.charAt(index) != 'L' && signature.charAt(index) != 'T') {
+            return index + 1;
+        }
+        int depth = 0;
+        while (depth > 0 || signature.charAt(index) != ';') {
+            if (signature.charAt(index) == '<') {
+                depth++;
+            } else if (signature.charAt(index) == '>') {
+                depth--;
+            }
+            index++;
+        }
+        return index + 1;
+    }
+
     public static void addOrUpdateCast(
             LocalVariables localVariables, ClassFile classFile,
             ValuerefAttribute valuerefAttribute, int descriptorIndex) {
@@ -373,7 +473,7 @@ public final class CheckCastAndConvertInstructionVisitor
         } else if (expressionSignature != null) {
             Type expressionType = typeMaker.makeFromSignature(expressionSignature);
             if (receiverType.isGenericType()
-                && (!expressionType.isGenericType() ||
+                && (!expressionType.isGenericType() || isResultOfAWildcard(classFile, localVariables, valueref) ||
                         valueref instanceof ALoad && !expressionType.equals(receiverType))) {
                 valuerefAttribute.setValueref(new CheckCast(
                         Const.CHECKCAST, valuerefAttribute.getOffset(),

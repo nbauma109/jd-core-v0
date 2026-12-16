@@ -129,6 +129,33 @@ public class DecompiledBehaviourTest extends AbstractTestCase {
         }
     }
 
+    @Test
+    public void conditionalOfDifferentWrappersKeepsItsType() throws Exception {
+        Class<?> decompiled = decompileCompileAndLoad(ConditionalOfDifferentWrappers.class);
+
+        for (String value : new String[] { "12", "1.5", "0" }) {
+            Object expected = method(ConditionalOfDifferentWrappers.class, "number").invoke(null, value);
+            Object rebuilt = method(decompiled, "number").invoke(null, value);
+            assertEquals(value, expected.getClass(), rebuilt.getClass());
+            assertEquals(value, expected, rebuilt);
+        }
+    }
+
+    @Test
+    public void conditionalWithALambdaKeepsItsTest() throws Exception {
+        Class<?> decompiled = decompileCompileAndLoad(ConditionalWithALambda.class);
+        java.util.function.BiFunction<String, Boolean, String> given = (name, required) -> "given " + name;
+
+        for (java.util.function.BiFunction<String, Boolean, String> function : java.util.Arrays.<java.util.function.BiFunction<String, Boolean, String>>asList(given, null)) {
+            Object original = ConditionalWithALambda.create(function);
+            Object rebuilt = method(decompiled, "create").invoke(null, function);
+            for (boolean required : new boolean[] { true, false }) {
+                assertEquals(String.valueOf(function), method(ConditionalWithALambda.class, "format").invoke(original, "name", required),
+                        method(decompiled, "format").invoke(rebuilt, "name", required));
+            }
+        }
+    }
+
     private static Method method(Class<?> type, String name) {
         for (Method method : type.getDeclaredMethods()) {
             if (method.getName().equals(name)) {
