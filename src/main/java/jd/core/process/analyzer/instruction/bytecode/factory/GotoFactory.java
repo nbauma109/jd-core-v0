@@ -60,7 +60,6 @@ import jd.core.model.instruction.bytecode.instruction.Switch;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.TernaryOpStore;
 import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
-import jd.core.process.analyzer.util.InstructionOffsets;
 import jd.core.process.analyzer.util.EcjStringSwitchUtil;
 
 public class GotoFactory implements InstructionFactory
@@ -124,9 +123,12 @@ public class GotoFactory implements InstructionFactory
         return lastOpcode == Const.ATHROW;
     }
 
-    private static int followingOffset(byte[] code, int pos)
+    static int followingOffset(byte[] code, int pos)
     {
-        return InstructionOffsets.next(code, pos);
+        int next = ByteCodeUtil.nextInstructionOffset(code, pos);
+
+        // For a wide instruction, the offset of its last byte is returned
+        return (code[pos] & 255) == Const.WIDE ? next + 1 : next;
     }
 
     /**
@@ -400,7 +402,7 @@ public class GotoFactory implements InstructionFactory
         return opcode == Const.BIPUSH || opcode == Const.ISTORE ? 2 : 1;
     }
 
-    private static int search2ndValueOffset(
+    static int search2ndValueOffset(
             byte[] code, int offset, int jumpOffset)
     {
         int result = offset;
@@ -410,56 +412,55 @@ public class GotoFactory implements InstructionFactory
             int opcode = code[offset] & 255;
             // on retient l'offset de la derniere opération placant une
             // information sur la pile.
-            if (opcode >= ACONST_NULL   && opcode <= SALOAD          // 1..53
-             || opcode >= IASTORE       && opcode <= SASTORE         // 79..86
-             || opcode >= DUP           && opcode <= DCMPG           // 89..152
-             || opcode == GETSTATIC                                  // 178
-             || opcode == GETFIELD                                   // 180
-             || opcode >= INVOKEVIRTUAL && opcode <= Const.INVOKEDYNAMIC // 182..186
-             || opcode >= NEW           && opcode <= ARRAYLENGTH     // 187..190
-             || opcode >= CHECKCAST     && opcode <= INSTANCEOF      // 192..193
-             || opcode >= WIDE          && opcode <= MULTIANEWARRAY  // 196..197
-             || opcode >= ICONST        && opcode <= DCONST          // 256..259
-             || opcode == DUPLOAD                                    // 263
-             || opcode >= ASSIGNMENT    && opcode <= LOAD            // 265..268
-             || opcode >= EXCEPTIONLOAD && opcode <= ARRAYLOAD       // 270..271
-             || opcode >= INVOKENEW     && opcode <= POSTINC         // 274..278
-             || opcode == OUTERTHIS                                  // 285
-            )
+            if (pushesAValue(opcode))
             {
-                if (opcode == Const.DUP_X1)
-                {
-                    result = offset - 1;
-                } else
-                {
-                    result = offset;
-                }
+                result = opcode == Const.DUP_X1 ? offset - 1 : offset;
             }
 
-            int nbOfOperands = Const.getNoOfOperands(opcode);
-
-            switch (nbOfOperands)
-            {
-            case Const.UNPREDICTABLE:
-                switch (opcode)
-                {
-                case Const.TABLESWITCH, Const.LOOKUPSWITCH, Const.WIDE:
-                    // (the offset of the last byte: the one of the next instruction follows)
-                    offset = InstructionOffsets.last(code, offset);
-                    break;
-                default:
-                    break;
-                }
-                break;
-            case Const.UNDEFINED:
-                break;
-            default:
-                offset += nbOfOperands;
-            }
-
-            ++offset;
+            offset = lastByteOfInstruction(code, offset, opcode) + 1;
         }
 
         return result;
+    }
+
+    /** The first and the last opcode of the instructions which push a value, of the byte code and of the decompiler. */
+    private static final int[][] PUSHING_OPCODE_RANGES = {
+        {ACONST_NULL, SALOAD},          // 1..53
+        {IASTORE, SASTORE},             // 79..86
+        {DUP, DCMPG},                   // 89..152
+        {GETSTATIC, GETSTATIC},         // 178
+        {GETFIELD, GETFIELD},           // 180
+        {INVOKEVIRTUAL, Const.INVOKEDYNAMIC}, // 182..186
+        {NEW, ARRAYLENGTH},             // 187..190
+        {CHECKCAST, INSTANCEOF},        // 192..193
+        {WIDE, MULTIANEWARRAY},         // 196..197
+        {ICONST, DCONST},               // 256..259
+        {DUPLOAD, DUPLOAD},             // 263
+        {ASSIGNMENT, LOAD},             // 265..268
+        {EXCEPTIONLOAD, ARRAYLOAD},     // 270..271
+        {INVOKENEW, POSTINC},           // 274..278
+        {OUTERTHIS, OUTERTHIS}          // 285
+    };
+
+    static boolean pushesAValue(int opcode)
+    {
+        for (int[] range : PUSHING_OPCODE_RANGES) {
+            if (opcode >= range[0] && opcode <= range[1]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The offset of the last byte of the instruction: the one of the next instruction follows. */
+    private static int lastByteOfInstruction(byte[] code, int offset, int opcode)
+    {
+        return switch (opcode)
+        {
+            case Const.TABLESWITCH -> ByteCodeUtil.nextTableSwitchOffset(code, offset) - 1;
+            case Const.LOOKUPSWITCH -> ByteCodeUtil.nextLookupSwitchOffset(code, offset) - 1;
+            case Const.WIDE -> ByteCodeUtil.nextWideOffset(code, offset);
+            default -> Math.max(offset, offset + Const.getNoOfOperands(opcode));
+        };
     }
 }
