@@ -1,7 +1,5 @@
 package jd.core.test;
 
-import java.util.concurrent.TimeUnit;
-
 public class SynchronizedDeclaration implements Runnable {
 
     private boolean stopped;
@@ -12,18 +10,17 @@ public class SynchronizedDeclaration implements Runnable {
         long startTimeMillis = System.currentTimeMillis();
         boolean isWaiting;
         synchronized (this) {
-            long timeoutMillis = TimeUnit.MILLISECONDS.toMillis(timeout);
-            long timeLeftMillis = timeoutMillis - (System.currentTimeMillis() - startTimeMillis);
+            long timeLeftMillis = timeout - (System.currentTimeMillis() - startTimeMillis);
             isWaiting = timeLeftMillis > 0;
-            while (!stopped && isWaiting) {
+            do {
                 try {
                     wait(timeLeftMillis);
                 } catch (InterruptedException e) {
                     // ignored
                 }
-                timeLeftMillis = timeoutMillis - (System.currentTimeMillis() - startTimeMillis);
+                timeLeftMillis = timeout - (System.currentTimeMillis() - startTimeMillis);
                 isWaiting = timeLeftMillis > 0;
-            }
+            } while (!stopped && isWaiting);
         }
         if (!isWaiting) {
             System.out.println("timeout");
