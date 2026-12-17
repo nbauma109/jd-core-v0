@@ -1804,7 +1804,8 @@ public final class FastInstructionListBuilder {
                 FastSynchronized fs = (FastSynchronized) instruction;
                 tmpBeforeListOffset = index > 0 ? list.get(index - 1).getOffset() : beforeListOffset;
 
-                // A variable which is read after the block is declared before it (javac splits its range in two)
+                joinRangesSplitBySynchronized(localVariables, fs, list.subList(index + 1, list.size()));
+                // (the stores of a static initializer are declared wherever they are, whatever the range of the variable)
                 Set<FastDeclaration> synchronizedDeclarations = analyzeList(classFile, method, fs.getInstructions(),
                         localVariables, offsetLabelSet, beforeLoopEntryOffset, loopEntryOffset, afterBodyLoopOffset,
                         tmpBeforeListOffset, afterListOffset, breakOffset, returnOffset, false);
@@ -1819,6 +1820,41 @@ public final class FastInstructionListBuilder {
             }
 
             afterListOffset = instruction.getOffset();
+        }
+    }
+
+    /**
+     * javac gives two ranges to a variable which is assigned in a 'synchronized' block and read after it: one in the
+     * block, and one which starts where the statement jumps to when it completes. They are one variable, declared
+     * before the block, when the second is read: the first range goes on to the end of the second (an old compiler
+     * also gives a range to a variable which is not read after the block).
+     */
+    private static void joinRangesSplitBySynchronized(
+            LocalVariables localVariables, FastSynchronized fs, List<Instruction> following)
+    {
+        List<Instruction> body = fs.getInstructions();
+        if (localVariables == null || body.isEmpty()) {
+            return;
+        }
+        int first = body.get(0).getOffset();
+        int last = body.get(body.size() - 1).getOffset();
+        for (int i = 0; i < localVariables.size(); i++) {
+            LocalVariable inside = localVariables.getLocalVariableAt(i);
+            if (inside.getStartPc() < first || inside.getStartPc() > last) {
+                continue;
+            }
+            for (int j = 0; j < localVariables.size(); j++) {
+                LocalVariable after = localVariables.getLocalVariableAt(j);
+                if (after != inside && after.getIndex() == inside.getIndex()
+                        && after.getNameIndex() == inside.getNameIndex()
+                        && after.getSignatureIndex() == inside.getSignatureIndex()
+                        && after.getStartPc() == fs.getJumpOffset()
+                        && CheckLocalVariableUsedVisitor.checkVariableUsed(localVariables, after, following)) {
+                    inside.setLength(after.getStartPc() + after.getLength() - inside.getStartPc());
+                    after.setDeclarationFlag(DECLARED);
+                    break;
+                }
+            }
         }
     }
 
