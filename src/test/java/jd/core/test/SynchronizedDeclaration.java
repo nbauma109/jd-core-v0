@@ -12,7 +12,7 @@ public class SynchronizedDeclaration implements Runnable {
         synchronized (this) {
             long timeLeftMillis = timeout - (System.currentTimeMillis() - startTimeMillis);
             isWaiting = timeLeftMillis > 0;
-            do {
+            while (!stopped && isWaiting) {
                 try {
                     wait(timeLeftMillis);
                 } catch (InterruptedException e) {
@@ -20,7 +20,7 @@ public class SynchronizedDeclaration implements Runnable {
                 }
                 timeLeftMillis = timeout - (System.currentTimeMillis() - startTimeMillis);
                 isWaiting = timeLeftMillis > 0;
-            } while (!stopped && isWaiting);
+            }
         }
         if (!isWaiting) {
             System.out.println("timeout");

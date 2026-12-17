@@ -53,7 +53,7 @@ public final class ReleaseApi {
         }
         ClassInRelease classInRelease = CLASSES_IN_RELEASE.computeIfAbsent(release + ":" + internalClassName,
                 key -> read(internalClassName, release));
-        return !classInRelease.knownByCtSym() ? true : classInRelease.methods().contains(name + descriptor);
+        return !classInRelease.knownByCtSym() || classInRelease.methods().contains(name + descriptor);
     }
 
     private static ClassInRelease read(String internalClassName, int release) {
