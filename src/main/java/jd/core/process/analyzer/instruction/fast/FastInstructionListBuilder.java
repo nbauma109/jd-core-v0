@@ -1804,9 +1804,11 @@ public final class FastInstructionListBuilder {
                 FastSynchronized fs = (FastSynchronized) instruction;
                 tmpBeforeListOffset = index > 0 ? list.get(index - 1).getOffset() : beforeListOffset;
 
-                analyzeList(classFile, method, fs.getInstructions(), localVariables, offsetLabelSet, beforeLoopEntryOffset,
-                        loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset, afterListOffset, breakOffset,
-                        returnOffset);
+                // A variable which is read after the block is declared before it (javac splits its range in two)
+                Set<FastDeclaration> synchronizedDeclarations = analyzeList(classFile, method, fs.getInstructions(),
+                        localVariables, offsetLabelSet, beforeLoopEntryOffset, loopEntryOffset, afterBodyLoopOffset,
+                        tmpBeforeListOffset, afterListOffset, breakOffset, returnOffset, false);
+                declareOuterVariables(list, fs.getInstructions(), localVariables, index, synchronizedDeclarations);
                 break;
             case Const.MONITORENTER,
                  Const.MONITOREXIT:
