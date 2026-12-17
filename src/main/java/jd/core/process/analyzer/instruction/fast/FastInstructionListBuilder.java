@@ -1805,9 +1805,11 @@ public final class FastInstructionListBuilder {
                 tmpBeforeListOffset = index > 0 ? list.get(index - 1).getOffset() : beforeListOffset;
 
                 joinRangesSplitBySynchronized(localVariables, fs, list.subList(index + 1, list.size()));
-                analyzeList(classFile, method, fs.getInstructions(), localVariables, offsetLabelSet, beforeLoopEntryOffset,
-                        loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset, afterListOffset, breakOffset,
-                        returnOffset);
+                // (the stores of a static initializer are declared wherever they are, whatever the range of the variable)
+                Set<FastDeclaration> synchronizedDeclarations = analyzeList(classFile, method, fs.getInstructions(),
+                        localVariables, offsetLabelSet, beforeLoopEntryOffset, loopEntryOffset, afterBodyLoopOffset,
+                        tmpBeforeListOffset, afterListOffset, breakOffset, returnOffset, false);
+                declareOuterVariables(list, fs.getInstructions(), localVariables, index, synchronizedDeclarations);
                 break;
             case Const.MONITORENTER,
                  Const.MONITOREXIT:
