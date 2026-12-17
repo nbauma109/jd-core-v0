@@ -24,7 +24,8 @@ public abstract class CastAroundLambdaArgument<T, S extends BaseStream<T, S>, B 
     }
 
     /** The returned call is cast to the type variable (its receiver is raw), and its arguments are lambdas */
-    @SuppressWarnings("unchecked")
+    // (java:S1612: the shape under test is the lambda, not the method reference)
+    @SuppressWarnings({ "unchecked", "java:S1612" })
     public <R> R collect(Supplier<R> supplier, BiConsumer<R, ? super T> accumulator, BiConsumer<R, R> combiner) {
         return ((Stream<T>) unwrap()).collect(() -> supplier.get(), (r, t) -> accept(accumulator, r, t),
                 (r, u) -> accept(combiner, r, u));
