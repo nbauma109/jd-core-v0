@@ -764,12 +764,34 @@ public class ClassFile extends Base
 
     public Method findMethodInSuperClassAndInterfaces(String methodName, String methodDescriptor)
     {
-        for (ClassFile classFile : superClassAndInterfaces.values()) {
-            Method method = classFile.getMethod(methodName, methodDescriptor);
-            if (method != null) {
-                return method;
-            }
+        ClassFile declaring = findSuperClassOrInterfaceDeclaring(methodName, methodDescriptor);
+        return declaring == null ? null : declaring.getMethod(methodName, methodDescriptor);
+    }
 
+    /** @return this class file, or the super class or the interface which declares the method, null if none does */
+    public ClassFile findOwnerOf(Method method)
+    {
+        for (Method declared : methods) {
+            if (declared == method) {
+                return this;
+            }
+        }
+        for (ClassFile classFile : superClassAndInterfaces.values()) {
+            ClassFile owner = classFile.findOwnerOf(method);
+            if (owner != null) {
+                return owner;
+            }
+        }
+        return null;
+    }
+
+    /** @return the super class or the interface which declares the method */
+    public ClassFile findSuperClassOrInterfaceDeclaring(String methodName, String methodDescriptor)
+    {
+        for (ClassFile classFile : superClassAndInterfaces.values()) {
+            if (classFile.getMethod(methodName, methodDescriptor) != null) {
+                return classFile;
+            }
         }
         return null;
     }

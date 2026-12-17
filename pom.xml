@@ -260,6 +260,20 @@
       </exclusions>
     </dependency>
     <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-exec</artifactId>
+      <version>1.6.0</version>
+      <scope>test</scope>
+      <!-- Only the jar is needed (the pipeline decompiles it, and Dependabot bumps it): the dependencies of the library
+           must not change the classes which the other tests decompile -->
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
       <groupId>commons-logging</groupId>
       <artifactId>commons-logging</artifactId>
       <version>1.4.0</version>
@@ -298,6 +312,20 @@
       <artifactId>org.eclipse.jdt.core</artifactId>
       <version>3.36.0</version>
       <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-compress</artifactId>
+      <version>1.28.0</version>
+      <scope>test</scope>
+      <!-- The pipeline reads the permissions of the files of the archives of the libraries (the scripts of their tests
+           must stay executable): its dependencies must not change the classes which the other tests decompile -->
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>junit</groupId>

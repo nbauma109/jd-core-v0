@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,11 +22,11 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.commons.io.FileUtils;
 import org.junit.Test;
 import org.w3c.dom.Document;
@@ -82,6 +83,13 @@ public class JarFileToJavaSourceTest {
         String version = pomVersion("commons-cli", "commons-cli");
         test("https://github.com/apache/commons-cli", "commons-cli", "rel/commons-cli-" + version,
                 "commons-cli", "commons-cli", version);
+    }
+
+    @Test
+    public void testCommonsExec() throws Exception {
+        String version = pomVersion("org.apache.commons", "commons-exec");
+        test("https://github.com/apache/commons-exec", "commons-exec", "rel/commons-exec-" + version,
+                "org.apache.commons", "commons-exec", version);
     }
 
     private void test(String repo, String repoName, String tag, String groupId, String artifactId, String version)
@@ -183,24 +191,38 @@ public class JarFileToJavaSourceTest {
         URL url = new URL(repo + "/archive/refs/tags/" + tag + ".zip");
 
         // The name of the root folder of the archive is the one of the first entry: GitHub does not always name it after the tag
-        try (InputStream in = openWithRetries(url); ZipInputStream zin = new ZipInputStream(in)) {
+        // (the archive is read from a file: only its central directory holds the permissions of the files, which the
+        // scripts of the tests of the libraries need to be executable)
+        Path archive = Files.createTempFile("repository", ".zip");
+        try (InputStream in = openWithRetries(url)) {
+            Files.copy(in, archive, StandardCopyOption.REPLACE_EXISTING);
             Path root = repoDir.toPath().toAbsolutePath().normalize();
-            ZipEntry entry;
-            while ((entry = zin.getNextEntry()) != null) {
-                Path file = root.resolve(entry.getName()).normalize();
-                if (!file.startsWith(root)) {
-                    throw new IOException("Entry outside of the target directory: " + entry.getName());
-                }
-                if (projectDir == null) {
-                    projectDir = root.resolve(entry.getName().split("/")[0]).toFile();
-                }
-                if (entry.isDirectory()) {
-                    Files.createDirectories(file);
-                } else {
-                    Files.createDirectories(file.getParent());
-                    Files.copy(zin, file, StandardCopyOption.REPLACE_EXISTING);
+            try (ZipFile zipFile = ZipFile.builder().setPath(archive).get()) {
+                Enumeration<ZipArchiveEntry> entries = zipFile.getEntries();
+                while (entries.hasMoreElements()) {
+                    ZipArchiveEntry entry = entries.nextElement();
+                    Path file = root.resolve(entry.getName()).normalize();
+                    if (!file.startsWith(root)) {
+                        throw new IOException("Entry outside of the target directory: " + entry.getName());
+                    }
+                    if (projectDir == null) {
+                        projectDir = root.resolve(entry.getName().split("/")[0]).toFile();
+                    }
+                    if (entry.isDirectory()) {
+                        Files.createDirectories(file);
+                    } else {
+                        Files.createDirectories(file.getParent());
+                        try (InputStream content = zipFile.getInputStream(entry)) {
+                            Files.copy(content, file, StandardCopyOption.REPLACE_EXISTING);
+                        }
+                        if ((entry.getUnixMode() & 0100) != 0) {
+                            file.toFile().setExecutable(true, false);
+                        }
+                    }
                 }
             }
+        } finally {
+            Files.deleteIfExists(archive);
         }
         return projectDir;
     }

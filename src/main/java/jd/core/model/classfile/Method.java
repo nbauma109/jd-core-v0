@@ -41,6 +41,7 @@ import java.util.stream.Stream;
 
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.LambdaInstruction;
+import jd.core.util.ReleaseApi;
 
 public class Method extends Base implements SignatureInfo
 {
@@ -317,12 +318,35 @@ public class Method extends Base implements SignatureInfo
          && (getAccessFlags() & (Const.ACC_PRIVATE|Const.ACC_ABSTRACT|Const.ACC_STATIC)) == 0) {
             String name = getName(cp);
             String descriptor = getDescriptor(cp);
-            Method overridenMethod = classFile.findMethodInSuperClassAndInterfaces(name, descriptor);
-            if (overridenMethod != null && canOverride(overridenMethod)) {
+            ClassFile declaring = classFile.findSuperClassOrInterfaceDeclaring(name, descriptor);
+            Method overridden = declaring == null ? null : declaring.getMethod(name, descriptor);
+            if (overridden != null && canOverride(overridden)
+                    && existsInTheReleaseOf(classFile, declaring.findOwnerOf(overridden), overridden)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * The decompiler loads the classes of the running JDK: a method of the JDK which is newer than the class does not
+     * exist for its compiler, which then rejects the '@Override' ('javac --release').
+     */
+    private static boolean existsInTheReleaseOf(ClassFile classFile, ClassFile declaring, Method overridden) {
+        if (declaring == null) {
+            return true;
+        }
+        // (the major version 52 is the release 8)
+        int release = classFile.getMajorVersion() - 44;
+        return declaring.getMajorVersion() <= classFile.getMajorVersion()
+                || ReleaseApi.hasMethod(internalNameOf(declaring), overridden.getName(declaring.getConstantPool()),
+                        overridden.getDescriptor(declaring.getConstantPool()), release);
+    }
+
+    /** The internal class name of a class file is a signature: 'Ljava/io/ByteArrayOutputStream;' */
+    private static String internalNameOf(ClassFile classFile) {
+        String signature = classFile.getInternalClassName();
+        return signature.substring(1, signature.length() - 1);
     }
 
     private boolean canOverride(Method inherited) {
