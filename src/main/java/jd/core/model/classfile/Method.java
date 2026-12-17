@@ -39,6 +39,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker.MethodTypes;
+
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.LambdaInstruction;
 import jd.core.util.ReleaseApi;
@@ -311,6 +314,23 @@ public class Method extends Base implements SignatureInfo
         return fieldOrMethod.getSignatureIndex();
     }
 
+    /**
+     * A method is found in a super type through its generic signature, whatever its reference parameters are:
+     * {@code test(String)} does not override {@code Predicate<ObjectStreamClass>.test(T)}, as the type argument
+     * which the class gives to {@code T} is not {@code String}.
+     */
+    private static boolean hasTheParametersOfTheOverridden(ClassFile classFile, String name, String descriptor, String overriddenDescriptor)
+    {
+        if (descriptor.equals(overriddenDescriptor)) {
+            return true;
+        }
+        TypeMaker typeMaker = new TypeMaker(classFile.getLoader());
+        MethodTypes inherited = typeMaker.makeMethodTypes(classFile.getThisClassName(), name, overriddenDescriptor);
+        MethodTypes own = typeMaker.makeMethodTypes(classFile.getThisClassName(), name, descriptor);
+        return inherited == null || own == null || inherited.getParameterTypes() == null || own.getParameterTypes() == null
+                || inherited.getParameterTypes().equals(own.getParameterTypes());
+    }
+
     public boolean isOverride(ClassFile classFile) {
         ConstantPool cp = classFile.getConstantPool();
         if (getNameIndex() != cp.getInstanceConstructorIndex()
@@ -320,8 +340,12 @@ public class Method extends Base implements SignatureInfo
             String descriptor = getDescriptor(cp);
             ClassFile declaring = classFile.findSuperClassOrInterfaceDeclaring(name, descriptor);
             Method overridden = declaring == null ? null : declaring.getMethod(name, descriptor);
+            // (the method is declared by the class or by one of its super types: its descriptor is in the pool of its owner)
+            ClassFile owner = overridden == null ? null : declaring.findOwnerOf(overridden);
             if (overridden != null && canOverride(overridden)
-                    && existsInTheReleaseOf(classFile, declaring.findOwnerOf(overridden), overridden)) {
+                    && existsInTheReleaseOf(classFile, owner, overridden)
+                    && (owner == null || hasTheParametersOfTheOverridden(classFile, name, descriptor,
+                            overridden.getDescriptor(owner.getConstantPool())))) {
                 return true;
             }
         }

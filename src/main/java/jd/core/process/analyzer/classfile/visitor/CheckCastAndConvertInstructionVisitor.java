@@ -148,7 +148,14 @@ public final class CheckCastAndConvertInstructionVisitor
                 CheckCast cc = (CheckCast)instruction;
                 if (cc.getObjectref().getOpcode() == Const.CHECKCAST)
                 {
-                    cc.setObjectref(((CheckCast)cc.getObjectref()).getObjectref());
+                    CheckCast inner = (CheckCast)cc.getObjectref();
+                    // The lambda which is cast to a functional interface and to Serializable is a serializable lambda
+                    if (inner.getObjectref().getOpcode() == Const.INVOKEDYNAMIC
+                        && "java/io/Serializable".equals(classFile.getConstantPool().getConstantClassName(inner.getIndex())))
+                    {
+                        cc.setIntersectionMarker("java/io/Serializable");
+                    }
+                    cc.setObjectref(inner.getObjectref());
                 }
                 visit(classFile, method, cc.getObjectref());
             }

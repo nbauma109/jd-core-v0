@@ -214,9 +214,10 @@ public final class AssignmentOperatorReconstructor
 
         if (boi.getValue2() instanceof ConstInstruction ci
             && isIncrement(list, index, li, newOperator)) {
+            int sign = "+=".equals(newOperator) ? 1 : -1;
             list.set(index, new IncInstruction(ByteCodeConstants.POSTINC,
                     si.getOffset(), li.getLineNumber(), li,
-                    ci.getValue()));
+                    sign * ci.getValue()));
         } else {
             list.set(index, new AssignmentInstruction(
                 ByteCodeConstants.ASSIGNMENT, si.getOffset(),

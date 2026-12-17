@@ -92,6 +92,13 @@ public class JarFileToJavaSourceTest {
                 "org.apache.commons", "commons-exec", version);
     }
 
+    @Test
+    public void testCommonsIo() throws Exception {
+        String version = pomVersion("commons-io", "commons-io");
+        test("https://github.com/apache/commons-io", "commons-io", "rel/commons-io-" + version,
+                "commons-io", "commons-io", version);
+    }
+
     private void test(String repo, String repoName, String tag, String groupId, String artifactId, String version)
             throws Exception {
         test(repo, repoName, tag, groupId, artifactId, version, "test");

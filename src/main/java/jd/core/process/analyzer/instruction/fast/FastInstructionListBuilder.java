@@ -1779,6 +1779,10 @@ public final class FastInstructionListBuilder {
                 FastTry ft = (FastTry) instruction;
                 tmpBeforeListOffset = index > 0 ? list.get(index - 1).getOffset() : beforeListOffset;
 
+                if (ft.hasRemovedTryGoto()) {
+                    joinRangesSplitByStatement(localVariables, ft.getInstructions(), ft.getRemovedTryGotoJumpOffset(),
+                            list.subList(index + 1, list.size()));
+                }
                 // Try block
                 Set<FastDeclaration> outerDeclarations = analyzeList(classFile, method, ft.getInstructions(), localVariables, offsetLabelSet, beforeLoopEntryOffset,
                         loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset, afterListOffset, breakOffset,
@@ -1804,7 +1808,7 @@ public final class FastInstructionListBuilder {
                 FastSynchronized fs = (FastSynchronized) instruction;
                 tmpBeforeListOffset = index > 0 ? list.get(index - 1).getOffset() : beforeListOffset;
 
-                joinRangesSplitBySynchronized(localVariables, fs, list.subList(index + 1, list.size()));
+                joinRangesSplitByStatement(localVariables, fs.getInstructions(), fs.getJumpOffset(), list.subList(index + 1, list.size()));
                 // (the stores of a static initializer are declared wherever they are, whatever the range of the variable)
                 Set<FastDeclaration> synchronizedDeclarations = analyzeList(classFile, method, fs.getInstructions(),
                         localVariables, offsetLabelSet, beforeLoopEntryOffset, loopEntryOffset, afterBodyLoopOffset,
@@ -1824,23 +1828,22 @@ public final class FastInstructionListBuilder {
     }
 
     /**
-     * javac gives two ranges to a variable which is assigned in a 'synchronized' block and read after it: one in the
-     * block, and one which starts where the statement jumps to when it completes. They are one variable, declared
-     * before the block, when the second is read: the first range goes on to the end of the second (an old compiler
-     * also gives a range to a variable which is not read after the block).
+     * javac gives two ranges to a variable which is assigned in the block of a 'synchronized' statement or of a 'try'
+     * statement with a 'finally' block, and read after it: one in the block, and one which starts where the statement
+     * jumps to when it completes. They are one variable, declared before the block, when the second is read: the first
+     * range goes on to the end of the second (an old compiler also gives a range to a variable which is not read after
+     * the block).
      */
-    private static void joinRangesSplitBySynchronized(
-            LocalVariables localVariables, FastSynchronized fs, List<Instruction> following)
+    private static void joinRangesSplitByStatement(
+            LocalVariables localVariables, List<Instruction> body, int exitOffset, List<Instruction> following)
     {
-        List<Instruction> body = fs.getInstructions();
-        if (localVariables == null || body.isEmpty()) {
+        if (localVariables == null || body.isEmpty() || exitOffset < 0) {
             return;
         }
         int first = body.get(0).getOffset();
-        int last = body.get(body.size() - 1).getOffset();
         for (int i = 0; i < localVariables.size(); i++) {
             LocalVariable inside = localVariables.getLocalVariableAt(i);
-            if (inside.getStartPc() < first || inside.getStartPc() > last) {
+            if (inside.getStartPc() < first || inside.getStartPc() >= exitOffset) {
                 continue;
             }
             for (int j = 0; j < localVariables.size(); j++) {
@@ -1848,7 +1851,7 @@ public final class FastInstructionListBuilder {
                 if (after != inside && after.getIndex() == inside.getIndex()
                         && after.getNameIndex() == inside.getNameIndex()
                         && after.getSignatureIndex() == inside.getSignatureIndex()
-                        && after.getStartPc() == fs.getJumpOffset()
+                        && after.getStartPc() == exitOffset
                         && CheckLocalVariableUsedVisitor.checkVariableUsed(localVariables, after, following)) {
                     inside.setLength(after.getStartPc() + after.getLength() - inside.getStartPc());
                     after.setDeclarationFlag(DECLARED);
