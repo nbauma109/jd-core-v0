@@ -768,13 +768,18 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             {
                 ReturnInstruction ri = (ReturnInstruction)instruction;
 
-                if (!this.printer.toString().endsWith(" -> ") && !ri.isKeywordPrinted()) {
+                boolean inLambda = this.printer.toString().endsWith(" -> ");
+                boolean startsThisPart = !inLambda && !ri.isKeywordPrinted();
+                if (startsThisPart) {
                     this.printer.printKeyword(ri.getLineNumber(), "return");
                     this.printer.print(' ');
-                    ri.setKeywordPrinted(true);
                 }
+                // (the body of a lambda which has a lambda in it is written in several parts: the keyword is not written
+                // in the parts which follow the first one, in an expression lambda either)
+                ri.setKeywordPrinted(true);
 
-                if (requiresRawReceiverReturnCast(ri)) {
+                // (the body of a lambda of the returned call splits it: the type is written with the first part only)
+                if ((startsThisPart || inLambda) && requiresRawReceiverReturnCast(ri)) {
                     this.printer.print(ri.getLineNumber(), '(');
                     SignatureWriter.writeSignature(
                             this.loader, this.printer, this.referenceMap, this.classFile,
@@ -2371,11 +2376,13 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         String descriptor = methodReference.descriptor();
         boolean castWritten = false;
         // A null, a lambda or a method reference fits the parameters of several overloads: the type is written
-        // (the body of a lambda splits the call: the type is written with the first part only)
+        // (the body of a lambda splits the call, and so can the body of a lambda of the argument: the type is written
+        // with the part of the call which starts the argument only)
+        boolean startsThisPart = startsThisPartOfTheCall();
         if ((argument.getOpcode() == Const.ACONST_NULL && requiresNullCast(methodReference, parameterIndex))
-                || (argument.getOpcode() == Const.INVOKEDYNAMIC && startsThisPartOfTheCall()
-                && requiresFunctionalCast(methodReference, parameterIndex)) || (methodReference.allowWildcardErasureCast()
-                && requiresWildcardErasureCast(
+                || (argument.getOpcode() == Const.INVOKEDYNAMIC && startsThisPart
+                && requiresFunctionalCast(methodReference, parameterIndex))
+                || (startsThisPart && methodReference.allowWildcardErasureCast() && requiresWildcardErasureCast(
                 argument, methodReference.methodName(), descriptor, parameterIndex)))
         {
             List<String> parameterSignatures = SignatureUtil.getParameterSignatures(descriptor);
@@ -2385,7 +2392,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                     parameterSignatures.get(parameterIndex));
             this.printer.print(lineNumber, ')');
             castWritten = true;
-        } else if (requiresGenericParameterCast(argument, descriptor, parameterIndex))
+        } else if (startsThisPart && requiresGenericParameterCast(argument, descriptor, parameterIndex))
         {
             List<String> parameterSignatures = SignatureUtil.getParameterSignatures(descriptor);
             this.printer.print(lineNumber, '(');
