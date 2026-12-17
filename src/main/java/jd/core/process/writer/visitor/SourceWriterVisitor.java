@@ -940,8 +940,20 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                 || !hasTypeVariable(returnedType.getTypeArguments())) {
             return false;
         }
+        TypeTypes created = typeMaker.makeTypeTypes(
+                constants.getConstantClassName(constants.getConstantMethodref(creation.getIndex()).getClassIndex()));
+        if (this.classFile.getMajorVersion() < Const.MAJOR_1_7 || created == null || created.getTypeParameters() == null) {
+            // (no diamond is written)
+            return false;
+        }
         String argument = creation.getArgs().get(0).getReturnedSignature(classFile, localVariables);
-        return argument != null && argument.contains("<+");
+        int wildcard = argument == null ? -1 : argument.indexOf("<+");
+        if (wildcard == -1 || argument.lastIndexOf('>') < wildcard + 2) {
+            return false;
+        }
+        // The elements are inferred as the type argument of the target, unless it is another type: new UnmodifiableSet<>(Set<? extends E>) is a Set<E>
+        String bound = argument.substring(wildcard + 2, argument.lastIndexOf('>'));
+        return !this.returnSignature.contains(bound);
     }
 
     private static boolean hasTypeVariable(BaseTypeArgument arguments)

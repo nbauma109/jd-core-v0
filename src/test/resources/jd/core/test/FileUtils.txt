@@ -1423,11 +1423,11 @@
 /*      */   {
 /* 1424 */     checkExists(file, strict);
 /*      */     PathCounters deleteCounters;
-/*      */     FileNotFoundException nioEx;
-/* 1427 */     try { deleteCounters = PathUtils.delete(file.toPath(), PathUtils.EMPTY_LINK_OPTION_ARRAY, StandardDeleteOption.OVERRIDE_READ_ONLY);
+/*      */     try {
+/* 1427 */       deleteCounters = PathUtils.delete(file.toPath(), PathUtils.EMPTY_LINK_OPTION_ARRAY, StandardDeleteOption.OVERRIDE_READ_ONLY);
 /*      */     }
 /*      */     catch (NoSuchFileException e) {
-/* 1430 */       nioEx = new FileNotFoundException("Cannot delete file: " + file);
+/* 1430 */       FileNotFoundException nioEx = new FileNotFoundException("Cannot delete file: " + file);
 /* 1431 */       nioEx.initCause(e);
 /* 1432 */       throw nioEx;
 /*      */     } catch (IOException e) {
