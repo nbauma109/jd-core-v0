@@ -4587,6 +4587,7 @@ public final class FastInstructionListBuilder {
 
             int beforeSubListOffset = test.getOffset();
             Instruction beforeElseBlock = subList.get(subListLength - 1);
+            makeContinueOfTryExplicit(beforeElseBlock, beforeLoopEntryOffset, loopEntryOffset, elseOffset);
             int minusJumpOffset = searchMinusJumpOffset(
                     subList, 0, subListLength,
                     test.getOffset(), beforeElseBlock.getOffset());
@@ -4710,6 +4711,42 @@ public final class FastInstructionListBuilder {
             // Empty 'if'
             list.set(testIndex, new FastTestList(FastConstants.IF_SIMPLE, test.getOffset(), test.getLineNumber(), elseOffset
                     - test.getOffset(), test, null));
+        }
+    }
+
+    /**
+     * A handler of the 'try' statement ending a branch of an 'if' may complete normally and fall through to the code
+     * following the 'if': that code is not an 'else' branch, and the jump to the loop which ends the 'try' block is a
+     * 'continue' written in it.
+     */
+    private static void makeContinueOfTryExplicit(Instruction last, int beforeLoopEntryOffset, int loopEntryOffset,
+            int ifEndOffset) {
+        if (!(last instanceof FastTry ft) || !ft.hasCatch()) {
+            return;
+        }
+        boolean removedGoto = ft.hasRemovedTryGoto();
+        if (!removedGoto && !ft.hasFinally()) {
+            return;
+        }
+        int jumpOffset = removedGoto ? ft.getRemovedTryGotoJumpOffset() : ft.getJumpOffset();
+        if (beforeLoopEntryOffset >= jumpOffset || jumpOffset > loopEntryOffset) {
+            return;
+        }
+        boolean handlerCompletes = ft.getCatches().stream()
+                .anyMatch(fastCatch -> fastCatch.hasRemovedGoto()
+                        ? fastCatch.getRemovedGotoJumpOffset() == ifEndOffset
+                        : fastCatch.instructions().isEmpty()
+                                || !isTerminalInstruction(fastCatch.instructions().get(fastCatch.instructions().size() - 1)));
+        if (!handlerCompletes) {
+            return;
+        }
+        ft.getInstructions().add(new FastInstruction(FastConstants.GOTO_CONTINUE, ft.getOffset(),
+                Instruction.UNKNOWN_LINE_NUMBER, null));
+        if (removedGoto) {
+            ft.clearRemovedTryGoto();
+        } else {
+            // The jump now belongs to the 'continue': the statement has no jump of its own
+            ft.setBranch(0);
         }
     }
 

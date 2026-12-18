@@ -439,6 +439,9 @@ public final class ClassFileWriter
             case LayoutBlockConstants.FRAGMENT_LABELED_BREAK:
                 writeLabeledBreak((OffsetLayoutBlock)lb);
                 break;
+            case LayoutBlockConstants.FRAGMENT_LABELED_CONTINUE:
+                writeLabeledContinue((OffsetLayoutBlock)lb);
+                break;
             case LayoutBlockConstants.FRAGMENT_RIGHT_ROUND_BRACKET:
                 writeRightRoundBracket();
                 break;
@@ -2158,6 +2161,17 @@ public final class ClassFileWriter
         addSpaceIfNeeded();
 
         this.printer.printKeyword(BREAK);
+        this.printer.print(' ');
+        this.printer.print(FastConstants.LABEL_PREFIX);
+        this.printer.print(olb.getOffset());
+        this.printer.print(';');
+    }
+
+    private void writeLabeledContinue(OffsetLayoutBlock olb)
+    {
+        addSpaceIfNeeded();
+
+        this.printer.printKeyword("continue");
         this.printer.print(' ');
         this.printer.print(FastConstants.LABEL_PREFIX);
         this.printer.print(olb.getOffset());

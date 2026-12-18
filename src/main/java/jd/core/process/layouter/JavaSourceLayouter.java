@@ -22,7 +22,9 @@ import org.apache.bcel.Const;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.Method;
@@ -72,6 +74,8 @@ public class JavaSourceLayouter
 {
     private final InstructionSplitterVisitor instructionSplitterVisitor;
     private final InstructionsSplitterVisitor instructionsSplitterVisitor;
+    /** Offsets of the updates of the labeled 'for' loops being laid out: a jump to one of them is a 'continue'. */
+    private final Set<Integer> continueLabelOffsets = new HashSet<>();
 
     public JavaSourceLayouter()
     {
@@ -534,7 +538,7 @@ public class JavaSourceLayouter
         BranchInstruction bi = (BranchInstruction)fi.getInstruction();
 
         layoutBlockList.add(new OffsetLayoutBlock(
-                LayoutBlockConstants.FRAGMENT_LABELED_BREAK,
+                labeledJumpFragment(bi.getJumpOffset()),
                 Instruction.UNKNOWN_LINE_NUMBER,
                 Instruction.UNKNOWN_LINE_NUMBER,
                 0, 0, 0,
@@ -547,13 +551,20 @@ public class JavaSourceLayouter
         layoutBlockList.add(ssbelb);
     }
 
-    private static void createBlocksForGotoLabeledBreak(
+    private byte labeledJumpFragment(int jumpOffset)
+    {
+        return continueLabelOffsets.contains(jumpOffset)
+                ? LayoutBlockConstants.FRAGMENT_LABELED_CONTINUE
+                : LayoutBlockConstants.FRAGMENT_LABELED_BREAK;
+    }
+
+    private void createBlocksForGotoLabeledBreak(
             List<LayoutBlock> layoutBlockList, FastInstruction fi)
     {
         BranchInstruction bi = (BranchInstruction)fi.getInstruction();
 
         layoutBlockList.add(new OffsetLayoutBlock(
-                LayoutBlockConstants.FRAGMENT_LABELED_BREAK,
+                labeledJumpFragment(bi.getJumpOffset()),
                 Instruction.UNKNOWN_LINE_NUMBER,
                 Instruction.UNKNOWN_LINE_NUMBER,
                 0, 0, 0,
@@ -810,6 +821,31 @@ public class JavaSourceLayouter
     }
 
     private void createBlocksForLabel(
+            Preferences preferences,
+            List<LayoutBlock> layoutBlockList, ClassFile classFile,
+            Method method, FastLabel fl)
+    {
+        boolean continueLabel = fl.getInstruction() instanceof FastFor ff
+                && ff.getInc() != null && ff.getInc().getOffset() == fl.getOffset();
+        if (continueLabel)
+        {
+            continueLabelOffsets.add(fl.getOffset());
+        }
+        try
+        {
+            createBlocksForLabeledInstruction(
+                    preferences, layoutBlockList, classFile, method, fl);
+        }
+        finally
+        {
+            if (continueLabel)
+            {
+                continueLabelOffsets.remove(fl.getOffset());
+            }
+        }
+    }
+
+    private void createBlocksForLabeledInstruction(
             Preferences preferences,
             List<LayoutBlock> layoutBlockList, ClassFile classFile,
             Method method, FastLabel fl)

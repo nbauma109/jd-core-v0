@@ -1210,19 +1210,19 @@
 /* 1210 */               byteBuffer.put(octet);
 /* 1211 */               i += 3;
 /* 1212 */             } while (i < n && url.charAt(i) == '%');
-/*      */ 
+/*      */             
+/*      */             continue;
 /*      */           }
 /*      */           catch (IndexOutOfBoundsException|NumberFormatException localIndexOutOfBoundsException) {} finally
 /*      */           {
-/*      */ 
 /* 1218 */             if (byteBuffer.position() > 0) {
 /* 1219 */               byteBuffer.flip();
 /* 1220 */               builder.append(StandardCharsets.UTF_8.decode(byteBuffer).toString());
 /* 1221 */               byteBuffer.clear();
 /*      */             }
 /*      */           }
-/*      */         } else
-/* 1225 */           builder.append(url.charAt(i++));
+/*      */         }
+/* 1225 */         builder.append(url.charAt(i++));
 /*      */       }
 /* 1227 */       decoded = builder.toString();
 /*      */     }
