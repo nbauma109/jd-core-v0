@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -13,6 +14,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
@@ -57,6 +61,36 @@ public class DecompiledBehaviourTest extends AbstractTestCase {
             }
         }
         assertTrue(compared > 0);
+    }
+
+    /**
+     * The decompiled source of this method used to loop for ever on a malformed escape, as the code of the 'catch'
+     * which falls through was written in an 'else' branch.
+     */
+    @Test(timeout = 20_000)
+    public void catchFallingThroughAfterTryEndingWithContinue() throws Exception {
+        // ECJ compiles the loop to another bytecode shape
+        assumeTrue("javac".equals(System.getProperty("test.compiler", "javac")));
+        Class<?> original = ContinueAtEndOfTryBeforeFallThrough.class;
+        Method decompiledMethod = method(decompileCompileAndLoad(original), "decodeUrl");
+        Method originalMethod = method(original, "decodeUrl");
+
+        for (String url : new String[] { "abc", "a%41b", "%zz", "%4", "a%zzb%41%", "%e2%82%ac%", "100%" }) {
+            assertEquals(url, originalMethod.invoke(null, url), callWithin(5, () -> decompiledMethod.invoke(null, url)));
+        }
+    }
+
+    /** Runs the call in a daemon thread, which a call that never returns cannot keep alive after the tests. */
+    private static Object callWithin(int seconds, Callable<Object> call) throws Exception {
+        FutureTask<Object> task = new FutureTask<>(call);
+        Thread thread = new Thread(task, "decompiled-call");
+        thread.setDaemon(true);
+        thread.start();
+        try {
+            return task.get(seconds, TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            throw new AssertionError("The decompiled method does not return within " + seconds + " s", e);
+        }
     }
 
     @Test
