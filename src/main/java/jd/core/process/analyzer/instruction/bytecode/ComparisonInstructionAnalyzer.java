@@ -340,6 +340,35 @@ public final class ComparisonInstructionAnalyzer
         return index+1;
     }
 
+    /**
+     * Joins a condition to the test which follows it and jumps to the same offset: {@code a != null && b(c ? 1 : 2)}
+     * has the test of the call after the ternary operator, which stood between the tests when they were aggregated.
+     *
+     * @param index the index of the condition, which the removal of the test of the ternary operator has put before the
+     *              test of the call
+     * @return whether the two instructions were joined
+     */
+    public static boolean aggregateComplexWithFollowingTest(List<Instruction> list, int index)
+    {
+        if (index < 0 || index + 1 >= list.size()) {
+            return false;
+        }
+        if (list.get(index) instanceof ComplexConditionalBranchInstruction complex
+                && ByteCodeUtil.isIfInstruction(list.get(index + 1).getOpcode(), false)
+                && complex.getBranch() > 0 && ((BranchInstruction) list.get(index + 1)).getBranch() > 0
+                && complex.getJumpOffset() == ((BranchInstruction) list.get(index + 1)).getJumpOffset())
+        {
+            BranchInstruction next = (BranchInstruction) list.get(index + 1);
+            List<Instruction> tests = new ArrayList<>(List.of(complex, next));
+            ComplexConditionalBranchInstruction joined = assembleAndCreateIfInstructions(tests, next);
+            setOperator(joined, next, false);
+            list.set(index, joined);
+            list.remove(index + 1);
+            return true;
+        }
+        return false;
+    }
+
     private static ComplexConditionalBranchInstruction createIfInstructions(
         boolean[] offsetToPreviousGotoFlag,
         boolean[] inversedTernaryOpLogic,

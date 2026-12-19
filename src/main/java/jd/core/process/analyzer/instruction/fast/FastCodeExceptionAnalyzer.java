@@ -1078,6 +1078,26 @@ public final class FastCodeExceptionAnalyzer
         fastCodeException.setType(FastConstants.TYPE_142);
     }
 
+    /**
+     * The code following the last handler, when the handlers jump to it: it may be followed by a 'continue' or a
+     * 'break' target, or by other statements, which the statement does not hold.
+     */
+    private static void tightenAfterOffsetToCodeFollowingLastHandler(
+            List<Instruction> list, FastCodeExcepcion fastCodeException, int finallyStartIndex, int athrowIndex)
+    {
+        int afterThrowIndex = athrowIndex + 1;
+        if (afterThrowIndex >= list.size() || isCopyOfFinallyBlock(list, finallyStartIndex, athrowIndex)) {
+            return;
+        }
+        int afterThrowOffset = list.get(afterThrowIndex).getOffset();
+        if ((fastCodeException.getAfterOffset() == UtilConstants.INVALID_OFFSET
+                || afterThrowOffset < fastCodeException.getAfterOffset())
+                && isJumpedToFromHandlers(list, fastCodeException.getTryToOffset(), list.get(athrowIndex).getOffset(),
+                        afterThrowOffset)) {
+            fastCodeException.setAfterOffset(afterThrowOffset);
+        }
+    }
+
     /** @return whether the instructions following the 'athrow' are those of the 'finally' block, in the same order */
     private static boolean isCopyOfFinallyBlock(List<Instruction> list, int finallyStartIndex, int athrowIndex)
     {
@@ -1222,11 +1242,14 @@ public final class FastCodeExceptionAnalyzer
                     }
                 }
 
+                int athrowIndex = index;
                 index += index - finallyStartIndex + 1;
 
                 if (index < length) {
                     fastCodeException.setAfterOffset(list.get(index).getOffset());
                 }
+
+                tightenAfterOffsetToCodeFollowingLastHandler(list, fastCodeException, finallyStartIndex, athrowIndex);
             }
         }
         break;
@@ -1314,17 +1337,7 @@ public final class FastCodeExceptionAnalyzer
                 fastCodeException.setAfterOffset(afterOffset);
             }
 
-            // The code following the last handler, when the handlers jump to it: it may be followed by a 'continue'
-            // or 'break' target which the statement does not hold
-            if (afterThrowIndex < list.size() && !isCopyOfFinallyBlock(list, finallyStartIndex, afterThrowIndex - 1)) {
-                int afterThrowOffset = list.get(afterThrowIndex).getOffset();
-                if ((fastCodeException.getAfterOffset() == UtilConstants.INVALID_OFFSET
-                        || afterThrowOffset < fastCodeException.getAfterOffset())
-                        && isJumpedToFromHandlers(list, fastCodeException.getTryToOffset(), instruction.getOffset(),
-                                afterThrowOffset)) {
-                    fastCodeException.setAfterOffset(afterThrowOffset);
-                }
-            }
+            tightenAfterOffsetToCodeFollowingLastHandler(list, fastCodeException, finallyStartIndex, afterThrowIndex - 1);
         }
         break;
         case FastConstants.TYPE_118_FINALLY:

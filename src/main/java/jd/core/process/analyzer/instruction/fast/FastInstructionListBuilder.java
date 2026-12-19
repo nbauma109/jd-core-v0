@@ -1491,6 +1491,8 @@ public final class FastInstructionListBuilder {
         // Transformation de l'ensemble 'if-break' en simple 'if'
         // A executer avant 'ComparisonInstructionAnalyzer'
         IfGotoToIfReconstructor.reconstruct(list);
+        // The receiver of a method reference, which is a variable, stands between the tests of a condition
+        RemoveDupConstantsAttributes.reconstruct(list);
         foldArraysBetweenTests(list);
         // Aggregation des instructions 'if'
         // A executer après 'IfGotoToIfReconstructor'
@@ -4653,7 +4655,13 @@ public final class FastInstructionListBuilder {
                     afterIfElseOffset = minusJumpOffset;
                 }
 
-                if (afterIfElseOffset > elseOffset
+                // A jump to the end of the loop, which the list ends, leaves the loop: it is a 'break', not the end
+                // of an 'else' block which would continue the loop
+                boolean leavesTheLoop = beforeElseBlock.getOpcode() == Const.GOTO && afterIfElseOffset == breakOffset
+                        && breakOffset == afterBodyLoopOffset
+                        && endsWithTestJumpingToLoop(list, beforeLoopEntryOffset, loopEntryOffset);
+
+                if (!leavesTheLoop && afterIfElseOffset > elseOffset
                         && (afterListOffset == -1 || afterIfElseOffset <= afterListOffset ||
                                 ByteCodeUtil.jumpTo(
                                     method.getCode(),
@@ -4748,6 +4756,18 @@ public final class FastInstructionListBuilder {
             // The jump now belongs to the 'continue': the statement has no jump of its own
             ft.setBranch(0);
         }
+    }
+
+    /**
+     * @return whether a test of the list jumps back to the entry of the loop: when its condition is false the
+     *         execution leaves the loop, instead of reaching the end of the body, which jumps back to the loop
+     */
+    private static boolean endsWithTestJumpingToLoop(List<Instruction> list, int beforeLoopEntryOffset, int loopEntryOffset) {
+        return list.stream()
+                .filter(ConditionalBranchInstruction.class::isInstance)
+                .map(ConditionalBranchInstruction.class::cast)
+                .anyMatch(test -> test.getBranch() < 0 && beforeLoopEntryOffset < test.getJumpOffset()
+                        && test.getJumpOffset() <= loopEntryOffset);
     }
 
     private static int extrackBlock(
