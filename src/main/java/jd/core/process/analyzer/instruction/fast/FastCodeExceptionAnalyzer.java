@@ -1086,14 +1086,20 @@ public final class FastCodeExceptionAnalyzer
             List<Instruction> list, FastCodeExcepcion fastCodeException, int finallyStartIndex, int athrowIndex)
     {
         int afterThrowIndex = athrowIndex + 1;
-        if (afterThrowIndex >= list.size() || isCopyOfFinallyBlock(list, finallyStartIndex, athrowIndex)) {
+        if (afterThrowIndex >= list.size()) {
             return;
         }
         int afterThrowOffset = list.get(afterThrowIndex).getOffset();
-        if ((fastCodeException.getAfterOffset() == UtilConstants.INVALID_OFFSET
-                || afterThrowOffset < fastCodeException.getAfterOffset())
-                && isJumpedToFromHandlers(list, fastCodeException.getTryToOffset(), list.get(athrowIndex).getOffset(),
-                        afterThrowOffset)) {
+        if (fastCodeException.getAfterOffset() != UtilConstants.INVALID_OFFSET
+                && afterThrowOffset >= fastCodeException.getAfterOffset()) {
+            return;
+        }
+        int athrowOffset = list.get(athrowIndex).getOffset();
+        // A jump from before the statement leaves it: the code is not a copy of the 'finally' block, which the handlers
+        // jump to
+        if (isJumpedToAfterTheLastHandler(list, 0, fastCodeException.getTryFromOffset(), athrowOffset, afterThrowOffset)
+                || isJumpedToAfterTheLastHandler(list, fastCodeException.getTryToOffset(), athrowOffset, athrowOffset,
+                        afterThrowOffset) && !isCopyOfFinallyBlock(list, finallyStartIndex, athrowIndex)) {
             fastCodeException.setAfterOffset(afterThrowOffset);
         }
     }
@@ -1114,13 +1120,14 @@ public final class FastCodeExceptionAnalyzer
     }
 
     /**
-     * @return whether an instruction of the handlers, from the end of the 'try' block to the 'athrow', jumps to the
-     *         instruction following the 'athrow', which starts after the 'athrow' and ends at the given offset
+     * @return whether an instruction between the offsets jumps to the instruction following the 'athrow', which starts
+     *         after the 'athrow' and ends at the given offset
      */
-    private static boolean isJumpedToFromHandlers(List<Instruction> list, int tryToOffset, int athrowOffset, int lastOffset)
+    private static boolean isJumpedToAfterTheLastHandler(
+            List<Instruction> list, int fromOffset, int toOffset, int athrowOffset, int lastOffset)
     {
         return list.stream()
-                .filter(i -> i.getOffset() >= tryToOffset && i.getOffset() < athrowOffset
+                .filter(i -> fromOffset <= i.getOffset() && i.getOffset() < toOffset
                         && ByteCodeUtil.isIfOrGotoInstruction(i.getOpcode(), true))
                 .anyMatch(i -> {
                     int jumpOffset = ((BranchInstruction)i).getJumpOffset();

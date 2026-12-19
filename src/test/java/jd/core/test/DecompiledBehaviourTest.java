@@ -147,6 +147,20 @@ public class DecompiledBehaviourTest extends AbstractTestCase {
         }
     }
 
+    /** The shapes of a 'try' ending with a 'continue', in an 'if' of a loop. */
+    @Test(timeout = 30_000)
+    public void continueOfTryShapes() throws Exception {
+        Class<?> original = ContinueOfTryShapes.class;
+        Class<?> decompiled = decompileCompileAndLoad(original);
+
+        for (String name : new String[] { "catchFallingThrough", "catchReturning", "finallyOnly", "twoCatches" }) {
+            for (String text : new String[] { "", "abc", "a%41b", "%zz", "%4", "a%zzb%41%", "%e2%82%ac%", "100%", "%%%" }) {
+                assertEquals(name + " " + text, method(original, name).invoke(null, text),
+                        callWithin(5, () -> method(decompiled, name).invoke(null, text)));
+            }
+        }
+    }
+
     /** Runs the call in a daemon thread, which a call that never returns cannot keep alive after the tests. */
     private static Object callWithin(int seconds, Callable<Object> call) throws Exception {
         FutureTask<Object> task = new FutureTask<>(call);

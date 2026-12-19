@@ -4745,17 +4745,20 @@ public final class FastInstructionListBuilder {
                         ? fastCatch.getRemovedGotoJumpOffset() == ifEndOffset
                         : fastCatch.instructions().isEmpty()
                                 || !isTerminalInstruction(fastCatch.instructions().get(fastCatch.instructions().size() - 1)));
-        if (!handlerCompletes) {
+        List<Instruction> tryInstructions = ft.getInstructions();
+        if (!handlerCompletes || tryInstructions.isEmpty()) {
             return;
         }
-        ft.getInstructions().add(new FastInstruction(FastConstants.GOTO_CONTINUE, ft.getOffset(),
-                Instruction.UNKNOWN_LINE_NUMBER, null));
+        // (the block may already leave the statement by itself, with a 'continue' or a 'return')
+        if (!isTerminalInstruction(tryInstructions.get(tryInstructions.size() - 1))) {
+            tryInstructions.add(new FastInstruction(FastConstants.GOTO_CONTINUE, ft.getOffset(),
+                    Instruction.UNKNOWN_LINE_NUMBER, null));
+        }
         if (removedGoto) {
             ft.clearRemovedTryGoto();
-        } else {
-            // The jump now belongs to the 'continue': the statement has no jump of its own
-            ft.setBranch(0);
         }
+        // The jump now belongs to the 'continue': the statement has no jump of its own
+        ft.setBranch(0);
     }
 
     /**
