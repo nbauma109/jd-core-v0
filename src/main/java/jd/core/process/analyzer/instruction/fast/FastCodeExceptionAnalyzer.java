@@ -1078,6 +1078,36 @@ public final class FastCodeExceptionAnalyzer
         fastCodeException.setType(FastConstants.TYPE_142);
     }
 
+    /** @return whether the instructions following the 'athrow' are those of the 'finally' block, in the same order */
+    private static boolean isCopyOfFinallyBlock(List<Instruction> list, int finallyStartIndex, int athrowIndex)
+    {
+        int size = athrowIndex - finallyStartIndex;
+        if (size <= 0 || athrowIndex + size >= list.size()) {
+            return false;
+        }
+        for (int k = 0; k < size; k++) {
+            if (list.get(finallyStartIndex + k).getOpcode() != list.get(athrowIndex + 1 + k).getOpcode()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @return whether an instruction of the handlers, from the end of the 'try' block to the 'athrow', jumps to the
+     *         instruction following the 'athrow', which starts after the 'athrow' and ends at the given offset
+     */
+    private static boolean isJumpedToFromHandlers(List<Instruction> list, int tryToOffset, int athrowOffset, int lastOffset)
+    {
+        return list.stream()
+                .filter(i -> i.getOffset() >= tryToOffset && i.getOffset() < athrowOffset
+                        && ByteCodeUtil.isIfOrGotoInstruction(i.getOpcode(), true))
+                .anyMatch(i -> {
+                    int jumpOffset = ((BranchInstruction)i).getJumpOffset();
+                    return jumpOffset == athrowOffset + 1 && jumpOffset <= lastOffset;
+                });
+    }
+
     private static void computeAfterOffset(
             Method method, List<Instruction> list,
             List<int[]> switchCaseOffsets,
@@ -1241,6 +1271,7 @@ public final class FastCodeExceptionAnalyzer
             }
 
             int delta = index - finallyStartIndex;
+            int afterThrowIndex = index + 1;
             index += delta + 1;
 
             if (index < list.size()) {
@@ -1281,6 +1312,18 @@ public final class FastCodeExceptionAnalyzer
                 }
 
                 fastCodeException.setAfterOffset(afterOffset);
+            }
+
+            // The code following the last handler, when the handlers jump to it: it may be followed by a 'continue'
+            // or 'break' target which the statement does not hold
+            if (afterThrowIndex < list.size() && !isCopyOfFinallyBlock(list, finallyStartIndex, afterThrowIndex - 1)) {
+                int afterThrowOffset = list.get(afterThrowIndex).getOffset();
+                if ((fastCodeException.getAfterOffset() == UtilConstants.INVALID_OFFSET
+                        || afterThrowOffset < fastCodeException.getAfterOffset())
+                        && isJumpedToFromHandlers(list, fastCodeException.getTryToOffset(), instruction.getOffset(),
+                                afterThrowOffset)) {
+                    fastCodeException.setAfterOffset(afterThrowOffset);
+                }
             }
         }
         break;
@@ -3020,6 +3063,7 @@ public final class FastCodeExceptionAnalyzer
             {
                 Goto g = (Goto)tryInstructions.remove(lastIndex);
                 fce.setTryToOffset(g.getOffset());
+                fastTry.setRemovedTryGoto(g.getOffset(), g.getJumpOffset());
             }
 
             fastTry.removeOutOfBoundsInstructions(astore.getLineNumber());
@@ -3050,6 +3094,7 @@ public final class FastCodeExceptionAnalyzer
                     // Remove last 'goto' instruction
                     Goto g = (Goto)catchInstructions.remove(index);
                     int jumpOffset = g.getJumpOffset();
+                    fastCatch.setRemovedGoto(g.getOffset(), jumpOffset);
 
                     if (jumpOffset > fastTry.getOffset())
                     {

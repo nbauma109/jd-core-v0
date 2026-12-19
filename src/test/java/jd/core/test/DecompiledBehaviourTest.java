@@ -4,7 +4,6 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assume.assumeTrue;
 
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -69,8 +68,6 @@ public class DecompiledBehaviourTest extends AbstractTestCase {
      */
     @Test(timeout = 20_000)
     public void catchFallingThroughAfterTryEndingWithContinue() throws Exception {
-        // ECJ compiles the loop to another bytecode shape
-        assumeTrue("javac".equals(System.getProperty("test.compiler", "javac")));
         Class<?> original = ContinueAtEndOfTryBeforeFallThrough.class;
         Method decompiledMethod = method(decompileCompileAndLoad(original), "decodeUrl");
         Method originalMethod = method(original, "decodeUrl");
