@@ -1767,6 +1767,8 @@ public final class FastInstructionListBuilder {
                 afterBodyLoopOffset, beforeListOffset, afterListOffset, breakOffset, returnOffset, true);
     }
 
+    // (the offsets of the enclosing loop and list are those of analyzeList, which this method splits)
+    @SuppressWarnings("java:S107")
     private static void analyzeTry(ClassFile classFile, Method method, List<Instruction> list,
             LocalVariables localVariables, IntSet offsetLabelSet, int beforeLoopEntryOffset, int loopEntryOffset,
             int afterBodyLoopOffset, int beforeListOffset, int afterListOffset, int breakOffset, int returnOffset,

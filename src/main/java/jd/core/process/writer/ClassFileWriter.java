@@ -2733,7 +2733,7 @@ public final class ClassFileWriter
         keywords.add("char");
         keywords.add("class");
         keywords.add("const");
-        keywords.add("continue");
+        keywords.add(CONTINUE);
         keywords.add(DEFAULT);
         keywords.add("do");
         keywords.add("double");
