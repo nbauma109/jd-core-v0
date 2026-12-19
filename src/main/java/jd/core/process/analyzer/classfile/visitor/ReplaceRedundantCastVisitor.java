@@ -143,19 +143,9 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
     protected Instruction match(Instruction parentFound, Instruction instruction)
     {
         parentOf.put(instruction, parentFound);
-        // A member of the result is selected: the compiler inserts the cast again. Elsewhere it may be a runtime check.
-        if (localVariables != null && (parentFound instanceof InvokeNoStaticInstruction || parentFound instanceof GetField) && ((ObjectrefAttribute) parentFound).getObjectref() == instruction
-            && instruction instanceof CheckCast cast
-            && cast.getObjectref() instanceof InvokeNoStaticInstruction invoke && isRedundant(parentFound, cast, invoke))
-        {
-            return invoke;
-        }
-        // The compiler casts the result of a call on this, which returns the type variable of a super type
-        if (localVariables != null && parentFound instanceof InvokeNoStaticInstruction call && call.getObjectref() == instruction
-            && instruction instanceof CheckCast cast && cast.getObjectref() instanceof InvokeNoStaticInstruction invoke
-            && isCastOfInheritedTypeArgument(cast, invoke))
-        {
-            return invoke;
+        Instruction inserted = castInsertedByTheCompiler(parentFound, instruction);
+        if (inserted != null) {
+            return inserted;
         }
         // The message of an assertion is an Object, and the values of an enhanced for must show the type of the elements
         // which the loop variable has: the cast that the compiler adds to a generic result is useless there
@@ -175,6 +165,29 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         }
         if (parentFound instanceof InvokeNoStaticInstruction call && instruction instanceof CheckCast cast) {
             printGenericArrayCast(call, cast);
+        }
+        return null;
+    }
+
+    /** @return the call which the cast of its result, inserted by the compiler, may be removed from, or null */
+    private Instruction castInsertedByTheCompiler(Instruction parentFound, Instruction instruction)
+    {
+        if (localVariables == null || !(instruction instanceof CheckCast cast)
+            || !(cast.getObjectref() instanceof InvokeNoStaticInstruction invoke))
+        {
+            return null;
+        }
+        // A member of the result is selected: the compiler inserts the cast again. Elsewhere it may be a runtime check.
+        if ((parentFound instanceof InvokeNoStaticInstruction || parentFound instanceof GetField)
+            && ((ObjectrefAttribute) parentFound).getObjectref() == instruction && isRedundant(parentFound, cast, invoke))
+        {
+            return invoke;
+        }
+        // The compiler casts the result of a call on this, which returns the type variable of a super type
+        if (parentFound instanceof InvokeNoStaticInstruction call && call.getObjectref() == instruction
+            && isCastOfInheritedTypeArgument(cast, invoke))
+        {
+            return invoke;
         }
         return null;
     }

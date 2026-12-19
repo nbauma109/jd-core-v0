@@ -96,6 +96,7 @@ import jd.core.util.TypeNameUtil;
 public final class ClassFileWriter
 {
     private static final String BREAK = "break";
+    private static final String CONTINUE = "continue";
 
     private static final String DEFAULT = "default";
 
@@ -2171,7 +2172,7 @@ public final class ClassFileWriter
     {
         addSpaceIfNeeded();
 
-        this.printer.printKeyword("continue");
+        this.printer.printKeyword(CONTINUE);
         this.printer.print(' ');
         this.printer.print(FastConstants.LABEL_PREFIX);
         this.printer.print(olb.getOffset());
@@ -2691,7 +2692,7 @@ public final class ClassFileWriter
     {
         addSpaceIfNeeded();
 
-        this.printer.printKeyword("continue");
+        this.printer.printKeyword(CONTINUE);
         this.printer.print(';');
     }
 

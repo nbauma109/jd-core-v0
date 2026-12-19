@@ -1767,6 +1767,39 @@ public final class FastInstructionListBuilder {
                 afterBodyLoopOffset, beforeListOffset, afterListOffset, breakOffset, returnOffset, true);
     }
 
+    private static void analyzeTry(ClassFile classFile, Method method, List<Instruction> list,
+            LocalVariables localVariables, IntSet offsetLabelSet, int beforeLoopEntryOffset, int loopEntryOffset,
+            int afterBodyLoopOffset, int beforeListOffset, int afterListOffset, int breakOffset, int returnOffset,
+            int index) {
+        FastTry ft = (FastTry) list.get(index);
+        int tmpBeforeListOffset = index > 0 ? list.get(index - 1).getOffset() : beforeListOffset;
+
+        if (ft.hasRemovedTryGoto()) {
+            joinRangesSplitByStatement(localVariables, ft.getInstructions(), ft.getRemovedTryGotoJumpOffset(),
+                    list.subList(index + 1, list.size()));
+        }
+        // Try block
+        Set<FastDeclaration> outerDeclarations = analyzeList(classFile, method, ft.getInstructions(), localVariables, offsetLabelSet, beforeLoopEntryOffset,
+                loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset, afterListOffset, breakOffset,
+                returnOffset, false);
+        declareOuterVariables(list, ft.getInstructions(), localVariables, index, outerDeclarations);
+        // Catch blocks
+        for (FastCatch fastCatch : ft.getCatches()) {
+            List<Instruction> catchInstructions = fastCatch.instructions();
+            outerDeclarations = analyzeList(classFile, method, catchInstructions, localVariables, offsetLabelSet,
+                    beforeLoopEntryOffset, loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset,
+                    afterListOffset, breakOffset, returnOffset, false);
+            declareOuterVariables(list, catchInstructions, localVariables, index, outerDeclarations);
+        }
+
+        // Finally block
+        if (ft.getFinallyInstructions() != null) {
+            analyzeList(classFile, method, ft.getFinallyInstructions(), localVariables, offsetLabelSet,
+                    beforeLoopEntryOffset, loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset,
+                    afterListOffset, breakOffset, returnOffset);
+        }
+    }
+
     private static void analyzeTryAndSynchronized(ClassFile classFile, Method method, List<Instruction> list,
             LocalVariables localVariables, IntSet offsetLabelSet, int beforeLoopEntryOffset, int loopEntryOffset,
             int afterBodyLoopOffset, int beforeListOffset, int afterListOffset, int breakOffset, int returnOffset) {
@@ -1778,33 +1811,8 @@ public final class FastInstructionListBuilder {
             int tmpBeforeListOffset;
             switch (instruction.getOpcode()) {
             case FastConstants.TRY:
-                FastTry ft = (FastTry) instruction;
-                tmpBeforeListOffset = index > 0 ? list.get(index - 1).getOffset() : beforeListOffset;
-
-                if (ft.hasRemovedTryGoto()) {
-                    joinRangesSplitByStatement(localVariables, ft.getInstructions(), ft.getRemovedTryGotoJumpOffset(),
-                            list.subList(index + 1, list.size()));
-                }
-                // Try block
-                Set<FastDeclaration> outerDeclarations = analyzeList(classFile, method, ft.getInstructions(), localVariables, offsetLabelSet, beforeLoopEntryOffset,
-                        loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset, afterListOffset, breakOffset,
-                        returnOffset, false);
-                declareOuterVariables(list, ft.getInstructions(), localVariables, index, outerDeclarations);
-                // Catch blocks
-                for (FastCatch fastCatch : ft.getCatches()) {
-                    List<Instruction> catchInstructions = fastCatch.instructions();
-                    outerDeclarations = analyzeList(classFile, method, catchInstructions, localVariables, offsetLabelSet,
-                            beforeLoopEntryOffset, loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset,
-                            afterListOffset, breakOffset, returnOffset, false);
-                    declareOuterVariables(list, catchInstructions, localVariables, index, outerDeclarations);
-                }
-
-                // Finally block
-                if (ft.getFinallyInstructions() != null) {
-                    analyzeList(classFile, method, ft.getFinallyInstructions(), localVariables, offsetLabelSet,
-                            beforeLoopEntryOffset, loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset,
-                            afterListOffset, breakOffset, returnOffset);
-                }
+                analyzeTry(classFile, method, list, localVariables, offsetLabelSet, beforeLoopEntryOffset, loopEntryOffset,
+                        afterBodyLoopOffset, beforeListOffset, afterListOffset, breakOffset, returnOffset, index);
                 break;
             case FastConstants.SYNCHRONIZED:
                 FastSynchronized fs = (FastSynchronized) instruction;
