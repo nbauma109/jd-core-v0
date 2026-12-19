@@ -1210,19 +1210,19 @@
 /* 1210 */               byteBuffer.put(octet);
 /* 1211 */               i += 3;
 /* 1212 */             } while (i < n && url.charAt(i) == '%');
-/*      */ 
+/*      */             
+/*      */             continue;
 /*      */           }
 /*      */           catch (IndexOutOfBoundsException|NumberFormatException localIndexOutOfBoundsException) {} finally
 /*      */           {
-/*      */ 
 /* 1218 */             if (byteBuffer.position() > 0) {
 /* 1219 */               byteBuffer.flip();
 /* 1220 */               builder.append(StandardCharsets.UTF_8.decode(byteBuffer).toString());
 /* 1221 */               byteBuffer.clear();
 /*      */             }
 /*      */           }
-/*      */         } else
-/* 1225 */           builder.append(url.charAt(i++));
+/*      */         }
+/* 1225 */         builder.append(url.charAt(i++));
 /*      */       }
 /* 1227 */       decoded = builder.toString();
 /*      */     }
@@ -1423,11 +1423,11 @@
 /*      */   {
 /* 1424 */     checkExists(file, strict);
 /*      */     PathCounters deleteCounters;
-/*      */     FileNotFoundException nioEx;
-/* 1427 */     try { deleteCounters = PathUtils.delete(file.toPath(), PathUtils.EMPTY_LINK_OPTION_ARRAY, StandardDeleteOption.OVERRIDE_READ_ONLY);
+/*      */     try {
+/* 1427 */       deleteCounters = PathUtils.delete(file.toPath(), PathUtils.EMPTY_LINK_OPTION_ARRAY, StandardDeleteOption.OVERRIDE_READ_ONLY);
 /*      */     }
 /*      */     catch (NoSuchFileException e) {
-/* 1430 */       nioEx = new FileNotFoundException("Cannot delete file: " + file);
+/* 1430 */       FileNotFoundException nioEx = new FileNotFoundException("Cannot delete file: " + file);
 /* 1431 */       nioEx.initCause(e);
 /* 1432 */       throw nioEx;
 /*      */     } catch (IOException e) {

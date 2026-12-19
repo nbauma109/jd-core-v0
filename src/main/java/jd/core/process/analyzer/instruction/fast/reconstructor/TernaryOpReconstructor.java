@@ -143,6 +143,14 @@ public final class TernaryOpReconstructor
 
                 index -= 2;
                 length -= 3;
+
+                // The tests around the operator, which a condition of the test of a call hid, are next to each other now
+                // ("a != null && b(c ? 1 : 2)")
+                if (ComparisonInstructionAnalyzer.aggregateComplexWithFollowingTest(list, indexTest - 1)) {
+                    // (the operators reconstructed so far are not in the list any more)
+                    reconstruct(list);
+                    return;
+                }
             }
         }
     }

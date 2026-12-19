@@ -74,7 +74,7 @@
 /*     */       } finally {
 /*  75 */         work(2);
 /*     */       }
-/*     */       break;
+/*  77 */       break;
 /*     */     default: 
 /*  79 */       work(4);
 /*     */     }

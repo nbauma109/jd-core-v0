@@ -98,6 +98,7 @@ jobs:
           - testCommonsLogging
           - testCommonsCli
           - testCommonsExec
+          - testCommonsIo
 
     steps:
     - uses: actions/checkout@v7

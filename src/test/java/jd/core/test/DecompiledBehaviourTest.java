@@ -13,6 +13,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
@@ -57,6 +60,118 @@ public class DecompiledBehaviourTest extends AbstractTestCase {
             }
         }
         assertTrue(compared > 0);
+    }
+
+    /**
+     * The decompiled source of this method used to loop for ever on a malformed escape, as the code of the 'catch'
+     * which falls through was written in an 'else' branch.
+     */
+    @Test(timeout = 20_000)
+    public void catchFallingThroughAfterTryEndingWithContinue() throws Exception {
+        Class<?> original = ContinueAtEndOfTryBeforeFallThrough.class;
+        Method decompiledMethod = method(decompileCompileAndLoad(original), "decodeUrl");
+        Method originalMethod = method(original, "decodeUrl");
+
+        for (String url : new String[] { "abc", "a%41b", "%zz", "%4", "a%zzb%41%", "%e2%82%ac%", "100%" }) {
+            assertEquals(url, originalMethod.invoke(null, url), callWithin(5, () -> decompiledMethod.invoke(null, url)));
+        }
+    }
+
+    /** The 'break' ending the branches of the 'if' statements of a loop must stay: the loop never ends without it. */
+    @Test(timeout = 20_000)
+    public void breaksEndingTheBranchesOfIfStatementsInALoop() throws Exception {
+        Class<?> original = BreakAtEndOfIfInWhile.class;
+        Class<?> decompiled = decompileCompileAndLoad(original);
+        Method originalMethod = method(original, "scan");
+        Method decompiledMethod = method(decompiled, "scan");
+        int[][] inputs = { { 1, 1, 1, 1 }, { 1, 0, 1, 1 }, { 0, 1, 1, 1 }, { 1, 1, 1, 0 }, { 1, 1 }, { 1 } };
+
+        for (int[] data : inputs) {
+            for (int start = 0; start < data.length; start++) {
+                for (boolean flag : new boolean[] { false, true }) {
+                    boolean last = flag;
+                    int from = start;
+                    Object expected = originalMethod.invoke(original.getDeclaredConstructor().newInstance(), data, from, last);
+                    Object actual = callWithin(5, () -> decompiledMethod.invoke(
+                            decompiled.getDeclaredConstructor().newInstance(), data, from, last));
+                    assertEquals(java.util.Arrays.toString(data) + " " + start + " " + last, expected, actual);
+                }
+            }
+        }
+    }
+
+    /** A condition of tests and a last call, whose arguments have a conditional operator or a method reference. */
+    @Test(timeout = 20_000)
+    public void booleanReturnEndingWithACall() throws Exception {
+        Class<?> original = BooleanReturnEndingWithCall.class;
+        Class<?> decompiled = decompileCompileAndLoad(original);
+        java.nio.charset.Charset utf8 = java.nio.charset.StandardCharsets.UTF_8;
+
+        for (boolean sensitive : new boolean[] { false, true }) {
+            Object expectedObject = original.getConstructor(boolean.class).newInstance(sensitive);
+            Object actualObject = decompiled.getConstructor(boolean.class).newInstance(sensitive);
+            for (String str : new String[] { null, "", "Abc", "abc" }) {
+                for (String start : new String[] { null, "", "ab", "AB", "x" }) {
+                    assertEquals(str + " " + start + " " + sensitive,
+                            method(original, "startsWith").invoke(expectedObject, str, start),
+                            method(decompiled, "startsWith").invoke(actualObject, str, start));
+                }
+            }
+        }
+        for (String name : new String[] { null, "UTF-8", "utf8", "unicode-1-1-utf-8", "latin1" }) {
+            for (String method : new String[] { "isAlias", "isAliasWithoutReference" }) {
+                assertEquals(method + " " + name, method(original, method).invoke(null, utf8, name),
+                        method(decompiled, method).invoke(null, utf8, name));
+            }
+        }
+        for (String str : new String[] { null, "", "a" }) {
+            assertEquals(str, method(original, "oneTest").invoke(null, str), method(decompiled, "oneTest").invoke(null, str));
+        }
+    }
+
+    /** The 'try' ending a method is run only when the 'if' around it tests true. */
+    @Test(timeout = 20_000)
+    public void guardedTryAtTheEndOfAMethod() throws Exception {
+        Class<?> original = GuardedTryAtEndOfMethod.class;
+        Class<?> decompiled = decompileCompileAndLoad(original);
+
+        for (boolean wasClosed : new boolean[] { false, true }) {
+            Object expected = original.getDeclaredConstructor().newInstance();
+            Object actual = decompiled.getDeclaredConstructor().newInstance();
+            original.getDeclaredField("wasClosed").set(expected, wasClosed);
+            decompiled.getDeclaredField("wasClosed").set(actual, wasClosed);
+            method(original, "closeIfNecessary").invoke(expected);
+            method(decompiled, "closeIfNecessary").invoke(actual);
+            assertEquals("wasClosed " + wasClosed, original.getDeclaredField("closed").get(expected),
+                    decompiled.getDeclaredField("closed").get(actual));
+        }
+    }
+
+    /** The shapes of a 'try' ending with a 'continue', in an 'if' of a loop. */
+    @Test(timeout = 30_000)
+    public void continueOfTryShapes() throws Exception {
+        Class<?> original = ContinueOfTryShapes.class;
+        Class<?> decompiled = decompileCompileAndLoad(original);
+
+        for (String name : new String[] { "catchFallingThrough", "catchReturning", "finallyOnly", "twoCatches" }) {
+            for (String text : new String[] { "", "abc", "a%41b", "%zz", "%4", "a%zzb%41%", "%e2%82%ac%", "100%", "%%%" }) {
+                assertEquals(name + " " + text, method(original, name).invoke(null, text),
+                        callWithin(5, () -> method(decompiled, name).invoke(null, text)));
+            }
+        }
+    }
+
+    /** Runs the call in a daemon thread, which a call that never returns cannot keep alive after the tests. */
+    private static Object callWithin(int seconds, Callable<Object> call) throws Exception {
+        FutureTask<Object> task = new FutureTask<>(call);
+        Thread thread = new Thread(task, "decompiled-call");
+        thread.setDaemon(true);
+        thread.start();
+        try {
+            return task.get(seconds, TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            throw new AssertionError("The decompiled method does not return within " + seconds + " s", e);
+        }
     }
 
     @Test

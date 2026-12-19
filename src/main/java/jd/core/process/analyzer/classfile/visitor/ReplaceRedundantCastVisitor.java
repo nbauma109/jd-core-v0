@@ -23,6 +23,7 @@ import java.util.Set;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
+import org.apache.bcel.Const;
 import org.apache.bcel.classfile.ClassParser;
 import org.apache.bcel.classfile.ConstantCP;
 import org.apache.bcel.classfile.ConstantNameAndType;
@@ -50,6 +51,7 @@ import jd.core.model.classfile.LocalVariable;
 import jd.core.model.classfile.LocalVariables;
 import jd.core.model.classfile.Method;
 import jd.core.model.instruction.bytecode.instruction.AConstNull;
+import jd.core.model.instruction.bytecode.instruction.ALoad;
 import jd.core.model.instruction.bytecode.instruction.AThrow;
 import jd.core.model.instruction.bytecode.instruction.AssertInstruction;
 import jd.core.model.instruction.bytecode.instruction.ArrayInstruction;
@@ -85,6 +87,7 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
     private final TypeMaker typeMaker;
     /** The type parameters of the method that is visited. */
     private final BaseTypeParameter methodTypeParameters;
+    private final boolean staticMethod;
     /** Arguments of the calls met so far: their static type takes part in the choice of an overload. */
     private final Set<Instruction> callArguments = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<Instruction, Instruction> parentOf = new IdentityHashMap<>();
@@ -97,6 +100,7 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         this.localVariables = localVariables;
         this.typeMaker = new TypeMaker(classFile.getLoader());
         this.methodTypeParameters = methodTypeParameters(method);
+        this.staticMethod = (method.getAccessFlags() & Const.ACC_STATIC) != 0;
     }
 
     private BaseTypeParameter methodTypeParameters(Method method)
@@ -139,12 +143,9 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
     protected Instruction match(Instruction parentFound, Instruction instruction)
     {
         parentOf.put(instruction, parentFound);
-        // A member of the result is selected: the compiler inserts the cast again. Elsewhere it may be a runtime check.
-        if (localVariables != null && (parentFound instanceof InvokeNoStaticInstruction || parentFound instanceof GetField) && ((ObjectrefAttribute) parentFound).getObjectref() == instruction
-            && instruction instanceof CheckCast cast
-            && cast.getObjectref() instanceof InvokeNoStaticInstruction invoke && isRedundant(parentFound, cast, invoke))
-        {
-            return invoke;
+        Instruction inserted = castInsertedByTheCompiler(parentFound, instruction);
+        if (inserted != null) {
+            return inserted;
         }
         // The message of an assertion is an Object, and the values of an enhanced for must show the type of the elements
         // which the loop variable has: the cast that the compiler adds to a generic result is useless there
@@ -164,6 +165,29 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         }
         if (parentFound instanceof InvokeNoStaticInstruction call && instruction instanceof CheckCast cast) {
             printGenericArrayCast(call, cast);
+        }
+        return null;
+    }
+
+    /** @return the call which the cast of its result, inserted by the compiler, may be removed from, or null */
+    private Instruction castInsertedByTheCompiler(Instruction parentFound, Instruction instruction)
+    {
+        if (localVariables == null || !(instruction instanceof CheckCast cast)
+            || !(cast.getObjectref() instanceof InvokeNoStaticInstruction invoke))
+        {
+            return null;
+        }
+        // A member of the result is selected: the compiler inserts the cast again. Elsewhere it may be a runtime check.
+        if ((parentFound instanceof InvokeNoStaticInstruction || parentFound instanceof GetField)
+            && ((ObjectrefAttribute) parentFound).getObjectref() == instruction && isRedundant(parentFound, cast, invoke))
+        {
+            return invoke;
+        }
+        // The compiler casts the result of a call on this, which returns the type variable of a super type
+        if (parentFound instanceof InvokeNoStaticInstruction call && call.getObjectref() == instruction
+            && isCastOfInheritedTypeArgument(cast, invoke))
+        {
+            return invoke;
         }
         return null;
     }
@@ -297,6 +321,27 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
     @Override
     protected Instruction match(Instruction instruction) {
         return null;
+    }
+
+    /**
+     * {@code unwrap().anyMatch(...)} in a class which extends {@code Source<T, Stream<T>>}, where {@code Source<E, B>}
+     * declares {@code B unwrap()}: the cast to {@code Stream} is the erasure of the type variable, and written, it would
+     * make the receiver raw.
+     */
+    private boolean isCastOfInheritedTypeArgument(CheckCast cast, InvokeNoStaticInstruction invoke)
+    {
+        if (staticMethod || !(invoke.getObjectref() instanceof ALoad load) || load.getIndex() != 0) {
+            return false;
+        }
+        ConstantPool constants = classFile.getConstantPool();
+        ConstantCP methodref = constants.getConstantMethodref(invoke.getIndex());
+        ConstantNameAndType nameAndType = constants.getConstantNameAndType(methodref.getNameAndTypeIndex());
+        // (the types of the methods which this class inherits are those which its super types give to their type variables)
+        MethodTypes methodTypes = typeMaker.makeMethodTypes(constants.getConstantClassName(methodref.getClassIndex()),
+            constants.getConstantUtf8(nameAndType.getNameIndex()), constants.getConstantUtf8(nameAndType.getSignatureIndex()));
+        return methodTypes != null && methodTypes.getReturnedType() instanceof ObjectType returned
+            && returned.getDimension() == 0 && returned.getTypeArguments() != null
+            && returned.getInternalName().equals(constants.getConstantClassName(cast.getIndex()));
     }
 
     private boolean isRedundant(Instruction parent, CheckCast cast, InvokeNoStaticInstruction invoke)

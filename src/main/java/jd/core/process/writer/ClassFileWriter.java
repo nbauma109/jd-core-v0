@@ -96,6 +96,7 @@ import jd.core.util.TypeNameUtil;
 public final class ClassFileWriter
 {
     private static final String BREAK = "break";
+    private static final String CONTINUE = "continue";
 
     private static final String DEFAULT = "default";
 
@@ -438,6 +439,9 @@ public final class ClassFileWriter
                 break;
             case LayoutBlockConstants.FRAGMENT_LABELED_BREAK:
                 writeLabeledBreak((OffsetLayoutBlock)lb);
+                break;
+            case LayoutBlockConstants.FRAGMENT_LABELED_CONTINUE:
+                writeLabeledContinue((OffsetLayoutBlock)lb);
                 break;
             case LayoutBlockConstants.FRAGMENT_RIGHT_ROUND_BRACKET:
                 writeRightRoundBracket();
@@ -2164,6 +2168,17 @@ public final class ClassFileWriter
         this.printer.print(';');
     }
 
+    private void writeLabeledContinue(OffsetLayoutBlock olb)
+    {
+        addSpaceIfNeeded();
+
+        this.printer.printKeyword(CONTINUE);
+        this.printer.print(' ');
+        this.printer.print(FastConstants.LABEL_PREFIX);
+        this.printer.print(olb.getOffset());
+        this.printer.print(';');
+    }
+
     private void writeRightRoundBracket()
     {
         this.printer.print(')');
@@ -2677,7 +2692,7 @@ public final class ClassFileWriter
     {
         addSpaceIfNeeded();
 
-        this.printer.printKeyword("continue");
+        this.printer.printKeyword(CONTINUE);
         this.printer.print(';');
     }
 
@@ -2718,7 +2733,7 @@ public final class ClassFileWriter
         keywords.add("char");
         keywords.add("class");
         keywords.add("const");
-        keywords.add("continue");
+        keywords.add(CONTINUE);
         keywords.add(DEFAULT);
         keywords.add("do");
         keywords.add("double");

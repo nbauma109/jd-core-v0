@@ -2898,7 +2898,7 @@
 /* 2898 */         if (searchChars[j] == ch && (
 /* 2899 */           i >= csLast || j >= searchLast || !Character.isHighSurrogate(ch) || 
 /* 2900 */           searchChars[(j + 1)] == cs.charAt(i + 1))) {
-/*      */           break label127;
+/*      */           continue label127;
 /*      */         }
 /*      */       }
 /*      */       

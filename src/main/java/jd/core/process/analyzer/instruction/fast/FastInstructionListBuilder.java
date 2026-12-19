@@ -1491,6 +1491,8 @@ public final class FastInstructionListBuilder {
         // Transformation de l'ensemble 'if-break' en simple 'if'
         // A executer avant 'ComparisonInstructionAnalyzer'
         IfGotoToIfReconstructor.reconstruct(list);
+        // The receiver of a method reference, which is a variable, stands between the tests of a condition
+        RemoveDupConstantsAttributes.reconstruct(list);
         foldArraysBetweenTests(list);
         // Aggregation des instructions 'if'
         // A executer après 'IfGotoToIfReconstructor'
@@ -1765,6 +1767,41 @@ public final class FastInstructionListBuilder {
                 afterBodyLoopOffset, beforeListOffset, afterListOffset, breakOffset, returnOffset, true);
     }
 
+    // (the offsets of the enclosing loop and list are those of analyzeList, which this method splits)
+    @SuppressWarnings("java:S107")
+    private static void analyzeTry(ClassFile classFile, Method method, List<Instruction> list,
+            LocalVariables localVariables, IntSet offsetLabelSet, int beforeLoopEntryOffset, int loopEntryOffset,
+            int afterBodyLoopOffset, int beforeListOffset, int afterListOffset, int breakOffset, int returnOffset,
+            int index) {
+        FastTry ft = (FastTry) list.get(index);
+        int tmpBeforeListOffset = index > 0 ? list.get(index - 1).getOffset() : beforeListOffset;
+
+        if (ft.hasRemovedTryGoto()) {
+            joinRangesSplitByStatement(localVariables, ft.getInstructions(), ft.getRemovedTryGotoJumpOffset(),
+                    list.subList(index + 1, list.size()));
+        }
+        // Try block
+        Set<FastDeclaration> outerDeclarations = analyzeList(classFile, method, ft.getInstructions(), localVariables, offsetLabelSet, beforeLoopEntryOffset,
+                loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset, afterListOffset, breakOffset,
+                returnOffset, false);
+        declareOuterVariables(list, ft.getInstructions(), localVariables, index, outerDeclarations);
+        // Catch blocks
+        for (FastCatch fastCatch : ft.getCatches()) {
+            List<Instruction> catchInstructions = fastCatch.instructions();
+            outerDeclarations = analyzeList(classFile, method, catchInstructions, localVariables, offsetLabelSet,
+                    beforeLoopEntryOffset, loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset,
+                    afterListOffset, breakOffset, returnOffset, false);
+            declareOuterVariables(list, catchInstructions, localVariables, index, outerDeclarations);
+        }
+
+        // Finally block
+        if (ft.getFinallyInstructions() != null) {
+            analyzeList(classFile, method, ft.getFinallyInstructions(), localVariables, offsetLabelSet,
+                    beforeLoopEntryOffset, loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset,
+                    afterListOffset, breakOffset, returnOffset);
+        }
+    }
+
     private static void analyzeTryAndSynchronized(ClassFile classFile, Method method, List<Instruction> list,
             LocalVariables localVariables, IntSet offsetLabelSet, int beforeLoopEntryOffset, int loopEntryOffset,
             int afterBodyLoopOffset, int beforeListOffset, int afterListOffset, int breakOffset, int returnOffset) {
@@ -1776,35 +1813,14 @@ public final class FastInstructionListBuilder {
             int tmpBeforeListOffset;
             switch (instruction.getOpcode()) {
             case FastConstants.TRY:
-                FastTry ft = (FastTry) instruction;
-                tmpBeforeListOffset = index > 0 ? list.get(index - 1).getOffset() : beforeListOffset;
-
-                // Try block
-                Set<FastDeclaration> outerDeclarations = analyzeList(classFile, method, ft.getInstructions(), localVariables, offsetLabelSet, beforeLoopEntryOffset,
-                        loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset, afterListOffset, breakOffset,
-                        returnOffset, false);
-                declareOuterVariables(list, ft.getInstructions(), localVariables, index, outerDeclarations);
-                // Catch blocks
-                for (FastCatch fastCatch : ft.getCatches()) {
-                    List<Instruction> catchInstructions = fastCatch.instructions();
-                    outerDeclarations = analyzeList(classFile, method, catchInstructions, localVariables, offsetLabelSet,
-                            beforeLoopEntryOffset, loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset,
-                            afterListOffset, breakOffset, returnOffset, false);
-                    declareOuterVariables(list, catchInstructions, localVariables, index, outerDeclarations);
-                }
-
-                // Finally block
-                if (ft.getFinallyInstructions() != null) {
-                    analyzeList(classFile, method, ft.getFinallyInstructions(), localVariables, offsetLabelSet,
-                            beforeLoopEntryOffset, loopEntryOffset, afterBodyLoopOffset, tmpBeforeListOffset,
-                            afterListOffset, breakOffset, returnOffset);
-                }
+                analyzeTry(classFile, method, list, localVariables, offsetLabelSet, beforeLoopEntryOffset, loopEntryOffset,
+                        afterBodyLoopOffset, beforeListOffset, afterListOffset, breakOffset, returnOffset, index);
                 break;
             case FastConstants.SYNCHRONIZED:
                 FastSynchronized fs = (FastSynchronized) instruction;
                 tmpBeforeListOffset = index > 0 ? list.get(index - 1).getOffset() : beforeListOffset;
 
-                joinRangesSplitBySynchronized(localVariables, fs, list.subList(index + 1, list.size()));
+                joinRangesSplitByStatement(localVariables, fs.getInstructions(), fs.getJumpOffset(), list.subList(index + 1, list.size()));
                 // (the stores of a static initializer are declared wherever they are, whatever the range of the variable)
                 Set<FastDeclaration> synchronizedDeclarations = analyzeList(classFile, method, fs.getInstructions(),
                         localVariables, offsetLabelSet, beforeLoopEntryOffset, loopEntryOffset, afterBodyLoopOffset,
@@ -1824,23 +1840,22 @@ public final class FastInstructionListBuilder {
     }
 
     /**
-     * javac gives two ranges to a variable which is assigned in a 'synchronized' block and read after it: one in the
-     * block, and one which starts where the statement jumps to when it completes. They are one variable, declared
-     * before the block, when the second is read: the first range goes on to the end of the second (an old compiler
-     * also gives a range to a variable which is not read after the block).
+     * javac gives two ranges to a variable which is assigned in the block of a 'synchronized' statement or of a 'try'
+     * statement with a 'finally' block, and read after it: one in the block, and one which starts where the statement
+     * jumps to when it completes. They are one variable, declared before the block, when the second is read: the first
+     * range goes on to the end of the second (an old compiler also gives a range to a variable which is not read after
+     * the block).
      */
-    private static void joinRangesSplitBySynchronized(
-            LocalVariables localVariables, FastSynchronized fs, List<Instruction> following)
+    private static void joinRangesSplitByStatement(
+            LocalVariables localVariables, List<Instruction> body, int exitOffset, List<Instruction> following)
     {
-        List<Instruction> body = fs.getInstructions();
-        if (localVariables == null || body.isEmpty()) {
+        if (localVariables == null || body.isEmpty() || exitOffset < 0) {
             return;
         }
         int first = body.get(0).getOffset();
-        int last = body.get(body.size() - 1).getOffset();
         for (int i = 0; i < localVariables.size(); i++) {
             LocalVariable inside = localVariables.getLocalVariableAt(i);
-            if (inside.getStartPc() < first || inside.getStartPc() > last) {
+            if (inside.getStartPc() < first || inside.getStartPc() >= exitOffset) {
                 continue;
             }
             for (int j = 0; j < localVariables.size(); j++) {
@@ -1848,7 +1863,7 @@ public final class FastInstructionListBuilder {
                 if (after != inside && after.getIndex() == inside.getIndex()
                         && after.getNameIndex() == inside.getNameIndex()
                         && after.getSignatureIndex() == inside.getSignatureIndex()
-                        && after.getStartPc() == fs.getJumpOffset()
+                        && after.getStartPc() == exitOffset
                         && CheckLocalVariableUsedVisitor.checkVariableUsed(localVariables, after, following)) {
                     inside.setLength(after.getStartPc() + after.getLength() - inside.getStartPc());
                     after.setDeclarationFlag(DECLARED);
@@ -4584,6 +4599,7 @@ public final class FastInstructionListBuilder {
 
             int beforeSubListOffset = test.getOffset();
             Instruction beforeElseBlock = subList.get(subListLength - 1);
+            makeContinueOfTryExplicit(beforeElseBlock, beforeLoopEntryOffset, loopEntryOffset, elseOffset);
             int minusJumpOffset = searchMinusJumpOffset(
                     subList, 0, subListLength,
                     test.getOffset(), beforeElseBlock.getOffset());
@@ -4649,7 +4665,13 @@ public final class FastInstructionListBuilder {
                     afterIfElseOffset = minusJumpOffset;
                 }
 
-                if (afterIfElseOffset > elseOffset
+                // A jump to the end of the loop, which the list ends, leaves the loop: it is a 'break', not the end
+                // of an 'else' block which would continue the loop
+                boolean leavesTheLoop = beforeElseBlock.getOpcode() == Const.GOTO && afterIfElseOffset == breakOffset
+                        && breakOffset == afterBodyLoopOffset
+                        && endsWithTestJumpingToLoop(list, beforeLoopEntryOffset, loopEntryOffset);
+
+                if (!leavesTheLoop && afterIfElseOffset > elseOffset
                         && (afterListOffset == -1 || afterIfElseOffset <= afterListOffset ||
                                 ByteCodeUtil.jumpTo(
                                     method.getCode(),
@@ -4708,6 +4730,57 @@ public final class FastInstructionListBuilder {
             list.set(testIndex, new FastTestList(FastConstants.IF_SIMPLE, test.getOffset(), test.getLineNumber(), elseOffset
                     - test.getOffset(), test, null));
         }
+    }
+
+    /**
+     * A handler of the 'try' statement ending a branch of an 'if' may complete normally and fall through to the code
+     * following the 'if': that code is not an 'else' branch, and the jump to the loop which ends the 'try' block is a
+     * 'continue' written in it.
+     */
+    private static void makeContinueOfTryExplicit(Instruction last, int beforeLoopEntryOffset, int loopEntryOffset,
+            int ifEndOffset) {
+        if (!(last instanceof FastTry ft) || !ft.hasCatch()) {
+            return;
+        }
+        boolean removedGoto = ft.hasRemovedTryGoto();
+        if (!removedGoto && !ft.hasFinally()) {
+            return;
+        }
+        int jumpOffset = removedGoto ? ft.getRemovedTryGotoJumpOffset() : ft.getJumpOffset();
+        if (beforeLoopEntryOffset >= jumpOffset || jumpOffset > loopEntryOffset) {
+            return;
+        }
+        boolean handlerCompletes = ft.getCatches().stream()
+                .anyMatch(fastCatch -> fastCatch.hasRemovedGoto()
+                        ? fastCatch.getRemovedGotoJumpOffset() == ifEndOffset
+                        : fastCatch.instructions().isEmpty()
+                                || !isTerminalInstruction(fastCatch.instructions().get(fastCatch.instructions().size() - 1)));
+        List<Instruction> tryInstructions = ft.getInstructions();
+        if (!handlerCompletes) {
+            return;
+        }
+        // (the block may already leave the statement by itself, with a 'continue' or a 'return')
+        if (!isTerminalInstruction(tryInstructions.get(tryInstructions.size() - 1))) {
+            tryInstructions.add(new FastInstruction(FastConstants.GOTO_CONTINUE, ft.getOffset(),
+                    Instruction.UNKNOWN_LINE_NUMBER, null));
+        }
+        if (removedGoto) {
+            ft.clearRemovedTryGoto();
+        }
+        // The jump now belongs to the 'continue': the statement has no jump of its own
+        ft.setBranch(0);
+    }
+
+    /**
+     * @return whether a test of the list jumps back to the entry of the loop: when its condition is false the
+     *         execution leaves the loop, instead of reaching the end of the body, which jumps back to the loop
+     */
+    private static boolean endsWithTestJumpingToLoop(List<Instruction> list, int beforeLoopEntryOffset, int loopEntryOffset) {
+        return list.stream()
+                .filter(ConditionalBranchInstruction.class::isInstance)
+                .map(ConditionalBranchInstruction.class::cast)
+                .anyMatch(test -> test.getBranch() < 0 && beforeLoopEntryOffset < test.getJumpOffset()
+                        && test.getJumpOffset() <= loopEntryOffset);
     }
 
     private static int extrackBlock(

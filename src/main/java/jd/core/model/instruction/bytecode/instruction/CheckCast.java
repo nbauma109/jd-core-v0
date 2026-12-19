@@ -29,6 +29,8 @@ import jd.core.util.SignatureUtil;
 public class CheckCast extends IndexInstruction implements ObjectrefAttribute
 {
     private Instruction objectref;
+    /** Internal name of the interface (Serializable) which a lambda is also cast to: {@code (Function<A, B> & Serializable) x -> y} */
+    private String intersectionMarker;
 
     public CheckCast(
         int opcode, int offset, int lineNumber,
@@ -60,6 +62,16 @@ public class CheckCast extends IndexInstruction implements ObjectrefAttribute
             signature = SignatureUtil.createTypeName(signature);
         }
         return signature;
+    }
+
+    public String getIntersectionMarker()
+    {
+        return intersectionMarker;
+    }
+
+    public void setIntersectionMarker(String intersectionMarker)
+    {
+        this.intersectionMarker = intersectionMarker;
     }
 
     @Override

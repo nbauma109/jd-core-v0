@@ -23,6 +23,7 @@ import org.apache.bcel.classfile.ConstantCP;
 import org.apache.bcel.classfile.ConstantClass;
 import org.apache.bcel.classfile.ConstantFieldref;
 import org.apache.bcel.classfile.ConstantNameAndType;
+import org.apache.bcel.classfile.Signature;
 import org.apache.commons.lang3.Validate;
 import org.jd.core.v1.api.loader.Loader;
 import org.jd.core.v1.model.javasyntax.type.AbstractTypeArgumentVisitor;
@@ -33,6 +34,9 @@ import org.jd.core.v1.model.javasyntax.type.GenericType;
 import org.jd.core.v1.model.javasyntax.type.InnerObjectType;
 import org.jd.core.v1.model.javasyntax.type.ObjectType;
 import org.jd.core.v1.model.javasyntax.type.Type;
+import org.jd.core.v1.model.javasyntax.type.TypeArgument;
+import org.jd.core.v1.model.javasyntax.type.TypeParameter;
+import org.jd.core.v1.model.javasyntax.type.TypeParameterWithTypeBounds;
 import org.jd.core.v1.model.javasyntax.type.TypeArgumentVisitable;
 import org.jd.core.v1.model.javasyntax.type.TypeArguments;
 import org.jd.core.v1.model.javasyntax.type.TypeVisitor;
@@ -140,6 +144,8 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
 
     private ClassFile classFile;
     private int methodAccessFlags;
+    /** Generic signature of the type that the method returns, or null if the method has no generic signature */
+    private String returnSignature;
     private int firstOffset;
     private int lastOffset;
     private int previousOffset;
@@ -202,6 +208,18 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             this.localVariables = method.getLocalVariables();
         }
         this.fastNodes = method == null ? null : method.getFastNodes();
+        this.returnSignature = genericReturnSignature(method);
+    }
+
+    private static String genericReturnSignature(Method method)
+    {
+        Signature signature = method == null ? null : method.getAttributeSignature();
+        if (signature == null) {
+            return null;
+        }
+        String methodSignature = signature.getSignature();
+        int end = methodSignature.indexOf('^', methodSignature.lastIndexOf(')'));
+        return methodSignature.substring(methodSignature.lastIndexOf(')') + 1, end == -1 ? methodSignature.length() : end);
     }
 
     public int visit(Instruction instruction)
@@ -786,6 +804,12 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                             ri.getReturnedSignature(classFile, localVariables));
                     this.printer.print(ri.getLineNumber(), ')');
                 }
+                else if (startsThisPart && requiresUncheckedReturnCast(ri)) {
+                    this.printer.print(ri.getLineNumber(), '(');
+                    SignatureWriter.writeSignature(
+                            this.loader, this.printer, this.referenceMap, this.classFile, this.returnSignature);
+                    this.printer.print(ri.getLineNumber(), ')');
+                }
 
                 lineNumber = visit(ri.getValueref());
             }
@@ -886,6 +910,68 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         this.previousOffset = instruction.getOffset();
 
         return lineNumber;
+    }
+
+    /**
+     * The compiler does not keep the cast of a value to a parameterization of its own class ({@code (Predicate<T>) FALSE},
+     * {@code (List<E>) new ArrayList<>(causes)}): without it the value does not have the type that the method returns.
+     */
+    private boolean requiresUncheckedReturnCast(ReturnInstruction instruction)
+    {
+        if (this.returnSignature == null || this.returnSignature.indexOf('<') == -1) {
+            return false;
+        }
+        Type returned = typeMaker.makeFromSignature(this.returnSignature);
+        if (!(returned instanceof ObjectType returnedType) || returnedType.getTypeArguments() == null) {
+            return false;
+        }
+        Instruction value = instruction.getValueref();
+        if (value instanceof GetStatic || value instanceof GetField) {
+            ConstantFieldref fieldref = constants.getConstantFieldref(((IndexInstruction) value).getIndex());
+            ConstantNameAndType nameAndType = constants.getConstantNameAndType(fieldref.getNameAndTypeIndex());
+            Type field = typeMaker.makeFieldType(constants.getConstantClassName(fieldref.getClassIndex()),
+                    constants.getConstantUtf8(nameAndType.getNameIndex()), constants.getConstantUtf8(nameAndType.getSignatureIndex()));
+            return field instanceof ObjectType fieldType && fieldType.getDimension() == returnedType.getDimension()
+                    && fieldType.getInternalName().equals(returnedType.getInternalName())
+                    && fieldType.getTypeArguments() != null && !fieldType.getTypeArguments().equals(returnedType.getTypeArguments());
+        }
+        // A diamond infers the type arguments from the one which the argument has, with a wildcard
+        if (!(value instanceof InvokeNew creation) || creation.getArgs().size() != 1
+                || !hasTypeVariable(returnedType.getTypeArguments())) {
+            return false;
+        }
+        TypeTypes created = typeMaker.makeTypeTypes(
+                constants.getConstantClassName(constants.getConstantMethodref(creation.getIndex()).getClassIndex()));
+        if (this.classFile.getMajorVersion() < Const.MAJOR_1_7 || created == null || created.getTypeParameters() == null) {
+            // (no diamond is written)
+            return false;
+        }
+        String argument = creation.getArgs().get(0).getReturnedSignature(classFile, localVariables);
+        int wildcard = argument == null ? -1 : argument.indexOf("<+");
+        if (wildcard == -1 || argument.lastIndexOf('>') < wildcard + 2) {
+            return false;
+        }
+        // The elements are inferred as the type argument of the target, unless it is another type: new UnmodifiableSet<>(Set<? extends E>) is a Set<E>
+        String bound = argument.substring(wildcard + 2, argument.lastIndexOf('>'));
+        return !this.returnSignature.contains(bound);
+    }
+
+    private static boolean hasTypeVariable(BaseTypeArgument arguments)
+    {
+        if (arguments instanceof GenericType) {
+            return true;
+        }
+        if (arguments instanceof ObjectType objectType) {
+            return objectType.getTypeArguments() != null && hasTypeVariable(objectType.getTypeArguments());
+        }
+        if (arguments instanceof TypeArguments list) {
+            for (TypeArgument argument : list) {
+                if (hasTypeVariable(argument)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private boolean requiresRawReceiverReturnCast(ReturnInstruction instruction)
@@ -1963,7 +2049,8 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                 insi.getLineNumber(), 0, insi.getArgs().size(), insi.getArgs(), varArgs,
                 new MethodReference(
                         internalClassName, methodName,
-                        resolveMethodSignature(internalClassName, methodName, descriptor)));
+                        // (the type variables of a method of another receiver, of the same class, are not those of this class)
+                        isCalledOnThis(insi) ? resolveMethodSignature(internalClassName, methodName, descriptor) : descriptor));
     }
 
     private String getStreamElementSignature(
@@ -1999,6 +2086,35 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         char[] chars = collectorSignature.toCharArray();
         int end = SignatureUtil.skipSignature(chars, chars.length, start);
         return collectorSignature.substring(start, end);
+    }
+
+    /** {@code (Function<Path, String> & Serializable) PathUtils::name}: the type is that of the parameter, as it is declared */
+    private int writeSerializableLambdaArgument(int lineNumber, CheckCast cast, int parameterIndex, MethodReference methodReference)
+    {
+        String castSignature = cast.getReturnedSignature(classFile, localVariables);
+        String descriptor = methodReference.descriptor();
+        if (descriptor != null && methodReference.internalClassName() != null) {
+            String signature = resolveMethodSignature(methodReference.internalClassName(), methodReference.methodName(), descriptor);
+            List<String> parameters = SignatureUtil.getParameterSignatures(signature);
+            // (the parameter has the type of the cast, parameterized)
+            if (parameterIndex < parameters.size()
+                    && eraseTypeArguments(parameters.get(parameterIndex)).equals(castSignature)) {
+                castSignature = parameters.get(parameterIndex);
+            }
+        }
+        this.printer.print(lineNumber, '(');
+        SignatureWriter.writeSignature(this.loader, this.printer, this.referenceMap, this.classFile, castSignature);
+        this.printer.print(" & ");
+        SignatureWriter.writeSignature(
+                this.loader, this.printer, this.referenceMap, this.classFile, SignatureUtil.createTypeName(cast.getIntersectionMarker()));
+        this.printer.print(lineNumber, ')');
+        // (the cast applies to the whole lambda or method reference)
+        return visit(2, cast.getObjectref(), false);
+    }
+
+    private boolean isCalledOnThis(InvokeNoStaticInstruction call)
+    {
+        return call.getObjectref() instanceof ALoad load && load.getIndex() == 0 && (this.methodAccessFlags & Const.ACC_STATIC) == 0;
     }
 
     private String resolveMethodSignature(
@@ -2368,6 +2484,26 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return this.firstOffset <= this.previousOffset && this.previousOffset + 1 <= this.lastOffset;
     }
 
+    /** @return whether the argument is written with the type of the parameter, for the compiler to choose the method */
+    private boolean requiresParameterTypeCast(
+            Instruction argument, MethodReference methodReference, int parameterIndex, boolean startsThisPart)
+    {
+        if (argument.getOpcode() == Const.ACONST_NULL && requiresNullCast(methodReference, parameterIndex)) {
+            return true;
+        }
+        if (argument.getOpcode() == Const.INVOKEDYNAMIC && startsThisPart
+                && requiresFunctionalCast(methodReference, parameterIndex)) {
+            return true;
+        }
+        String descriptor = methodReference.descriptor();
+        return startsThisPart
+                && ((methodReference.allowWildcardErasureCast()
+                        && requiresWildcardErasureCast(argument, methodReference.methodName(), descriptor, parameterIndex))
+                        || requiresGenericParameterCast(argument, descriptor, parameterIndex)
+                        || requiresCastToHideMoreSpecificOverload(argument, methodReference, parameterIndex)
+                        || requiresCastOfWidenedPrimitive(argument, methodReference, parameterIndex));
+    }
+
     private int writeArgument(
             int lineNumber, Instruction argument, int parameterIndex,
             MethodReference methodReference)
@@ -2379,20 +2515,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         // (the body of a lambda splits the call, and so can the body of a lambda of the argument: the type is written
         // with the part of the call which starts the argument only)
         boolean startsThisPart = startsThisPartOfTheCall();
-        if ((argument.getOpcode() == Const.ACONST_NULL && requiresNullCast(methodReference, parameterIndex))
-                || (argument.getOpcode() == Const.INVOKEDYNAMIC && startsThisPart
-                && requiresFunctionalCast(methodReference, parameterIndex))
-                || (startsThisPart && methodReference.allowWildcardErasureCast() && requiresWildcardErasureCast(
-                argument, methodReference.methodName(), descriptor, parameterIndex)))
-        {
-            List<String> parameterSignatures = SignatureUtil.getParameterSignatures(descriptor);
-            this.printer.print(lineNumber, '(');
-            SignatureWriter.writeSignature(
-                    this.loader, this.printer, this.referenceMap, this.classFile,
-                    parameterSignatures.get(parameterIndex));
-            this.printer.print(lineNumber, ')');
-            castWritten = true;
-        } else if (startsThisPart && requiresGenericParameterCast(argument, descriptor, parameterIndex))
+        if (requiresParameterTypeCast(argument, methodReference, parameterIndex, startsThisPart))
         {
             List<String> parameterSignatures = SignatureUtil.getParameterSignatures(descriptor);
             this.printer.print(lineNumber, '(');
@@ -2402,8 +2525,46 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             this.printer.print(lineNumber, ')');
             castWritten = true;
         }
+        if (!castWritten && argument instanceof CheckCast cast && cast.getIntersectionMarker() != null
+                && cast.getObjectref().getOpcode() == Const.INVOKEDYNAMIC) {
+            return writeSerializableLambdaArgument(lineNumber, cast, parameterIndex, methodReference);
+        }
+        String selfType = castWritten || !startsThisPart ? null : selfBoundTypeParameterFor(argument, methodReference, parameterIndex);
+        if (selfType != null) {
+            this.printer.print(lineNumber, '(');
+            this.printer.print(lineNumber, selfType);
+            this.printer.print(lineNumber, ')');
+        }
         // The cast applies to a lambda or to a method reference without parentheses
         return castWritten && argument.getOpcode() != Const.INVOKEDYNAMIC ? visit(2, argument, true) : visit(argument);
+    }
+
+    /**
+     * {@code new Wrapper<>((S) this)} in a class {@code Source<T, S extends Source<T, S>>}: the parameter has the type
+     * of a type variable, and the compiler does not keep the cast of {@code this} to the one that is bounded by the class.
+     *
+     * @return the name of the type variable of this class to cast to, or null
+     */
+    private String selfBoundTypeParameterFor(Instruction argument, MethodReference methodReference, int parameterIndex)
+    {
+        if ((this.methodAccessFlags & Const.ACC_STATIC) != 0 || !(argument instanceof ALoad load) || load.getIndex() != 0
+                || methodReference.internalClassName() == null || methodReference.descriptor() == null) {
+            return null;
+        }
+        MethodTypes called = typeMaker.makeMethodTypes(
+                methodReference.internalClassName(), methodReference.methodName(), methodReference.descriptor());
+        TypeTypes thisTypes = typeMaker.makeTypeTypes(classFile.getThisClassName());
+        if (called == null || thisTypes == null || thisTypes.getTypeParameters() == null
+                || called.getParameterTypes() == null || parameterIndex >= called.getParameterTypes().size()
+                || !called.getParameterTypes().getList().get(parameterIndex).isGenericType()) {
+            return null;
+        }
+        for (TypeParameter parameter : thisTypes.getTypeParameters()) {
+            if (parameter instanceof TypeParameterWithTypeBounds bounded && thisTypes.getThisType().getInternalName().equals(bounded.getTypeBounds().getInternalName())) {
+                return bounded.getIdentifier();
+            }
+        }
+        return null;
     }
 
     private boolean requiresGenericParameterCast(
@@ -2446,6 +2607,190 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return argumentSignature != null
                 && argumentSignature.contains("<+")
                 && parameterSignatures.get(parameterIndex).charAt(0) == 'L';
+    }
+
+    /**
+     * {@code contentEquals((ReadableByteChannel) channel1, channel2, size)} in a class which also has
+     * {@code contentEquals(FileChannel, FileChannel, int)}: without the cast the compiler chooses the overload which
+     * takes the type of the argument, and the call is that of the method itself.
+     */
+    private boolean requiresCastToHideMoreSpecificOverload(
+            Instruction argument, MethodReference methodReference, int parameterIndex)
+    {
+        String descriptor = methodReference.descriptor();
+        if (descriptor == null || methodReference.internalClassName() == null || descriptor.indexOf('<') >= 0) {
+            return false;
+        }
+        List<String> parameters = SignatureUtil.getParameterSignatures(descriptor);
+        if (parameterIndex >= parameters.size() || !isObjectSignature(parameters.get(parameterIndex))) {
+            return false;
+        }
+        // The type of a variable or of a field is known, the one of an expression may be an estimation
+        if (!(argument instanceof ALoad || argument instanceof GetField || argument instanceof GetStatic)) {
+            return false;
+        }
+        String argumentSignature = returnedSignatureOf(argument);
+        if (argumentSignature == null || !isObjectSignature(argumentSignature)) {
+            return false;
+        }
+        String argumentType = argumentSignature.substring(1, argumentSignature.length() - 1);
+        int generic = argumentType.indexOf('<');
+        if (generic >= 0) {
+            argumentType = argumentType.substring(0, generic);
+        }
+        String parameterType = parameters.get(parameterIndex);
+        parameterType = parameterType.substring(1, parameterType.length() - 1);
+        if (argumentType.equals(parameterType)) {
+            return false;
+        }
+        ClassFile owner = this.classFile;
+        if (!owner.getThisClassName().equals(methodReference.internalClassName())) {
+            owner = ClassFileDeserializer.deserialize(this.loader, methodReference.internalClassName());
+        }
+        return owner != null && hasOverloadMoreSpecificFor(
+                owner, methodReference.methodName(), descriptor, parameters, parameterIndex, argumentType, parameterType);
+    }
+
+    /**
+     * {@code setMaxBytesPerSecond((double) bytes)} in a class which also has {@code setMaxBytesPerSecond(long)}: the
+     * widening of the argument is implicit in the byte code, and without the cast the compiler chooses the overload
+     * which takes the type of the argument.
+     */
+    private boolean requiresCastOfWidenedPrimitive(
+            Instruction argument, MethodReference methodReference, int parameterIndex)
+    {
+        String descriptor = methodReference.descriptor();
+        if (argument.getOpcode() != ByteCodeConstants.IMPLICITCONVERT || descriptor == null
+                || methodReference.internalClassName() == null) {
+            return false;
+        }
+        List<String> parameters = SignatureUtil.getParameterSignatures(descriptor);
+        String operandSignature = returnedSignatureOf(((ConvertInstruction) argument).getValue());
+        if (parameterIndex >= parameters.size() || operandSignature == null || operandSignature.length() != 1
+                || operandSignature.equals(parameters.get(parameterIndex))) {
+            return false;
+        }
+        ClassFile owner = this.classFile;
+        if (!owner.getThisClassName().equals(methodReference.internalClassName())) {
+            owner = ClassFileDeserializer.deserialize(this.loader, methodReference.internalClassName());
+        }
+        return owner != null && hasOverloadTaking(owner, methodReference.methodName(), descriptor, parameters.size(),
+                parameterIndex, operandSignature);
+    }
+
+    private static boolean hasOverloadTaking(
+            ClassFile owner, String methodName, String descriptor, int parameterCount, int parameterIndex,
+            String parameterSignature)
+    {
+        ConstantPool ownerConstants = owner.getConstantPool();
+        for (Method method : owner.getMethods())
+        {
+            String candidateDescriptor = method.getDescriptor(ownerConstants);
+            if (methodName.equals(method.getName(ownerConstants)) && !descriptor.equals(candidateDescriptor)) {
+                List<String> candidate = SignatureUtil.getParameterSignatures(candidateDescriptor);
+                if (candidate.size() == parameterCount && parameterSignature.equals(candidate.get(parameterIndex))
+                        && sameParametersExcept(SignatureUtil.getParameterSignatures(descriptor), candidate, parameterIndex)) {
+                    return true;
+                }
+            }
+        }
+        if (!StringConstants.INSTANCE_CONSTRUCTOR.equals(methodName)) {
+            for (ClassFile inheritedOwner : owner.getSuperClassAndInterfaces().values()) {
+                if (inheritedOwner != null && hasOverloadTaking(
+                        inheritedOwner, methodName, descriptor, parameterCount, parameterIndex, parameterSignature)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** @return whether the lists have the same parameters but the one at the index, which the other overload changes */
+    private static boolean sameParametersExcept(List<String> parameters, List<String> candidate, int parameterIndex)
+    {
+        for (int i = 0; i < parameters.size(); i++) {
+            if (i != parameterIndex && !parameters.get(i).equals(candidate.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** @return whether the other parameters of the candidate are those of the called method, or are more specific */
+    private boolean isAsSpecificExcept(List<String> parameters, List<String> candidate, int parameterIndex)
+    {
+        for (int i = 0; i < parameters.size(); i++) {
+            if (i == parameterIndex || parameters.get(i).equals(candidate.get(i))) {
+                continue;
+            }
+            if (!isObjectSignature(parameters.get(i)) || !isObjectSignature(candidate.get(i))
+                    || !isSubtypeOf(candidate.get(i).substring(1, candidate.get(i).length() - 1),
+                            parameters.get(i).substring(1, parameters.get(i).length() - 1))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isObjectSignature(String signature)
+    {
+        return signature.length() > 2 && signature.charAt(0) == 'L' && signature.charAt(signature.length() - 1) == ';';
+    }
+
+    private boolean hasOverloadMoreSpecificFor(
+            ClassFile owner, String methodName, String descriptor, List<String> parameters, int parameterIndex,
+            String argumentType, String parameterType)
+    {
+        ConstantPool ownerConstants = owner.getConstantPool();
+        for (Method method : owner.getMethods())
+        {
+            if (methodName.equals(method.getName(ownerConstants))
+                    && isMoreSpecificOverload(method.getDescriptor(ownerConstants), descriptor, parameters, parameterIndex,
+                            argumentType, parameterType)) {
+                return true;
+            }
+        }
+        return !StringConstants.INSTANCE_CONSTRUCTOR.equals(methodName)
+                && owner.getSuperClassAndInterfaces().values().stream().anyMatch(inheritedOwner -> inheritedOwner != null
+                        && hasOverloadMoreSpecificFor(inheritedOwner, methodName, descriptor, parameters, parameterIndex,
+                                argumentType, parameterType));
+    }
+
+    /** @return whether the other method takes, in the place of the parameter, a type between the argument and the parameter */
+    private boolean isMoreSpecificOverload(
+            String candidateDescriptor, String descriptor, List<String> parameters, int parameterIndex,
+            String argumentType, String parameterType)
+    {
+        if (descriptor.equals(candidateDescriptor)) {
+            return false;
+        }
+        List<String> candidate = SignatureUtil.getParameterSignatures(candidateDescriptor);
+        if (candidate.size() != parameters.size() || !isObjectSignature(candidate.get(parameterIndex))
+                || !isAsSpecificExcept(parameters, candidate, parameterIndex)) {
+            return false;
+        }
+        String candidateType = candidate.get(parameterIndex);
+        candidateType = candidateType.substring(1, candidateType.length() - 1);
+        return !candidateType.equals(parameterType) && isSubtypeOf(argumentType, candidateType)
+                && isSubtypeOf(candidateType, parameterType);
+    }
+
+    private boolean isSubtypeOf(String type, String superType)
+    {
+        if (type.equals(superType) || "java/lang/Object".equals(superType)) {
+            return true;
+        }
+        ClassFile classFileOfType = type.equals(this.classFile.getThisClassName()) ? this.classFile
+                : ClassFileDeserializer.deserialize(this.loader, type);
+        if (classFileOfType == null) {
+            return false;
+        }
+        for (ClassFile parent : classFileOfType.getSuperClassAndInterfaces().values()) {
+            if (parent != null && isSubtypeOf(parent.getThisClassName(), superType)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean requiresNullCast(
@@ -2519,15 +2864,6 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return false;
     }
 
-    private static boolean sameParametersExcept(List<String> parameters, List<String> candidate, int parameterIndex)
-    {
-        for (int i = 0; i < parameters.size(); i++) {
-            if (i != parameterIndex && !parameters.get(i).equals(candidate.get(i))) {
-                return false;
-            }
-        }
-        return true;
-    }
 
     /**
      * The cast is written with the erased type, which is raw: a lambda or a method reference which takes parameters

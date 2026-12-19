@@ -260,6 +260,13 @@
       </exclusions>
     </dependency>
     <dependency>
+      <groupId>commons-io</groupId>
+      <artifactId>commons-io</artifactId>
+      <version>2.22.0</version>
+      <!-- Already on the classpath through BCEL (compile scope): declared so that the pipeline decompiles this very
+           jar and Dependabot bumps it. A test scope would downgrade the scope BCEL needs at run time. -->
+    </dependency>
+    <dependency>
       <groupId>org.apache.commons</groupId>
       <artifactId>commons-exec</artifactId>
       <version>1.6.0</version>
