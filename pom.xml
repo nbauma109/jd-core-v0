@@ -281,6 +281,13 @@
       </exclusions>
     </dependency>
     <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-lang3</artifactId>
+      <version>3.22.0</version>
+      <!-- Already on the classpath through BCEL and used by the decompiler (compile scope): declared so that the
+           pipeline decompiles this very jar and Dependabot bumps it. A test scope would downgrade the scope it needs. -->
+    </dependency>
+    <dependency>
       <groupId>commons-logging</groupId>
       <artifactId>commons-logging</artifactId>
       <version>1.4.0</version>

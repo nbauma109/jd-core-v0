@@ -99,6 +99,13 @@ public class JarFileToJavaSourceTest {
                 "commons-io", "commons-io", version);
     }
 
+    @Test
+    public void testCommonsLang3() throws Exception {
+        String version = pomVersion("org.apache.commons", "commons-lang3");
+        test("https://github.com/apache/commons-lang", "commons-lang", "rel/commons-lang-" + version,
+                "org.apache.commons", "commons-lang3", version);
+    }
+
     private void test(String repo, String repoName, String tag, String groupId, String artifactId, String version)
             throws Exception {
         test(repo, repoName, tag, groupId, artifactId, version, "test");

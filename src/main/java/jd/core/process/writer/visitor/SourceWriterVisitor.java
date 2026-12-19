@@ -896,7 +896,10 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         case Const.NOP:
             break;
         case Const.INVOKEDYNAMIC:
-            if (instruction instanceof SourceWriteable sw) {
+            // (a method reference which a later part of the instructions writes, with the arguments after a lambda,
+            // is not written before the lambda)
+            if (instruction instanceof SourceWriteable sw && this.firstOffset <= this.previousOffset
+                    && (this.previousOffset + 1 <= this.lastOffset || this.lastOffset == 0)) {
                 sw.write(printer, this);
             }
             break;
@@ -1006,15 +1009,16 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (parentPriority >= child.getPriority()) {
             return visit(child);
         }
+        // (the parentheses of a group which an earlier part of the instructions has written are not written again)
         int nextOffset = this.previousOffset + 1;
         if (this.firstOffset <= this.previousOffset &&
-            nextOffset <= this.lastOffset || alwaysWithParenthesis) {
+            (nextOffset <= this.lastOffset || alwaysWithParenthesis)) {
             this.printer.print(MinLineNumberVisitor.visit(child), '(');
         }
         int lineNumber = visit(child);
         nextOffset = this.previousOffset + 1;
         if (this.firstOffset <= this.previousOffset &&
-            nextOffset <= this.lastOffset || alwaysWithParenthesis) {
+            (nextOffset <= this.lastOffset || alwaysWithParenthesis)) {
             this.printer.print(lineNumber, ')');
         }
         return lineNumber;
