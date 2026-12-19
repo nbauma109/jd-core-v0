@@ -14,6 +14,7 @@ import java.util.function.Predicate;
     static final Predicate<Object> NONE = o -> false;
     private final LinkedList<T> linked = new LinkedList<>();
     private final List<T> same = new ArrayList<>();
+    private final List raw = new ArrayList();
 
     /** A static field of the class of the result, with other type arguments: a cast is written. */
     static <E> Predicate<E> any() {
@@ -58,6 +59,21 @@ import java.util.function.Predicate;
     /** A creation whose argument has a wildcard of another type than the result: a cast is written. */
     <E, F extends E> List<E> wildcardOfAnotherType(Collection<? extends F> source) {
         return new ArrayList<>(source);
+    }
+
+    /** The field has no type argument. */
+    List<T> rawField() {
+        return raw;
+    }
+
+    /** A creation of a class with several type arguments, one of them a type variable. */
+    Map<String, T> oneArgument(Map<String, ? extends T> source) {
+        return new HashMap<>(source);
+    }
+
+    /** A creation of a class with type arguments, none of them a type variable. */
+    Map<String, String> noVariableInArguments(Map<String, ? extends String> source) {
+        return new HashMap<>(source);
     }
 
     /** A plain class has no type argument. */

@@ -4754,7 +4754,7 @@ public final class FastInstructionListBuilder {
                         : fastCatch.instructions().isEmpty()
                                 || !isTerminalInstruction(fastCatch.instructions().get(fastCatch.instructions().size() - 1)));
         List<Instruction> tryInstructions = ft.getInstructions();
-        if (!handlerCompletes || tryInstructions.isEmpty()) {
+        if (!handlerCompletes) {
             return;
         }
         // (the block may already leave the statement by itself, with a 'continue' or a 'return')

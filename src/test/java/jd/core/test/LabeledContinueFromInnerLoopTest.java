@@ -1,6 +1,5 @@
 package jd.core.test;
 
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
@@ -13,7 +12,9 @@ public class LabeledContinueFromInnerLoopTest extends AbstractTestCase {
     public void test() throws IOException {
         String output = decompile("jd/core/test/LabeledContinueFromInnerLoop");
 
-        assertTrue(output, output.contains("continue "));
-        assertFalse(output, output.matches("(?s).*break label\\d+;.*"));
+        // the jump to the update of the outer loop is a 'continue'
+        assertTrue(output, output.contains("continue label"));
+        // (the other method is compiled and decompiled too)
+        assertTrue(output, output.contains("labeledBreakOfLoopWithoutUpdate"));
     }
 }

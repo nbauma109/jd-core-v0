@@ -19,4 +19,23 @@ public class LabeledContinueFromInnerLoop {
         }
         return size;
     }
+
+    /** A labeled loop without update, left with a labeled break. */
+    public static int labeledBreakOfLoopWithoutUpdate(int[] data) {
+        int n = 0;
+        outer:
+        for (int i = 0;;) {
+            for (int j = 0; j < data.length; j++) {
+                if (data[j] == i) {
+                    break outer;
+                }
+            }
+            n++;
+            i++;
+            if (i > 5) {
+                break;
+            }
+        }
+        return n;
+    }
 }
