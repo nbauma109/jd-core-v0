@@ -76,6 +76,7 @@ import jd.core.model.instruction.bytecode.instruction.StoreInstruction;
 import jd.core.model.instruction.bytecode.instruction.PutField;
 import jd.core.model.instruction.bytecode.instruction.InvokeNoStaticInstruction;
 import jd.core.model.instruction.bytecode.instruction.attribute.ObjectrefAttribute;
+import jd.core.util.SignatureUtil;
 import jd.core.process.analyzer.instruction.fast.visitor.AbstractReplaceInstructionVisitor;
 
 /**
@@ -91,6 +92,7 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
     /** The type parameters of the method that is visited. */
     private final BaseTypeParameter methodTypeParameters;
     private final boolean staticMethod;
+    private final String methodDescriptor;
     /** Arguments of the calls met so far: their static type takes part in the choice of an overload. */
     private final Set<Instruction> callArguments = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<Instruction, Instruction> parentOf = new IdentityHashMap<>();
@@ -104,6 +106,7 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         this.typeMaker = new TypeMaker(classFile.getLoader());
         this.methodTypeParameters = methodTypeParameters(method);
         this.staticMethod = (method.getAccessFlags() & Const.ACC_STATIC) != 0;
+        this.methodDescriptor = method.getDescriptor(classFile.getConstantPool());
     }
 
     private BaseTypeParameter methodTypeParameters(Method method)
@@ -224,11 +227,39 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
                 && parameter.getName().equals(returned.getName()))
             {
                 String signature = invoke.getArgs().get(i).getReturnedSignature(classFile, localVariables);
-                return signature != null && signature.startsWith("L")
-                    && erasedName(signature).equals(constants.getConstantClassName(cast.getIndex()));
+                if (signature == null) {
+                    return false;
+                }
+                String castClass = constants.getConstantClassName(cast.getIndex());
+                if (signature.startsWith("L")) {
+                    return erasedName(signature).equals(castClass);
+                }
+                if (signature.startsWith("T") && signature.endsWith(";")) {
+                    if (castClass.equals(erasureOf(signature.substring(1, signature.length() - 1)))) {
+                        return true;
+                    }
+                    if (invoke.getArgs().get(i) instanceof ALoad load) {
+                        String descriptor = parameterDescriptorAtSlot(load.getIndex());
+                        return descriptor != null && descriptor.startsWith("L")
+                                && erasedName(descriptor).equals(castClass);
+                    }
+                }
+                return false;
             }
         }
         return false;
+    }
+
+    private String parameterDescriptorAtSlot(int targetSlot)
+    {
+        int slot = this.staticMethod ? 0 : 1;
+        for (String parameter : SignatureUtil.getParameterSignatures(this.methodDescriptor)) {
+            if (slot == targetSlot) {
+                return parameter;
+            }
+            slot += "J".equals(parameter) || "D".equals(parameter) ? 2 : 1;
+        }
+        return null;
     }
 
     private static String erasedName(String signature)
