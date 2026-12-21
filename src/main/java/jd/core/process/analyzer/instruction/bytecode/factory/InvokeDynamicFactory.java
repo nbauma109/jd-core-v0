@@ -171,7 +171,7 @@ public class InvokeDynamicFactory implements InstructionFactory
                 String methodName = constants.getConstantUtf8(methodDeclaration.getNameIndex());
                 String methodDesc = constants.getConstantUtf8(methodDeclaration.getDescriptorIndex());
                 if ((methodDeclaration.getAccessFlags() & (ACC_SYNTHETIC|ACC_PRIVATE)) == (ACC_SYNTHETIC|ACC_PRIVATE) && methodName.equals(name1) && methodDesc.equals(descriptor1)) {
-                    if (ByteCodeUtil.getArrayRefIndex(methodDeclaration.getCode())) {
+                    if (indyParameters == null && ByteCodeUtil.getArrayRefIndex(methodDeclaration.getCode())) {
                         arrayRef = true;
                         break;
                     }

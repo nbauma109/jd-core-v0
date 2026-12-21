@@ -416,7 +416,7 @@
 /*     */ 
 /*     */   public void atomic(Runnable runnable)
 /*     */   {
-/* 419 */     atomic((Runnable)Objects.requireNonNull(runnable, "runnable"), 0);
+/* 419 */     atomic(Objects.requireNonNull(runnable, "runnable"), 0);
 /*     */   }
 /*     */   
 /*     */   private void atomic(Runnable r, int bucket) {

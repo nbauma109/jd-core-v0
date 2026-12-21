@@ -1488,7 +1488,7 @@
 /*      */   public static void forceMkdirParent(File file)
 /*      */     throws IOException
 /*      */   {
-/* 1491 */     forceMkdir(getParentFile((File)Objects.requireNonNull(file, "file")));
+/* 1491 */     forceMkdir(getParentFile(Objects.requireNonNull(file, "file")));
 /*      */   }
 /*      */   
 /*      */ 
@@ -2203,7 +2203,7 @@
 /*      */   public static FileTime lastModifiedFileTime(File file)
 /*      */     throws IOException
 /*      */   {
-/* 2206 */     return Files.getLastModifiedTime(((File)Objects.requireNonNull(file, "file")).toPath());
+/* 2206 */     return Files.getLastModifiedTime(Objects.requireNonNull(file, "file").toPath());
 /*      */   }
 /*      */   
 /*      */ 
@@ -2649,7 +2649,7 @@
 /*      */   public static OutputStream newOutputStream(File file, boolean append)
 /*      */     throws IOException
 /*      */   {
-/* 2652 */     return PathUtils.newOutputStream(((File)Objects.requireNonNull(file, "file")).toPath(), append);
+/* 2652 */     return PathUtils.newOutputStream(Objects.requireNonNull(file, "file").toPath(), append);
 /*      */   }
 /*      */   
 /*      */ 
@@ -3149,7 +3149,7 @@
 /*      */   public static void touch(File file)
 /*      */     throws IOException
 /*      */   {
-/* 3152 */     PathUtils.touch(((File)Objects.requireNonNull(file, "file")).toPath());
+/* 3152 */     PathUtils.touch(Objects.requireNonNull(file, "file").toPath());
 /*      */   }
 /*      */   
 /*      */ 

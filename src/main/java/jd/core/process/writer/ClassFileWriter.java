@@ -720,6 +720,7 @@ public final class ClassFileWriter
     }
     private void writeFieldMarkerEnd()
     {
+        this.visitor.setCurrentField(null, null);
         this.printer.debugMarker("&gt;F&gt;");
         this.printer.endOfTypeDeclaration();
         this.addSpace = true;
@@ -1773,6 +1774,7 @@ public final class ClassFileWriter
 
         if (field.getValueAndMethod() != null)
         {
+            this.visitor.setCurrentField(classFile, field);
             this.printer.print(" = ");
             // La valeur du champ sera affichee par le bloc
             // 'InstructionsLayoutBlock' suivant.

@@ -1275,6 +1275,11 @@ public final class ClassFileAnalyzer
                                             list.remove(0);
                                         }
                                     }
+                                } else if (count > 1 && args.get(count - 1).getOpcode() == Const.ACONST_NULL) {
+                                    String signature = constants.getConstantUtf8(cnat.getSignatureIndex());
+                                    if (signature.endsWith("$1;)V")) {
+                                        args.remove(count - 1);
+                                    }
                                 }
                             }
 

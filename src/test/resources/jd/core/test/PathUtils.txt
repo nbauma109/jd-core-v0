@@ -449,7 +449,7 @@
 /*      */   public static Counters.PathCounters countDirectory(Path directory)
 /*      */     throws IOException
 /*      */   {
-/*  452 */     return ((CountingPathVisitor)visitFileTree(CountingPathVisitor.withLongCounters(), directory)).getPathCounters();
+/*  452 */     return visitFileTree(CountingPathVisitor.withLongCounters(), directory).getPathCounters();
 /*      */   }
 /*      */   
 /*      */ 
@@ -461,7 +461,7 @@
 /*      */   public static Counters.PathCounters countDirectoryAsBigInteger(Path directory)
 /*      */     throws IOException
 /*      */   {
-/*  464 */     return ((CountingPathVisitor)visitFileTree(CountingPathVisitor.withBigIntegerCounters(), directory)).getPathCounters();
+/*  464 */     return visitFileTree(CountingPathVisitor.withBigIntegerCounters(), directory).getPathCounters();
 /*      */   }
 /*      */   
 /*      */ 
@@ -705,7 +705,7 @@
 /*      */ 
 /*      */   public static void deleteOnExit(Path path)
 /*      */   {
-/*  708 */     ((Path)Objects.requireNonNull(path)).toFile().deleteOnExit();
+/*  708 */     Objects.requireNonNull(path).toFile().deleteOnExit();
 /*      */   }
 /*      */   
 /*      */ 
@@ -1110,7 +1110,7 @@
 /*      */   }
 /*      */   
 /*      */   private static FileTime getLastModifiedTime(Path path, LinkOption... options) throws IOException {
-/* 1113 */     return Files.getLastModifiedTime((Path)Objects.requireNonNull(path, "path"), options);
+/* 1113 */     return Files.getLastModifiedTime(Objects.requireNonNull(path, "path"), options);
 /*      */   }
 /*      */   
 /*      */   private static Path getParent(Path path) {
@@ -1427,7 +1427,7 @@
 /*      */   }
 /*      */   
 /*      */   private static boolean notExists(Path path, LinkOption... options) {
-/* 1430 */     return Files.notExists((Path)Objects.requireNonNull(path, "path"), options);
+/* 1430 */     return Files.notExists(Objects.requireNonNull(path, "path"), options);
 /*      */   }
 /*      */   
 /*      */ 

@@ -219,6 +219,25 @@ public final class InitArrayInstructionReconstructor
             // Initialisation des types de constantes entieres
             setElementTypes(iai.getNewArray(), iai.getValues());
         }
+        else if (firstDupStoreIndex + 1 < length
+                && list.get(firstDupStoreIndex + 1) instanceof TernaryOperator ternary
+                && ternary.getValue2() instanceof ArrayStoreInstruction store
+                && store.getArrayref() instanceof DupLoad dl
+                && dl.getDupStore() == dupStore
+                && getArrayIndex(store.getIndexref()) == 0)
+        {
+            List<Instruction> singleValue = Collections.singletonList(store.getValueref());
+            ternary.setValue2(new InitArrayInstruction(
+                    ByteCodeConstants.NEWANDINITARRAY, store.getOffset(),
+                    dupStore.getLineNumber(), dupStore.getObjectref(), singleValue));
+            Instruction parent = ReconstructorUtil.replaceDupLoad(
+                    list, firstDupStoreIndex + 2, dupStore, ternary);
+            if (parent != null) {
+                list.remove(firstDupStoreIndex + 1);
+                list.remove(firstDupStoreIndex);
+                setElementTypes(dupStore.getObjectref(), singleValue);
+            }
+        }
     }
 
     private static void setElementTypes(Instruction newArray, List<Instruction> values)

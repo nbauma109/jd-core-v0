@@ -17,6 +17,7 @@ package jd.core.process.analyzer.classfile.visitor;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -57,7 +58,9 @@ import jd.core.model.instruction.bytecode.instruction.AssertInstruction;
 import jd.core.model.instruction.bytecode.instruction.ArrayInstruction;
 import jd.core.model.instruction.bytecode.instruction.ArrayStoreInstruction;
 import jd.core.model.instruction.bytecode.instruction.BinaryOperatorInstruction;
+import jd.core.model.instruction.bytecode.instruction.ArrayLength;
 import jd.core.model.instruction.bytecode.instruction.CheckCast;
+import jd.core.model.instruction.bytecode.instruction.Invokestatic;
 import jd.core.model.instruction.bytecode.instruction.IfCmp;
 import jd.core.model.instruction.fast.instruction.FastForEach;
 import jd.core.model.instruction.fast.instruction.FastSwitch;
@@ -147,6 +150,10 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         if (inserted != null) {
             return inserted;
         }
+        Instruction genericResult = castOfGenericResult(parentFound, instruction);
+        if (genericResult != null) {
+            return genericResult;
+        }
         // The message of an assertion is an Object, and the values of an enhanced for must show the type of the elements
         // which the loop variable has: the cast that the compiler adds to a generic result is useless there
         if (parentFound instanceof AssertInstruction assertion && assertion.getMsg() == instruction
@@ -167,6 +174,92 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
             printGenericArrayCast(call, cast);
         }
         return null;
+    }
+
+    /**
+     * {@code Objects.requireNonNull(mapper, "mapper").apply(value)} and {@code Arrays.asList(type.getEnumConstants())}:
+     * the compiler casts the result of a generic call to the erasure of the type which the call infers, when a member of
+     * the result is selected or when the result is an argument. The cast is not written.
+     *
+     * @return the call under the cast, or null if the cast must be kept
+     */
+    private Instruction castOfGenericResult(Instruction parent, Instruction child)
+    {
+        if (localVariables == null || !(child instanceof CheckCast cast) || !isReceiverOrArgument(parent, child)) {
+            return null;
+        }
+        if (cast.getObjectref() instanceof Invokestatic invoke && isCastOfItsOwnArgument(cast, invoke)) {
+            return invoke;
+        }
+        if (cast.getObjectref() instanceof InvokeNoStaticInstruction invoke && isCastOfArrayOfTypeVariable(cast, invoke)) {
+            return invoke;
+        }
+        return null;
+    }
+
+    private static boolean isReceiverOrArgument(Instruction parent, Instruction child)
+    {
+        return parent instanceof InvokeNoStaticInstruction receiverCall && receiverCall.getObjectref() == child
+            || parent instanceof InvokeInstruction call && call.getArgs().stream().anyMatch(argument -> argument == child)
+            || parent instanceof ArrayLength length && length.getArrayref() == child;
+    }
+
+    /** The result of a method returning its own type variable has the type of the argument which the variable types. */
+    private boolean isCastOfItsOwnArgument(CheckCast cast, Invokestatic invoke)
+    {
+        ConstantPool constants = classFile.getConstantPool();
+        ConstantCP methodref = constants.getConstantMethodref(invoke.getIndex());
+        ConstantNameAndType nameAndType = constants.getConstantNameAndType(methodref.getNameAndTypeIndex());
+        MethodTypes methodTypes = typeMaker.makeMethodTypes(constants.getConstantClassName(methodref.getClassIndex()),
+            constants.getConstantUtf8(nameAndType.getNameIndex()), constants.getConstantUtf8(nameAndType.getSignatureIndex()));
+        if (methodTypes == null || methodTypes.getParameterTypes() == null
+            || !(methodTypes.getReturnedType() instanceof GenericType returned) || returned.getDimension() != 0
+            || !declaresTypeParameter(methodTypes, returned.getName()))
+        {
+            return false;
+        }
+        List<Type> parameters = methodTypes.getParameterTypes().getList();
+        for (int i = 0; i < parameters.size() && i < invoke.getArgs().size(); i++) {
+            if (parameters.get(i) instanceof GenericType parameter && parameter.getDimension() == 0
+                && parameter.getName().equals(returned.getName()))
+            {
+                String signature = invoke.getArgs().get(i).getReturnedSignature(classFile, localVariables);
+                return signature != null && signature.startsWith("L")
+                    && erasedName(signature).equals(constants.getConstantClassName(cast.getIndex()));
+            }
+        }
+        return false;
+    }
+
+    private static String erasedName(String signature)
+    {
+        int end = signature.indexOf('<');
+        return signature.substring(1, end == -1 ? signature.length() - 1 : end);
+    }
+
+    /** {@code Class<E>.getEnumConstants()} is an {@code E[]}, cast by the compiler to the erasure of the variable. */
+    private boolean isCastOfArrayOfTypeVariable(CheckCast cast, InvokeNoStaticInstruction invoke)
+    {
+        ConstantPool constants = classFile.getConstantPool();
+        ConstantCP methodref = constants.getConstantMethodref(invoke.getIndex());
+        ConstantNameAndType nameAndType = constants.getConstantNameAndType(methodref.getNameAndTypeIndex());
+        String owner = constants.getConstantClassName(methodref.getClassIndex());
+        MethodTypes methodTypes = typeMaker.makeMethodTypes(owner,
+            constants.getConstantUtf8(nameAndType.getNameIndex()), constants.getConstantUtf8(nameAndType.getSignatureIndex()));
+        if (methodTypes == null || !(methodTypes.getReturnedType() instanceof GenericType returned)
+            || returned.getDimension() == 0 || declaresTypeParameter(methodTypes, returned.getName()))
+        {
+            return false;
+        }
+        if (!(receiverType(invoke) instanceof ObjectType receiverType) || !owner.equals(receiverType.getInternalName())
+            || receiverType.getTypeArguments() == null
+            || !(typeArgument(owner, returned.getName(), receiverType.getTypeArguments()) instanceof GenericType variable))
+        {
+            return false;
+        }
+        String erasure = erasureOf(variable.getName());
+        return erasure != null
+            && constants.getConstantClassName(cast.getIndex()).equals("[".repeat(returned.getDimension()) + 'L' + erasure + ';');
     }
 
     /** @return the call which the cast of its result, inserted by the compiler, may be removed from, or null */

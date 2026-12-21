@@ -9,7 +9,7 @@
 /*  9 */         for (;;) { i++; if (i < size) {
 /* 10 */             if (buffer[i] != ch)
 /*    */               break;
-/*    */           }
+/*    */           } else break;
 /*    */         }
 /* 14 */         int len = i - start;
 /* 15 */         deleteImpl(start, i, len);

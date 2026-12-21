@@ -7977,8 +7977,8 @@
 /* 7977 */           lastMatch = false;
 /* 7978 */           match = true;
 /* 7979 */           i++;
-/*      */         } }
-/* 7981 */     if (separatorChars.length() == 1)
+/*      */         }
+/* 7981 */     } else if (separatorChars.length() == 1)
 /*      */     {
 /* 7983 */       char sep = separatorChars.charAt(0);
 /* 7984 */       while (i < len) {
@@ -8314,14 +8314,14 @@
 /* 8314 */     if (stripChars == null) {
 /* 8315 */       while (end != 0 && Character.isWhitespace(str.charAt(end - 1)))
 /* 8316 */         end--;
+/*      */     } else {
+/* 8318 */       if (stripChars.isEmpty()) {
+/* 8319 */         return str;
+/*      */       }
+/* 8321 */       while (end != 0 && stripChars.indexOf(str.charAt(end - 1)) != -1) {
+/* 8322 */         end--;
+/*      */       }
 /*      */     }
-/* 8318 */     if (stripChars.isEmpty()) {
-/* 8319 */       return str;
-/*      */     }
-/* 8321 */     while (end != 0 && stripChars.indexOf(str.charAt(end - 1)) != -1) {
-/* 8322 */       end--;
-/*      */     }
-/*      */     
 /* 8325 */     return str.substring(0, end);
 /*      */   }
 /*      */   
@@ -8358,14 +8358,14 @@
 /* 8358 */     if (stripChars == null) {
 /* 8359 */       while (start != strLen && Character.isWhitespace(str.charAt(start)))
 /* 8360 */         start++;
+/*      */     } else {
+/* 8362 */       if (stripChars.isEmpty()) {
+/* 8363 */         return str;
+/*      */       }
+/* 8365 */       while (start != strLen && stripChars.indexOf(str.charAt(start)) != -1) {
+/* 8366 */         start++;
+/*      */       }
 /*      */     }
-/* 8362 */     if (stripChars.isEmpty()) {
-/* 8363 */       return str;
-/*      */     }
-/* 8365 */     while (start != strLen && stripChars.indexOf(str.charAt(start)) != -1) {
-/* 8366 */       start++;
-/*      */     }
-/*      */     
 /* 8369 */     return str.substring(start);
 /*      */   }
 /*      */   

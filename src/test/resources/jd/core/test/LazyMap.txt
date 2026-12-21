@@ -114,7 +114,7 @@
 /*     */   protected LazyMap(Map<K, V> map, Factory<? extends V> factory)
 /*     */   {
 /* 116 */     super(map);
-/* 117 */     this.factory = FactoryTransformer.factoryTransformer((Factory)Objects.requireNonNull(factory, "factory"));
+/* 117 */     this.factory = FactoryTransformer.factoryTransformer(Objects.requireNonNull(factory, "factory"));
 /*     */   }
 /*     */   
 /*     */ 

@@ -4654,7 +4654,7 @@
 /*      */ 
 /*      */   public static boolean[] remove(boolean[] array, int index)
 /*      */   {
-/* 4657 */     return (boolean[])remove(array, index);
+/* 4657 */     return (boolean[])remove((Object)array, index);
 /*      */   }
 /*      */   
 /*      */ 
@@ -4686,7 +4686,7 @@
 /*      */ 
 /*      */   public static byte[] remove(byte[] array, int index)
 /*      */   {
-/* 4689 */     return (byte[])remove(array, index);
+/* 4689 */     return (byte[])remove((Object)array, index);
 /*      */   }
 /*      */   
 /*      */ 
@@ -4718,7 +4718,7 @@
 /*      */ 
 /*      */   public static char[] remove(char[] array, int index)
 /*      */   {
-/* 4721 */     return (char[])remove(array, index);
+/* 4721 */     return (char[])remove((Object)array, index);
 /*      */   }
 /*      */   
 /*      */ 
@@ -4750,7 +4750,7 @@
 /*      */ 
 /*      */   public static double[] remove(double[] array, int index)
 /*      */   {
-/* 4753 */     return (double[])remove(array, index);
+/* 4753 */     return (double[])remove((Object)array, index);
 /*      */   }
 /*      */   
 /*      */ 
@@ -4782,7 +4782,7 @@
 /*      */ 
 /*      */   public static float[] remove(float[] array, int index)
 /*      */   {
-/* 4785 */     return (float[])remove(array, index);
+/* 4785 */     return (float[])remove((Object)array, index);
 /*      */   }
 /*      */   
 /*      */ 
@@ -4814,7 +4814,7 @@
 /*      */ 
 /*      */   public static int[] remove(int[] array, int index)
 /*      */   {
-/* 4817 */     return (int[])remove(array, index);
+/* 4817 */     return (int[])remove((Object)array, index);
 /*      */   }
 /*      */   
 /*      */ 
@@ -4846,7 +4846,7 @@
 /*      */ 
 /*      */   public static long[] remove(long[] array, int index)
 /*      */   {
-/* 4849 */     return (long[])remove(array, index);
+/* 4849 */     return (long[])remove((Object)array, index);
 /*      */   }
 /*      */   
 /*      */ 
@@ -4914,7 +4914,7 @@
 /*      */ 
 /*      */   public static short[] remove(short[] array, int index)
 /*      */   {
-/* 4917 */     return (short[])remove(array, index);
+/* 4917 */     return (short[])remove((Object)array, index);
 /*      */   }
 /*      */   
 /*      */ 
@@ -4948,7 +4948,7 @@
 /*      */ 
 /*      */   public static <T> T[] remove(T[] array, int index)
 /*      */   {
-/* 4951 */     return (T[])remove(array, index);
+/* 4951 */     return (T[])remove((Object)array, index);
 /*      */   }
 /*      */   
 /*      */ 
@@ -4977,7 +4977,7 @@
 /*      */ 
 /*      */   public static boolean[] removeAll(boolean[] array, int... indices)
 /*      */   {
-/* 4980 */     return (boolean[])removeAll(array, indices);
+/* 4980 */     return (boolean[])removeAll((Object)array, indices);
 /*      */   }
 /*      */   
 /*      */ 
@@ -5010,7 +5010,7 @@
 /*      */ 
 /*      */   public static byte[] removeAll(byte[] array, int... indices)
 /*      */   {
-/* 5013 */     return (byte[])removeAll(array, indices);
+/* 5013 */     return (byte[])removeAll((Object)array, indices);
 /*      */   }
 /*      */   
 /*      */ 
@@ -5043,7 +5043,7 @@
 /*      */ 
 /*      */   public static char[] removeAll(char[] array, int... indices)
 /*      */   {
-/* 5046 */     return (char[])removeAll(array, indices);
+/* 5046 */     return (char[])removeAll((Object)array, indices);
 /*      */   }
 /*      */   
 /*      */ 
@@ -5076,7 +5076,7 @@
 /*      */ 
 /*      */   public static double[] removeAll(double[] array, int... indices)
 /*      */   {
-/* 5079 */     return (double[])removeAll(array, indices);
+/* 5079 */     return (double[])removeAll((Object)array, indices);
 /*      */   }
 /*      */   
 /*      */ 
@@ -5109,7 +5109,7 @@
 /*      */ 
 /*      */   public static float[] removeAll(float[] array, int... indices)
 /*      */   {
-/* 5112 */     return (float[])removeAll(array, indices);
+/* 5112 */     return (float[])removeAll((Object)array, indices);
 /*      */   }
 /*      */   
 /*      */ 
@@ -5142,7 +5142,7 @@
 /*      */ 
 /*      */   public static int[] removeAll(int[] array, int... indices)
 /*      */   {
-/* 5145 */     return (int[])removeAll(array, indices);
+/* 5145 */     return (int[])removeAll((Object)array, indices);
 /*      */   }
 /*      */   
 /*      */ 
@@ -5175,7 +5175,7 @@
 /*      */ 
 /*      */   public static long[] removeAll(long[] array, int... indices)
 /*      */   {
-/* 5178 */     return (long[])removeAll(array, indices);
+/* 5178 */     return (long[])removeAll((Object)array, indices);
 /*      */   }
 /*      */   
 /*      */ 
@@ -5302,7 +5302,7 @@
 /*      */ 
 /*      */   public static short[] removeAll(short[] array, int... indices)
 /*      */   {
-/* 5305 */     return (short[])removeAll(array, indices);
+/* 5305 */     return (short[])removeAll((Object)array, indices);
 /*      */   }
 /*      */   
 /*      */ 
@@ -5333,7 +5333,7 @@
 /*      */ 
 /*      */   public static <T> T[] removeAll(T[] array, int... indices)
 /*      */   {
-/* 5336 */     return (T[])removeAll(array, indices);
+/* 5336 */     return (T[])removeAll((Object)array, indices);
 /*      */   }
 /*      */   
 /*      */ 

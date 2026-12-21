@@ -376,7 +376,7 @@
 /*     */ 
 /*     */   public synchronized double getAverageCallsPerPeriod()
 /*     */   {
-/* 379 */     return this.periodCount == 0L ? 0.0D : this.totalAcquireCount / this.periodCount;
+/* 379 */     return this.periodCount == 0L ? 0.0D : (double)this.totalAcquireCount / this.periodCount;
 /*     */   }
 /*     */   
 /*     */ 

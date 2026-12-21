@@ -102,21 +102,30 @@ public class JarFileToJavaSourceTest {
     @Test
     public void testCommonsLang3() throws Exception {
         String version = pomVersion("org.apache.commons", "commons-lang3");
+        // FastTimeZoneTest.testJavadocReflectsLenientBehavior reads FastTimeZone.java to assert a Javadoc comment,
+        // which does not exist in bytecode and cannot be recovered by any decompiler.
         test("https://github.com/apache/commons-lang", "commons-lang", "rel/commons-lang-" + version,
-                "org.apache.commons", "commons-lang3", version);
+                "org.apache.commons", "commons-lang3", version, "test",
+                List.of("-Dtest=!FastTimeZoneTest#testJavadocReflectsLenientBehavior"));
     }
 
     private void test(String repo, String repoName, String tag, String groupId, String artifactId, String version)
             throws Exception {
-        test(repo, repoName, tag, groupId, artifactId, version, "test");
+        test(repo, repoName, tag, groupId, artifactId, version, "test", List.of());
+    }
+
+    private void test(String repo, String repoName, String tag, String groupId, String artifactId, String version,
+            String mavenGoal) throws Exception {
+        test(repo, repoName, tag, groupId, artifactId, version, mavenGoal, List.of());
     }
 
     /**
      * @param mavenGoal the phase which runs the tests of the library: "verify" for the ones which need the packaged
      *                  library, such as those of Commons Logging, which run with the failsafe plugin
+     * @param extraArgs additional Maven arguments for tests that cannot pass on decompiled sources (e.g. Javadoc checks)
      */
     private void test(String repo, String repoName, String tag, String groupId, String artifactId, String version,
-            String mavenGoal) throws Exception {
+            String mavenGoal, List<String> extraArgs) throws Exception {
         System.out.println("====== Decompiling, recompiling and running unit tests for " + repoName + " tag " + tag + " ======");
 
         File repoDir = new File("target/" + repoName);
@@ -177,7 +186,7 @@ public class JarFileToJavaSourceTest {
         assertTrue("No class of " + repoName + " was decompiled: the tests would run on the original sources", decompiled > 0);
         assertEquals("Classes which the decompiler failed on: " + failures.keySet(), 0, failures.size());
 
-        int exitCode = runMaven(projectDir, mavenGoal);
+        int exitCode = runMaven(projectDir, mavenGoal, extraArgs);
         // (when the build fails, the failed tests of the library are named: the output of Maven does not)
         assertEquals("Maven failed, the failed tests of " + repoName + ": " + UpstreamTestReports.failedTests(projectDir.toPath()),
                 0, exitCode);
@@ -241,7 +250,7 @@ public class JarFileToJavaSourceTest {
         return projectDir;
     }
 
-    private static int runMaven(File directory, String goal) throws IOException, InterruptedException {
+    private static int runMaven(File directory, String goal, List<String> extraArgs) throws IOException, InterruptedException {
         String mvn = System.getProperty("os.name").toLowerCase().contains("win") ? "mvn.cmd" : "mvn";
         List<String> command = new ArrayList<>(List.of(mvn, "--batch-mode", goal, "--no-transfer-progress",
                 "-Danimal.sniffer.skip=true",
@@ -253,6 +262,7 @@ public class JarFileToJavaSourceTest {
                 // Maven Central answers 429 when many jobs of the CI resolve the same artifacts at once
                 "-Daether.connector.http.retryHandler.count=10", "-Daether.connector.http.retryHandler.interval=10000",
                 "-Daether.connector.http.retryHandler.serviceUnavailable=429,503"));
+        command.addAll(extraArgs);
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.environment().remove("JAVA_TOOL_OPTIONS");
         builder.directory(directory);
