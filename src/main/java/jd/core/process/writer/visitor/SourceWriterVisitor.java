@@ -956,6 +956,18 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                 && needsUncheckedCast(instruction.getValueref(), returnedType);
     }
 
+    private Type ownFieldType(String name, String descriptor)
+    {
+        for (Field field : classFile.getFields()) {
+            if (name.equals(constants.getConstantUtf8(field.getNameIndex()))
+                    && descriptor.equals(constants.getConstantUtf8(field.getDescriptorIndex()))) {
+                String signature = field.getSignature(constants);
+                return signature == null ? null : typeMaker.makeFromSignature(signature);
+            }
+        }
+        return null;
+    }
+
     /** @return the type which the method returns, if it has type arguments, null otherwise */
     private ObjectType returnedTypeWithArguments()
     {
@@ -985,8 +997,12 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (value instanceof GetStatic || value instanceof GetField) {
             ConstantFieldref fieldref = constants.getConstantFieldref(((IndexInstruction) value).getIndex());
             ConstantNameAndType nameAndType = constants.getConstantNameAndType(fieldref.getNameAndTypeIndex());
-            Type field = typeMaker.makeFieldType(constants.getConstantClassName(fieldref.getClassIndex()),
-                    constants.getConstantUtf8(nameAndType.getNameIndex()), constants.getConstantUtf8(nameAndType.getSignatureIndex()));
+            String ownerName = constants.getConstantClassName(fieldref.getClassIndex());
+            String fieldName = constants.getConstantUtf8(nameAndType.getNameIndex());
+            String fieldDescriptor = constants.getConstantUtf8(nameAndType.getSignatureIndex());
+            Type field = fieldref.getClassIndex() == classFile.getThisClassIndex()
+                    ? ownFieldType(fieldName, fieldDescriptor)
+                    : typeMaker.makeFieldType(ownerName, fieldName, fieldDescriptor);
             return field instanceof ObjectType fieldType && fieldType.getDimension() == returnedType.getDimension()
                     && fieldType.getInternalName().equals(returnedType.getInternalName())
                     && fieldType.getTypeArguments() != null && !fieldType.getTypeArguments().equals(returnedType.getTypeArguments());
