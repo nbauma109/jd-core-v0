@@ -226,26 +226,30 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
             if (parameters.get(i) instanceof GenericType parameter && parameter.getDimension() == 0
                 && parameter.getName().equals(returned.getName()))
             {
-                String signature = invoke.getArgs().get(i).getReturnedSignature(classFile, localVariables);
-                if (signature == null) {
-                    return false;
-                }
-                String castClass = constants.getConstantClassName(cast.getIndex());
-                if (signature.startsWith("L")) {
-                    return erasedName(signature).equals(castClass);
-                }
-                if (signature.startsWith("T") && signature.endsWith(";")) {
-                    if (castClass.equals(erasureOf(signature.substring(1, signature.length() - 1)))) {
-                        return true;
-                    }
-                    if (invoke.getArgs().get(i) instanceof ALoad load) {
-                        String descriptor = parameterDescriptorAtSlot(load.getIndex());
-                        return descriptor != null && descriptor.startsWith("L")
-                                && erasedName(descriptor).equals(castClass);
-                    }
-                }
-                return false;
+                return matchesCastArgument(constants, invoke.getArgs().get(i), constants.getConstantClassName(cast.getIndex()));
             }
+        }
+        return false;
+    }
+
+    private boolean matchesCastArgument(ConstantPool constants, Instruction argument, String castClass)
+    {
+        String signature = argument.getReturnedSignature(classFile, localVariables);
+        if (signature == null) {
+            return false;
+        }
+        if (signature.startsWith("L")) {
+            return erasedName(signature).equals(castClass);
+        }
+        if (!signature.startsWith("T") || !signature.endsWith(";")) {
+            return false;
+        }
+        if (castClass.equals(erasureOf(signature.substring(1, signature.length() - 1)))) {
+            return true;
+        }
+        if (argument instanceof ALoad load) {
+            String descriptor = parameterDescriptorAtSlot(load.getIndex());
+            return descriptor != null && descriptor.startsWith("L") && erasedName(descriptor).equals(castClass);
         }
         return false;
     }

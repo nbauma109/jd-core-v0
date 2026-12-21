@@ -22,7 +22,7 @@ public class LambdaArgumentsOfCallsTest extends AbstractTestCase {
         // the group of tests is not written again after the lambda
         assertTrue(output, output.contains("allMatch(ch -> Character.isLowerCase((char)ch));"));
         // the method references which follow the second lambda are written after it
-        String normalized = output.replaceAll("\\s*,\\s*", ", ");
+        String normalized = output.replace("\r\n", "\n").replace("\n      , ", ", ");
         assertTrue(output, normalized.contains("(a, t) -> a.add((CharSequence)toString.apply(t)), StringJoiner::merge, StringJoiner::toString"));
         assertFalse(output, output.contains("StringJoiner::merge(a, t)"));
     }

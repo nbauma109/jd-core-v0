@@ -1331,12 +1331,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         }
 
         // Other operators
-        if (needsWideningCastForBinaryOperator(boi)) {
-            int startLine = boi.getValue1().getLineNumber();
-            if (this.firstOffset <= this.previousOffset && boi.getValue1().getOffset() <= this.lastOffset) {
-                writePrimitiveCast(startLine, ((ConvertInstruction) boi.getValue1()).getSignature());
-            }
-        }
+        writeWideningCastIfNeeded(boi);
         lineNumber = visit(boi, boi.getValue1());
 
         int nextOffset = this.previousOffset + 1;
@@ -1388,6 +1383,15 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             this.printer.print(lineNumber, ')');
         }
         return lineNumber;
+    }
+
+    private void writeWideningCastIfNeeded(BinaryOperatorInstruction boi)
+    {
+        if (needsWideningCastForBinaryOperator(boi)
+                && this.firstOffset <= this.previousOffset
+                && boi.getValue1().getOffset() <= this.lastOffset) {
+            writePrimitiveCast(boi.getValue1().getLineNumber(), ((ConvertInstruction) boi.getValue1()).getSignature());
+        }
     }
 
     private static boolean needsWideningCastForBinaryOperator(BinaryOperatorInstruction boi)
@@ -3206,9 +3210,12 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             return null;
         }
         String parameter = genericParameters.get(parameterIndex);
-        return parameter.indexOf('<') != -1 && !hasTypeVariable(
-                typeMaker.makeFromSignature(parameter) instanceof ObjectType ot ? ot.getTypeArguments() : null)
-                ? parameter : null;
+        if (parameter.indexOf('<') == -1) {
+            return null;
+        }
+        BaseTypeArgument typeArguments = typeMaker.makeFromSignature(parameter) instanceof ObjectType ot
+                ? ot.getTypeArguments() : null;
+        return hasTypeVariable(typeArguments) ? null : parameter;
     }
 
     private boolean isFunctionalInterface(String signature)

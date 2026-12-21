@@ -1885,8 +1885,10 @@ public final class FastInstructionListBuilder {
         if (localVariables == null) {
             return;
         }
-        for (int index = 0; index < list.size(); index++) {
+        int index = 0;
+        while (index < list.size()) {
             if (!(list.get(index) instanceof FastSwitch fs) || fs.getJumpOffset() < 0) {
+                index++;
                 continue;
             }
             List<Instruction> following = new ArrayList<>(list.subList(index + 1, list.size()));
@@ -1903,7 +1905,7 @@ public final class FastInstructionListBuilder {
                     list.add(index + inserted++, new FastDeclaration(after.getStartPc(), Instruction.UNKNOWN_LINE_NUMBER, after, null));
                 }
             }
-            index += inserted;
+            index += inserted + 1;
         }
     }
 
@@ -1915,18 +1917,22 @@ public final class FastInstructionListBuilder {
             if (instructions == null) {
                 continue;
             }
-            for (int i = 0; i < instructions.size(); i++) {
+            int i = 0;
+            while (i < instructions.size()) {
                 if (instructions.get(i) instanceof FastDeclaration declaration
                         && declaration.getLv().getIndex() == target.getIndex()
                         && declaration.getLv().getNameIndex() == target.getNameIndex()
                         && declaration.getLv().getSignatureIndex() == target.getSignatureIndex()) {
                     if (declaration.getInstruction() != null) {
                         instructions.set(i, declaration.getInstruction());
+                        i++;
                     } else {
-                        instructions.remove(i--);
+                        instructions.remove(i);
                     }
                     declaration.getLv().setDeclarationFlag(DECLARED);
                     unwrapped = true;
+                } else {
+                    i++;
                 }
             }
         }
