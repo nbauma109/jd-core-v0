@@ -226,13 +226,13 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
             if (parameters.get(i) instanceof GenericType parameter && parameter.getDimension() == 0
                 && parameter.getName().equals(returned.getName()))
             {
-                return matchesCastArgument(constants, invoke.getArgs().get(i), constants.getConstantClassName(cast.getIndex()));
+                return matchesCastArgument(invoke.getArgs().get(i), constants.getConstantClassName(cast.getIndex()));
             }
         }
         return false;
     }
 
-    private boolean matchesCastArgument(ConstantPool constants, Instruction argument, String castClass)
+    private boolean matchesCastArgument(Instruction argument, String castClass)
     {
         String signature = argument.getReturnedSignature(classFile, localVariables);
         if (signature == null) {
