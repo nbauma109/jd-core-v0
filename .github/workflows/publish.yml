@@ -24,7 +24,9 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          # Commons Codec's upstream tests expect SHAKE digests to be unavailable on JDK 17.
+          # Temurin 17.0.21 backported them; keep the release tests on 17.0.20.
+          java-version: "17.0.20"
           cache: maven
           server-id: central
           server-username-env-var: CENTRAL_TOKEN_USERNAME
