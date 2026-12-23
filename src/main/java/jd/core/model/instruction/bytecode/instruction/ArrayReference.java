@@ -20,12 +20,8 @@ import org.jd.core.v1.model.javasyntax.type.ObjectType;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.LocalVariables;
-import jd.core.printer.Printer;
-import jd.core.process.writer.SourceWriteable;
-import jd.core.process.writer.visitor.SourceWriterVisitor;
-import jd.core.util.SignatureUtil;
 
-public class ArrayReference extends Instruction implements SourceWriteable {
+public class ArrayReference extends Instruction {
 
     private final ObjectType objectType;
     private final String descriptor;
@@ -36,7 +32,6 @@ public class ArrayReference extends Instruction implements SourceWriteable {
         this.descriptor = descriptor;
     }
 
-    @Override
     public String getInternalTypeName() {
         return objectType.getInternalName();
     }
@@ -53,15 +48,5 @@ public class ArrayReference extends Instruction implements SourceWriteable {
     public String getReturnedSignature(ClassFile classFile, LocalVariables localVariables) {
         // Like other method references, "int[]::new" has no type of its own: it takes the target type
         return null;
-    }
-
-    @Override
-    public void write(Printer printer, SourceWriterVisitor visitor) {
-        int dim = SignatureUtil.countDimensionOfArray(descriptor);
-        printer.print(objectType.getName());
-        for (int i = 0; i < dim; i++) {
-            printer.print("[]");
-        }
-        printer.print("::new");
     }
 }
