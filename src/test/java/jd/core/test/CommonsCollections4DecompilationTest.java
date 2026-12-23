@@ -156,6 +156,201 @@ public class CommonsCollections4DecompilationTest extends AbstractTestCase {
     }
 
     @Test
+    public void testAdditionalCoverageBranches() throws Exception {
+        String source = """
+                import java.io.Serializable;
+                import java.util.ArrayList;
+                import java.util.Collection;
+                import java.util.Collections;
+                import java.util.List;
+                import java.util.Map;
+                import java.util.Objects;
+                import java.util.function.Supplier;
+
+                public class CoverageBranches {
+                    public static class BaseWithProtected {
+                        protected static class ProtectedInner {}
+                        public static final List<String> RAW_LIST = Collections.emptyList();
+                        private static final List<Object> WIDENED_LIST = (List)RAW_LIST;
+                    }
+
+                    public static class SubOfProtected extends BaseWithProtected {
+                        public ProtectedInner makeInner() {
+                            return new ProtectedInner();
+                        }
+                    }
+
+                    public static class ShadowBase {
+                        public static class Entry {}
+                        private static class HiddenEntry {}
+                    }
+
+                    public static class ShadowSub extends ShadowBase {
+                        public Map.Entry<String, String> entry(Map<String, String> m) {
+                            return m.entrySet().iterator().next();
+                        }
+                    }
+
+                    public static class GenericHolder<T> {
+                        private T value;
+                        private T[] array;
+                        private Collection<T> view;
+                        private Class<T> clazz = (Class)Object.class;
+
+                        public GenericHolder(T value) {
+                            this.value = value;
+                        }
+
+                        public void setFromRaw(Object o, boolean flag, Object[] a, Object[] b) {
+                            this.value = (T)o;
+                            this.array = (T[])(flag ? a : b);
+                            this.array[0] = (T)o;
+                        }
+
+                        public Collection<Object> viewAsObjects() {
+                            return (Collection<Object>)(this.view = new ArrayList<>());
+                        }
+
+                        @SuppressWarnings("unchecked")
+                        public Class<T> objectClass() {
+                            return (Class<T>)Object.class;
+                        }
+
+                        @SuppressWarnings("unchecked")
+                        public static <E> Class<E> staticObjectClass() {
+                            return (Class<E>)Object.class;
+                        }
+                    }
+
+                    public static class GenericSuper<T> {
+                        public GenericSuper(Collection<T> c) {}
+                        public <T> GenericSuper(Class<T> type) {}
+                    }
+
+                    public static class SubOfGenericSuper extends GenericSuper<String> {
+                        public SubOfGenericSuper(Collection<? extends String> c) {
+                            super((Collection<String>)c);
+                        }
+                        public SubOfGenericSuper(Class<? super Number> type) {
+                            super(type);
+                        }
+                    }
+
+                    public interface LocalClassVariants {
+                        default Object noSyntheticFields() {
+                            class Empty {
+                                int x() { return 1; }
+                            }
+                            return new Empty();
+                        }
+
+                        default Object withNestedClass() {
+                            class OuterLocal {
+                                class Inner {}
+                            }
+                            return new OuterLocal();
+                        }
+
+                        default Object capturingLocalVar() {
+                            int x = 42;
+                            class Captures {
+                                int get() { return x; }
+                            }
+                            return new Captures();
+                        }
+
+                        default Object withGenericField() {
+                            class GenField<Z> {
+                                Z value;
+                            }
+                            return new GenField<>();
+                        }
+
+                        default Object withGenericMethod() {
+                            class GenMethod {
+                                <Z> Z id(Z z) { return z; }
+                            }
+                            return new GenMethod();
+                        }
+
+                        default Object withClassSignature() {
+                            class GenSuper extends ArrayList<String> {}
+                            return new GenSuper();
+                        }
+
+                        static <M> Object inGenericMethodNoSig() {
+                            class Plain {
+                                int v() { return 2; }
+                            }
+                            return new Plain();
+                        }
+
+                        default Object withArrayField() {
+                            class ArrField {
+                                int[] data = new int[4];
+                            }
+                            return new ArrField();
+                        }
+                    }
+
+                    public static void forEachVariants(Object raw, Map<String, List<String>> map) {
+                        for (Object o : (Collection)raw) {
+                            System.out.println(o);
+                        }
+                        for (int i : new int[] { 1, 2 }) {
+                            System.out.println(i);
+                        }
+                        for (Map.Entry<String, List<String>> e : map.entrySet()) {
+                            for (String s : (Collection<String>)e.getValue()) {
+                                System.out.println(s);
+                            }
+                        }
+                    }
+
+                    public interface Factory<T> {
+                        T get();
+                    }
+
+                    public static <T extends CharSequence & Serializable> void requireNonNullCases(Factory<T> f) {
+                        String s = Objects.requireNonNull(f.get().toString());
+                        System.out.println(s);
+                        System.out.println(Objects.requireNonNull((CharSequence)f.get()));
+                        List<CharSequence> out = useGeneric(f.get());
+                        System.out.println(out);
+                    }
+
+                    public static <X extends CharSequence> List<X> useGeneric(X x) {
+                        return Collections.singletonList(x);
+                    }
+
+                    public static <T> Supplier<T> rawSerializableDiamond(Object o) {
+                        return new SupplierImpl<>((Serializable)o);
+                    }
+
+                    public static class SupplierImpl<T> implements Supplier<T> {
+                        private final Serializable s;
+                        public SupplierImpl(Serializable s) { this.s = s; }
+                        @Override public T get() { return null; }
+                    }
+                }
+                """;
+
+        Loader loader = compileToZipLoader("CoverageBranches", source);
+        for (String inner : new String[] {
+                "CoverageBranches",
+                "CoverageBranches$BaseWithProtected",
+                "CoverageBranches$SubOfProtected",
+                "CoverageBranches$ShadowSub",
+                "CoverageBranches$GenericHolder",
+                "CoverageBranches$SubOfGenericSuper",
+                "CoverageBranches$LocalClassVariants",
+                "CoverageBranches$SupplierImpl"
+        }) {
+            assertFalse(inner, decompile(inner, loader).isEmpty());
+        }
+    }
+
+    @Test
     public void testReviewEdgeCases() throws Exception {
         String source = """
                 import java.io.IOException;
