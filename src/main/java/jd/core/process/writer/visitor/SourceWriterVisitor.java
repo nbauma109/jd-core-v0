@@ -161,6 +161,8 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
     private Field currentField;
     /** Explicit type arguments for chained zero-arg static factory calls whose target type cannot be inferred backwards. */
     private final Map<Invokestatic, String> explicitFactoryTypeArguments = new IdentityHashMap<>();
+    /** Receiver expression of the non-static invocation whose arguments are currently being written. */
+    private Instruction currentCallReceiver;
 
     public void setCurrentField(ClassFile currentFieldClassFile, Field currentField)
     {
@@ -2226,23 +2228,27 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
 
     private boolean hasUncheckedDiamondArg(InvokeNew invokeNew)
     {
+        boolean foundUnchecked = false;
         for (Instruction arg : invokeNew.getArgs()) {
+            if (arg.getOpcode() == Const.INVOKEDYNAMIC) {
+                return false;
+            }
             if (arg instanceof InvokeNoStaticInstruction call) {
                 ConstantCP callRef = constants.getConstantMethodref(call.getIndex());
                 ConstantNameAndType callNat = constants.getConstantNameAndType(callRef.getNameAndTypeIndex());
                 if ("getClass".equals(constants.getConstantUtf8(callNat.getNameIndex()))
                         && "()Ljava/lang/Class;".equals(constants.getConstantUtf8(callNat.getSignatureIndex()))) {
-                    return true;
+                    foundUnchecked = true;
                 }
             }
             if (arg instanceof CheckCast cc) {
                 String sig = cc.getReturnedSignature(classFile, localVariables);
                 if (sig != null && sig.indexOf('<') == -1 && "Ljava/io/Serializable;".equals(sig)) {
-                    return true;
+                    foundUnchecked = true;
                 }
             }
         }
-        return false;
+        return foundUnchecked;
     }
 
     private static BaseTypeArgument searchTypeArguments(TypeTypes newInvokeType) {
@@ -2532,12 +2538,18 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         String internalClassName = constants.getConstantClassName(cmr.getClassIndex());
         String methodName = constants.getConstantUtf8(cnat.getNameIndex());
         String descriptor = constants.getConstantUtf8(cnat.getSignatureIndex());
-        return writeArgs(
-                insi.getLineNumber(), 0, insi.getArgs().size(), insi.getArgs(), varArgs,
-                new MethodReference(
-                        internalClassName, methodName,
-                        // (the type variables of a method of another receiver, of the same class, are not those of this class)
-                        isCalledOnThis(insi) ? resolveMethodSignature(internalClassName, methodName, descriptor) : descriptor));
+        Instruction prevReceiver = this.currentCallReceiver;
+        this.currentCallReceiver = insi.getObjectref();
+        try {
+            return writeArgs(
+                    insi.getLineNumber(), 0, insi.getArgs().size(), insi.getArgs(), varArgs,
+                    new MethodReference(
+                            internalClassName, methodName,
+                            // (the type variables of a method of another receiver, of the same class, are not those of this class)
+                            isCalledOnThis(insi) ? resolveMethodSignature(internalClassName, methodName, descriptor) : descriptor));
+        } finally {
+            this.currentCallReceiver = prevReceiver;
+        }
     }
 
     private String getStreamElementSignature(
@@ -2829,12 +2841,18 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             }
         }
 
-        return writeArgs(
-            insi.getLineNumber(), firstIndex, insi.getArgs().size(), insi.getArgs(), varArgs,
-            new MethodReference(
-                    constants.getConstantClassName(cmr.getClassIndex()),
-                    constants.getConstantUtf8(cnat.getNameIndex()),
-                    constants.getConstantUtf8(cnat.getSignatureIndex())));
+        Instruction prevReceiver = this.currentCallReceiver;
+        this.currentCallReceiver = insi.getObjectref();
+        try {
+            return writeArgs(
+                insi.getLineNumber(), firstIndex, insi.getArgs().size(), insi.getArgs(), varArgs,
+                new MethodReference(
+                        constants.getConstantClassName(cmr.getClassIndex()),
+                        constants.getConstantUtf8(cnat.getNameIndex()),
+                        constants.getConstantUtf8(cnat.getSignatureIndex())));
+        } finally {
+            this.currentCallReceiver = prevReceiver;
+        }
     }
 
     private int writeInvokestatic(Invokestatic invokestatic)
@@ -3219,7 +3237,30 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
 
     private String substitutedReceiverTypeArgument(MethodReference methodReference, String typeParamName)
     {
-        if (methodReference.internalClassName() == null) {
+        if (methodReference.internalClassName() == null || this.currentCallReceiver == null) {
+            return null;
+        }
+        String receiverSig = null;
+        if (this.currentCallReceiver instanceof GetField gf) {
+            ConstantFieldref fieldref = constants.getConstantFieldref(gf.getIndex());
+            if (fieldref.getClassIndex() == this.classFile.getThisClassIndex()) {
+                ConstantNameAndType nameAndType = constants.getConstantNameAndType(fieldref.getNameAndTypeIndex());
+                receiverSig = ownFieldSignature(
+                        constants.getConstantUtf8(nameAndType.getNameIndex()),
+                        constants.getConstantUtf8(nameAndType.getSignatureIndex()));
+            }
+        }
+        if (receiverSig == null && this.currentCallReceiver instanceof ALoad load && localVariables != null) {
+            LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(load.getIndex(), load.getOffset());
+            if (lv != null) {
+                receiverSig = lv.getSignature(constants);
+            }
+        }
+        if (receiverSig == null) {
+            receiverSig = this.currentCallReceiver.getReturnedSignature(classFile, localVariables);
+        }
+        String prefix = "L" + methodReference.internalClassName() + "<";
+        if (receiverSig == null || !receiverSig.startsWith(prefix)) {
             return null;
         }
         TypeTypes ownerTypes = typeMaker.makeTypeTypes(methodReference.internalClassName());
@@ -3230,22 +3271,17 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         for (TypeParameter p : ownerTypes.getTypeParameters()) {
             params.add(p);
         }
-        for (Field f : this.classFile.getFields()) {
-            String fSig = f.getSignature(this.constants);
-            if (fSig != null && fSig.indexOf('<') != -1 && fSig.startsWith("L" + methodReference.internalClassName() + "<")) {
-                List<String> args = extractTopLevelTypeArgs(fSig, "L" + methodReference.internalClassName() + "<");
-                if (args.size() == params.size()) {
-                    for (int i = 0; i < params.size(); i++) {
-                        if (typeParamName.equals(params.get(i).getIdentifier())) {
-                            String arg = args.get(i);
-                            if (arg.startsWith("-T") && arg.endsWith(";")) {
-                                arg = arg.substring(1);
-                            }
-                            if (arg.startsWith("T") && arg.endsWith(";")
-                                    && isTypeVariableDeclaredForCast(arg.substring(1, arg.length() - 1))) {
-                                return arg;
-                            }
-                        }
+        List<String> args = extractTopLevelTypeArgs(receiverSig, prefix);
+        if (args.size() == params.size()) {
+            for (int i = 0; i < params.size(); i++) {
+                if (typeParamName.equals(params.get(i).getIdentifier())) {
+                    String arg = args.get(i);
+                    if (arg.startsWith("-T") && arg.endsWith(";")) {
+                        arg = arg.substring(1);
+                    }
+                    if (arg.startsWith("T") && arg.endsWith(";")
+                            && isTypeVariableDeclaredForCast(arg.substring(1, arg.length() - 1))) {
+                        return arg;
                     }
                 }
             }

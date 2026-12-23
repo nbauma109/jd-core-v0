@@ -362,6 +362,9 @@ public class ClassFile extends Base
         if (this.outerClass == null || (this.outerClass.getAccessFlags() & Const.ACC_INTERFACE) == 0) {
             return false;
         }
+        if (hasAnyGenericSignature() && enclosingTypeHasTypeParameters()) {
+            return false;
+        }
         if (referencesEnclosingMethodTypeParameter()) {
             return false;
         }
@@ -407,6 +410,16 @@ public class ClassFile extends Base
      * Returns true when this local class has a generic signature (class, field, or method)
      * referencing a type parameter declared by its enclosing method.
      */
+    private boolean enclosingTypeHasTypeParameters()
+    {
+        for (Attribute attr : this.outerClass.getAttributes()) {
+            if (attr instanceof Signature signature && signature.getSignature().startsWith("<")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean referencesEnclosingMethodTypeParameter()
     {
         for (Attribute attr : getAttributes()) {

@@ -431,7 +431,8 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
             return false;
         }
         if (declaresTypeParameter(methodTypes, parameter.getName())) {
-            return constants.getConstantClassName(cast.getIndex()).equals(erasureOf(gt.getName()))
+            return !isOverloaded(call)
+                    && constants.getConstantClassName(cast.getIndex()).equals(erasureOf(gt.getName()))
                     && parameter.getName().equals(gt.getName());
         }
         if (isGenericOrOverloaded(call)) {
@@ -713,6 +714,14 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
             // The type arguments of a generic method are inferred from its arguments
             return true;
         }
+        return isOverloaded(call);
+    }
+
+    private boolean isOverloaded(InvokeInstruction call)
+    {
+        ConstantPool constants = classFile.getConstantPool();
+        ConstantCP methodref = constants.getConstantMethodref(call.getIndex());
+        ConstantNameAndType nameAndType = constants.getConstantNameAndType(methodref.getNameAndTypeIndex());
         Set<String> erasures = new HashSet<>();
         collectOverloads(constants.getConstantClassName(methodref.getClassIndex()),
             constants.getConstantUtf8(nameAndType.getNameIndex()), call.getArgs().size(), new HashSet<>(), erasures);
