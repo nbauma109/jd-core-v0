@@ -528,10 +528,14 @@ public class JavaSourceLayouter
             return sig != null && !sig.startsWith("[") && sig.indexOf('<') == -1;
         }
         if (values instanceof GetField gf) {
-            return isRawCastReceiver(classFile, localVariables, gf.getObjectref());
+            String sig = gf.getReturnedSignature(classFile, localVariables);
+            return (sig == null || !sig.startsWith("["))
+                    && isRawCastReceiver(classFile, localVariables, gf.getObjectref());
         }
         if (values instanceof InvokeNoStaticInstruction inv) {
-            return isRawCastReceiver(classFile, localVariables, inv.getObjectref());
+            String sig = inv.getReturnedSignature(classFile, localVariables);
+            return (sig == null || !sig.startsWith("["))
+                    && isRawCastReceiver(classFile, localVariables, inv.getObjectref());
         }
         return false;
     }

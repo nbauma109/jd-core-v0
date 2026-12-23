@@ -1282,6 +1282,9 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             if (isTypeVariableDeclaredInEnclosingMethod(cf, name)) {
                 return true;
             }
+            if ((cf.getAccessFlags() & Const.ACC_STATIC) != 0) {
+                break;
+            }
         }
         return false;
     }
@@ -3157,6 +3160,9 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             }
             if (isTypeVariableDeclaredInEnclosingMethod(cf, name)) {
                 return true;
+            }
+            if ((cf.getAccessFlags() & Const.ACC_STATIC) != 0) {
+                break;
             }
         }
         return false;
