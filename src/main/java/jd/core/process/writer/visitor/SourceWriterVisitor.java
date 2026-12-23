@@ -2131,7 +2131,8 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                 if (this.classFile.getMajorVersion() >= Const.MAJOR_1_7 && !omitDiamond) {
                     TypeTypes newInvokeType = typeMaker.makeTypeTypes(internalClassName);
                     BaseTypeParameter typeParameters = Optional.ofNullable(newInvokeType).map(TypeTypes::getTypeParameters).orElse(null);
-                    if (typeParameters != null && !hasUncheckedDiamondArg(in)) {
+                    if (typeParameters != null
+                            && !hasUncheckedDiamondArg(in, internalClassName, constructorName, constructorDescriptor)) {
                         this.printer.print("<>");
                     }
                 }
@@ -2149,11 +2150,17 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         }
 
         int parameterOffset = prefixInstruction != null && !inferredPrefix ? 1 : 0;
-        return writeArgs(
-                in.getLineNumber(), firstIndex, length, in.getArgs(), varArgs,
-                new MethodReference(
-                        internalClassName, constructorName, constructorDescriptor,
-                        parameterOffset, false));
+        Instruction prevReceiver = this.currentCallReceiver;
+        this.currentCallReceiver = null;
+        try {
+            return writeArgs(
+                    in.getLineNumber(), firstIndex, length, in.getArgs(), varArgs,
+                    new MethodReference(
+                            internalClassName, constructorName, constructorDescriptor,
+                            parameterOffset, false));
+        } finally {
+            this.currentCallReceiver = prevReceiver;
+        }
     }
 
     private static int skipInferredPrefix(
@@ -2226,8 +2233,13 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return false;
     }
 
-    private boolean hasUncheckedDiamondArg(InvokeNew invokeNew)
+    private boolean hasUncheckedDiamondArg(
+            InvokeNew invokeNew, String internalClassName, String constructorName, String constructorDescriptor)
     {
+        String ctorSig = resolveMethodSignature(internalClassName, constructorName, constructorDescriptor);
+        if (ctorSig != null && ctorSig.indexOf('^') != -1) {
+            return false;
+        }
         boolean foundUnchecked = false;
         for (Instruction arg : invokeNew.getArgs()) {
             if (arg.getOpcode() == Const.INVOKEDYNAMIC) {
@@ -2908,12 +2920,18 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                 this.classFile.getThisClassName());
         }
 
-        return writeArgs(
-            invokestatic.getLineNumber(), 0,
-            invokestatic.getArgs().size(), invokestatic.getArgs(), varArgs,
-            new MethodReference(
-                    internalClassName,
-                    constants.getConstantUtf8(cnat.getNameIndex()), descriptor));
+        Instruction prevReceiver = this.currentCallReceiver;
+        this.currentCallReceiver = null;
+        try {
+            return writeArgs(
+                invokestatic.getLineNumber(), 0,
+                invokestatic.getArgs().size(), invokestatic.getArgs(), varArgs,
+                new MethodReference(
+                        internalClassName,
+                        constants.getConstantUtf8(cnat.getNameIndex()), descriptor));
+        } finally {
+            this.currentCallReceiver = prevReceiver;
+        }
     }
 
     private int writeArgs(

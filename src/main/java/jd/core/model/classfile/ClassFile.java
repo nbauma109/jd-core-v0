@@ -362,6 +362,9 @@ public class ClassFile extends Base
         if (this.outerClass == null || (this.outerClass.getAccessFlags() & Const.ACC_INTERFACE) == 0) {
             return false;
         }
+        if (this.innerClassFiles != null && !this.innerClassFiles.isEmpty()) {
+            return false;
+        }
         if (hasAnyGenericSignature() && enclosingTypeHasTypeParameters()) {
             return false;
         }
