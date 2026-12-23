@@ -54,6 +54,7 @@ import jd.core.model.instruction.bytecode.instruction.ReturnInstruction;
 import jd.core.model.instruction.bytecode.instruction.TernaryOperator;
 import jd.core.model.reference.ReferenceMap;
 import jd.core.process.analyzer.classfile.visitor.ReplaceRedundantCastVisitor;
+import jd.core.process.analyzer.instruction.fast.FastInstructionListBuilder;
 import jd.core.process.analyzer.instruction.fast.reconstructor.InitArrayInstructionReconstructor;
 import jd.core.process.deserializer.ClassFileDeserializer;
 import jd.core.process.writer.visitor.SourceWriterVisitor;
@@ -745,6 +746,34 @@ public class DecompilerCoverageEdgeCasesTest extends AbstractTestCase {
         assertNull(genFn.invoke(visitor, cf, "plain", "(Ljava/lang/String;)V", 0));
         assertNull(genFn.invoke(visitor, cf, "generic", "(Ljava/util/function/Consumer;)V", 5));
         assertNull(genFn.invoke(visitor, cf, "genericRaw", "(Ljava/util/function/Consumer;)V", 0));
+
+        // FastInstructionListBuilder.hoistDeclarationsSplitBySwitch(list, null)
+        Method hoist = FastInstructionListBuilder.class.getDeclaredMethod("hoistDeclarationsSplitBySwitch",
+                List.class, LocalVariables.class);
+        hoist.setAccessible(true);
+        hoist.invoke(null, List.of(), null);
+
+        // SourceWriterVisitor.recordFactoryTypeArgument with parameterIndex >= genericParameters.size()
+        Method recordFactory = SourceWriterVisitor.class.getDeclaredMethod("recordFactoryTypeArgument",
+                Instruction.class, mrClass, int.class);
+        recordFactory.setAccessible(true);
+        Invokestatic factory = new Invokestatic(Const.INVOKESTATIC, 0, 1, 0, List.of());
+        Instruction chain = new jd.core.model.instruction.bytecode.instruction.Invokevirtual(
+                Const.INVOKEVIRTUAL, 1, 1, 0, factory, List.of());
+        recordFactory.invoke(visitor, chain,
+                mrCtor.newInstance("swv/HelperSample", "generic", "(Ljava/util/function/Consumer;)V"), 5);
+
+        // SourceWriterVisitor.factoryTypeArgumentFor with non-matching target/candidate
+        Method factoryArgFor = SourceWriterVisitor.class.getDeclaredMethod("factoryTypeArgumentFor",
+                Instruction.class, Invokestatic.class, String.class);
+        factoryArgFor.setAccessible(true);
+        assertNull(factoryArgFor.invoke(visitor, chain, factory, null));
+        assertNull(factoryArgFor.invoke(visitor, chain, factory, "Ljava/lang/String;"));
+        assertNull(factoryArgFor.invoke(visitor, factory, factory, "Ljava/util/List<Ljava/lang/String;>;"));
+
+        // SourceWriterVisitor.singleTypeArgumentOf with raw generic class signature
+        assertNull(singleTypeArg.invoke(visitor, "Ljava/util/List;"));
+        assertNull(singleTypeArg.invoke(visitor, "I"));
     }
 
     private byte[] compileToJar(String relativePath, String source, String release, String debugFlag, String folder)
