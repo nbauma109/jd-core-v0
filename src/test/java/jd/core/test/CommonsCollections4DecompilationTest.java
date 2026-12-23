@@ -506,6 +506,149 @@ public class CommonsCollections4DecompilationTest extends AbstractTestCase {
         assertFalse(genericIface, genericIface.contains("static class Local"));
     }
 
+    @Test
+    public void testQodoFixesAndCoverage() throws Exception {
+        String source = """
+                import java.util.ArrayList;
+                import java.util.Collection;
+                import java.util.List;
+                import java.util.Objects;
+                import java.util.function.Consumer;
+                import java.util.function.IntSupplier;
+
+                public class QodoCases {
+                    public static class BaseVal {
+                        private final int v;
+                        public BaseVal(int v) { this.v = v; }
+                        public int value() { return v; }
+                    }
+
+                    // Qodo #2: local class in interface default method forwarding a method-local
+                    // value to super(...) without storing it in a synthetic field.
+                    public interface ForwardingLocalIface {
+                        default int make(int x) {
+                            class Sub extends BaseVal {
+                                Sub() {
+                                    super(x);
+                                }
+                            }
+                            return new Sub().value();
+                        }
+                    }
+
+                    // Qodo #1: complex conditional with forward jump and startIndex > 1.
+                    public static boolean complexBranch(int a, int b, int c, int d, int e) {
+                        if (a == 0 || b == 0 || (c == 1 && d == 2) || e == 3) {
+                            return true;
+                        }
+                        return false;
+                    }
+
+                    // Qodo #5: inner-class constructor with synthetic outer-this parameter,
+                    // Class<T>, and contravariant sibling Consumer<? super T>.
+                    public class OuterHost {
+                        public class InnerConsumer<T> {
+                            public InnerConsumer(Class<T> type, Consumer<? super T> action) {
+                                action.accept(null);
+                            }
+                        }
+
+                        public InnerConsumer<Number> create(Consumer<? super Number> consumer) {
+                            return new InnerConsumer<>(Number.class, consumer);
+                        }
+
+                        public InnerConsumer<Number> createWithWildcard(long pad, Consumer<? super Number> consumer) {
+                            return new InnerConsumer<>(Number.class, consumer);
+                        }
+                    }
+
+                    // Qodo #6: generic local variable inside a lambda body.
+                    public static <T> Consumer<List<T>> lambdaWithGenericLocal() {
+                        return items -> {
+                            List<T> copy = new ArrayList<>(items);
+                            System.out.println(copy.size());
+                        };
+                    }
+
+                    // Covers SourceWriterVisitor.writeMethodReferenceReceiver & hasTypeOfCast.
+                    public static IntSupplier methodRefOnCast(Object o) {
+                        return ((String)o)::length;
+                    }
+
+                    public static IntSupplier methodRefOnRequireNonNull(String s) {
+                        return Objects.requireNonNull(s)::length;
+                    }
+
+                    // Covers ClassFile.referencesEnclosingMethodTypeParameter with local var sig.
+                    public interface GenericMethodLocalIface {
+                        static <U> Object makeLocal() {
+                            class Plain {
+                                int work() {
+                                    List<String> list = new ArrayList<>();
+                                    return list.size();
+                                }
+                            }
+                            return new Plain();
+                        }
+
+                        static <U> Object makeLocalWithFieldSig() {
+                            class WithField {
+                                List<String> list = new ArrayList<>();
+                            }
+                            return new WithField();
+                        }
+                    }
+
+                    // Covers ReplaceRedundantCastVisitor.isRawCastOfParameterizedResult.
+                    public interface ListSupplier {
+                        List<String> getList();
+                    }
+
+                    public static int rawCastOfParameterized(ListSupplier supplier) {
+                        return ((Collection)supplier.getList()).size();
+                    }
+
+                    public static List<?> rawCastOfParameterizedSameType(ListSupplier supplier) {
+                        return (List)supplier.getList();
+                    }
+
+                    // Covers Qodo #3 (erasureOf returning null for enclosing type variable).
+                    public static class OuterGeneric<T> {
+                        public class InnerCaller {
+                            public void run(T value) {
+                                Objects.requireNonNull(value);
+                            }
+                        }
+                    }
+
+                    // Covers SignatureWriter.isAccessibleInnerClass package-private path.
+                    static class PackageInner {
+                        static class Nested {}
+                    }
+
+                    public static PackageInner.Nested makeNested() {
+                        return new PackageInner.Nested();
+                    }
+                }
+                """;
+
+        Loader loader = compileToZipLoader("QodoCases", source);
+        String ifaceOut = decompile("QodoCases$ForwardingLocalIface", loader);
+        assertFalse(ifaceOut, ifaceOut.contains("static class Sub"));
+
+        String mainOut = decompile("QodoCases", loader);
+        assertTrue(mainOut, mainOut.contains("complexBranch"));
+        assertTrue(mainOut, mainOut.contains("lambdaWithGenericLocal"));
+        assertTrue(mainOut, mainOut.contains("::length"));
+
+        String outerHost = decompile("QodoCases$OuterHost", loader);
+        assertTrue(outerHost, outerHost.contains("InnerConsumer"));
+
+        assertFalse(decompile("QodoCases$GenericMethodLocalIface", loader).isEmpty());
+        assertFalse(decompile("QodoCases$OuterGeneric", loader).isEmpty());
+        assertFalse(decompile("QodoCases$PackageInner", loader).isEmpty());
+    }
+
     private Loader compileToZipLoader(String className, String source) throws IOException {
         Path dir = tmp.newFolder().toPath();
         Path src = dir.resolve(className + ".java");

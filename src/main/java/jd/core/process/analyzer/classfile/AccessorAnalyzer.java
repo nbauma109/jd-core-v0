@@ -446,15 +446,19 @@ public final class AccessorAnalyzer
      */
     private static final String INVALID_DUP_OPERATOR = "<invalid>";
 
-    private static String putFieldDupOperator(List<Instruction> list)
+    private static String putFieldDupOperator(List<Instruction> list, PutField pf)
     {
         if (list.get(0).getOpcode() != ByteCodeConstants.DUPSTORE) {
             return INVALID_DUP_OPERATOR;
         }
         Instruction dupValue = ((DupStore)list.get(0)).getObjectref();
         if (dupValue instanceof BinaryOperatorInstruction boi
-                && boi.getValue1() instanceof GetField) {
-            return boi.getOperator() + "=";
+                && boi.getValue1() instanceof GetField gf) {
+            boolean matchesField = gf.getIndex() == pf.getIndex()
+                    && gf.getObjectref() instanceof LoadInstruction gfLoad
+                    && pf.getObjectref() instanceof LoadInstruction pfLoad
+                    && gfLoad.getIndex() == pfLoad.getIndex();
+            return matchesField ? boi.getOperator() + "=" : INVALID_DUP_OPERATOR;
         }
         return dupValue instanceof LoadInstruction ? null : INVALID_DUP_OPERATOR;
     }
@@ -484,13 +488,15 @@ public final class AccessorAnalyzer
             break;
         case 3:
             {
-                operator = putFieldDupOperator(list);
-                if (INVALID_DUP_OPERATOR.equals(operator)
-                        || list.get(2).getOpcode() != ByteCodeConstants.XRETURN
+                if (list.get(2).getOpcode() != ByteCodeConstants.XRETURN
                         || list.get(1).getOpcode() != Const.PUTFIELD) {
                     return false;
                 }
                 pf = (PutField)list.get(1);
+                operator = putFieldDupOperator(list, pf);
+                if (INVALID_DUP_OPERATOR.equals(operator)) {
+                    return false;
+                }
             }
             break;
         default:

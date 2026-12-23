@@ -372,9 +372,6 @@ public class ClassFile extends Base
             return false;
         }
         Set<String> syntheticFields = collectSyntheticFields();
-        if (syntheticFields.isEmpty()) {
-            return true;
-        }
         return !readsSyntheticFieldsOrCapturedParam(syntheticFields);
     }
 
@@ -414,6 +411,9 @@ public class ClassFile extends Base
 
     private boolean readsAnySyntheticField(byte[] code, Set<String> syntheticFields)
     {
+        if (syntheticFields.isEmpty()) {
+            return false;
+        }
         for (int i = 0; i + 2 < code.length; i++) {
             if ((code[i] & 0xFF) != Const.GETFIELD) {
                 continue;

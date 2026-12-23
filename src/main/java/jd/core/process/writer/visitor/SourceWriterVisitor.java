@@ -1208,6 +1208,9 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (signature == null || signature.indexOf('<') == -1 || !signature.endsWith(";")) {
             return signature;
         }
+        if (this.currentMethod != null && this.currentMethod.isLambda(this.constants)) {
+            return signature;
+        }
         Type parsed = typeMaker.makeFromSignature(signature);
         if (parsed instanceof ObjectType ot && ot.getTypeArguments() != null
                 && hasUndeclaredTypeVariable(ot.getTypeArguments())) {
@@ -3242,7 +3245,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             return null;
         }
         String typeVar = param.substring("Ljava/lang/Class<T".length(), param.length() - ";>;".length());
-        return hasContravariantSiblingArg(params, args, parameterIndex, "-T" + typeVar + ";")
+        return hasContravariantSiblingArg(params, args, parameterIndex, methodReference.parameterOffset(), "-T" + typeVar + ";")
                 ? CLASS_SIGNATURE : null;
     }
 
@@ -3257,11 +3260,14 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
     }
 
     private boolean hasContravariantSiblingArg(
-            List<String> params, List<Instruction> args, int parameterIndex, String contravariantMarker)
+            List<String> params, List<Instruction> args,
+            int parameterIndex, int parameterOffset, String contravariantMarker)
     {
-        for (int i = 0; i < params.size() && i < args.size(); i++) {
-            if (i != parameterIndex && params.get(i).contains(contravariantMarker)) {
-                String argSig = argumentGenericSignature(args.get(i));
+        for (int argIdx = 0; argIdx < args.size(); argIdx++) {
+            int paramIdx = argIdx + parameterOffset;
+            if (paramIdx >= 0 && paramIdx < params.size() && paramIdx != parameterIndex
+                    && params.get(paramIdx).contains(contravariantMarker)) {
+                String argSig = argumentGenericSignature(args.get(argIdx));
                 if (argSig != null && (argSig.contains("<-") || argSig.contains(";-"))) {
                     return true;
                 }

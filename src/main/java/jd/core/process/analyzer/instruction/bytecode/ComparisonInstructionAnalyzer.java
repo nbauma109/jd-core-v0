@@ -694,6 +694,10 @@ public final class ComparisonInstructionAnalyzer
             subJumpInstructions.add(subLastBi);
         }
 
+        if (subJumpInstructions.size() == 1 && (!splitAtFirstJump || startIndex != 1)) {
+            return startIndex + 1;
+        }
+
         analyzeLastTestBlock(subJumpInstructions);
         int lineNumber = branchInstructions.get(0).getLineNumber();
         ComplexConditionalBranchInstruction subCbl = new ComplexConditionalBranchInstruction(
@@ -715,7 +719,7 @@ public final class ComparisonInstructionAnalyzer
             branchInstructions.remove(1);
             return 1;
         }
-        return startIndex;
+        return splitAtFirstJump ? startIndex + 1 : startIndex;
     }
 
     private static void setOperator(

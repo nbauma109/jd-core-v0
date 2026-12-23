@@ -405,7 +405,13 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         TypeArgument valueType = returnedTypeArgument(invoke);
         return valueType instanceof GenericType gt
                 && gt.getDimension() == 0
-                && erasureOf(gt.getName()).equals(castClassName(cast));
+                && erasureMatchesCast(gt.getName(), cast);
+    }
+
+    private boolean erasureMatchesCast(String typeVarName, CheckCast cast)
+    {
+        String erasure = erasureOf(typeVarName);
+        return erasure != null && erasure.equals(castClassName(cast));
     }
 
     private boolean isRedundantGenericMethodArgument(
@@ -423,7 +429,7 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         return !isOverloaded(call)
                 && returnSafe
                 && paramName.equals(gt.getName())
-                && erasureOf(gt.getName()).equals(castClassName(cast));
+                && erasureMatchesCast(gt.getName(), cast);
     }
 
     /**
