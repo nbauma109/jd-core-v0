@@ -473,7 +473,8 @@ public class ClassFile extends Base
         }
         if (this.methods != null) {
             for (Method m : this.methods) {
-                if (m.getSignature(this.constants) != null) {
+                if (m.getSignature(this.constants) != null
+                        || (m.getLocalVariables() != null && m.getLocalVariables().hasGenericSignatures())) {
                     return true;
                 }
             }

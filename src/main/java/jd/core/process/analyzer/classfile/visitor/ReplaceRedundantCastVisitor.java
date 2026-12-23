@@ -391,6 +391,9 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         if (!"java/util/Objects".equals(owner) || !"requireNonNull".equals(constants.getConstantUtf8(nameAndType.getNameIndex()))) {
             return false;
         }
+        if (parentOf.get(call) instanceof InvokeInstruction parentCall && isOverloaded(parentCall)) {
+            return false;
+        }
         TypeArgument valueType = returnedTypeArgument(invoke);
         return valueType instanceof GenericType gt
                 && gt.getDimension() == 0

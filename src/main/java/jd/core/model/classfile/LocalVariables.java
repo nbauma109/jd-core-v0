@@ -26,6 +26,7 @@ import jd.core.model.instruction.bytecode.instruction.StoreInstruction;
 public class LocalVariables
 {
     private final List<LocalVariable> listOfLocalVariables;
+    private boolean hasGenericSignatures;
 
     private int indexOfFirstLocalVariable;
 
@@ -44,6 +45,7 @@ public class LocalVariables
         LocalVariable[] localVariableTypeTable)
     {
         int length = localVariableTable.length;
+        this.hasGenericSignatures = localVariableTypeTable != null && localVariableTypeTable.length > 0;
 
         this.listOfLocalVariables = new ArrayList<>(length);
 
@@ -70,6 +72,11 @@ public class LocalVariables
 
             add(localVariable);
         }
+    }
+
+    public boolean hasGenericSignatures()
+    {
+        return this.hasGenericSignatures;
     }
 
     public void add(LocalVariable localVariable)

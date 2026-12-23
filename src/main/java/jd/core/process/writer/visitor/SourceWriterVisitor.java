@@ -1613,8 +1613,8 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         }
 
         // Other operators
-        writeWideningCastIfNeeded(boi);
-        lineNumber = visit(boi, boi.getValue1());
+        boolean castWritten = writeWideningCastIfNeeded(boi);
+        lineNumber = castWritten ? visit(2, boi.getValue1(), false) : visit(boi, boi.getValue1());
 
         int nextOffset = this.previousOffset + 1;
 
@@ -1667,13 +1667,15 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return lineNumber;
     }
 
-    private void writeWideningCastIfNeeded(BinaryOperatorInstruction boi)
+    private boolean writeWideningCastIfNeeded(BinaryOperatorInstruction boi)
     {
         if (needsWideningCastForBinaryOperator(boi)
                 && this.firstOffset <= this.previousOffset
                 && boi.getValue1().getOffset() <= this.lastOffset) {
             writePrimitiveCast(boi.getValue1().getLineNumber(), ((ConvertInstruction) boi.getValue1()).getSignature());
+            return true;
         }
+        return false;
     }
 
     private static boolean needsWideningCastForBinaryOperator(BinaryOperatorInstruction boi)
@@ -3278,7 +3280,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             return null;
         }
         String receiverSig = null;
-        if (this.currentCallReceiver instanceof GetField gf) {
+        if (this.currentCallReceiver instanceof GetField gf && isThisReference(gf.getObjectref())) {
             ConstantFieldref fieldref = constants.getConstantFieldref(gf.getIndex());
             if (fieldref.getClassIndex() == this.classFile.getThisClassIndex()) {
                 ConstantNameAndType nameAndType = constants.getConstantNameAndType(fieldref.getNameAndTypeIndex());
@@ -3316,9 +3318,12 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                     if (arg.startsWith("-T") && arg.endsWith(";")) {
                         arg = arg.substring(1);
                     }
-                    if (arg.startsWith("T") && arg.endsWith(";")
-                            && isTypeVariableDeclaredForCast(arg.substring(1, arg.length() - 1))) {
-                        return arg;
+                    if (arg.startsWith("T") && arg.endsWith(";")) {
+                        String varName = arg.substring(1, arg.length() - 1);
+                        if (!isShadowedByMethodTypeParameter(varName)
+                                && isTypeVariableDeclaredForCast(varName)) {
+                            return arg;
+                        }
                     }
                 }
             }
