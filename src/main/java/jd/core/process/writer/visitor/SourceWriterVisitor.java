@@ -794,10 +794,13 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                         lineNumber, internalClassName, fieldName,
                         descriptor, this.classFile.getThisClassName());
                     this.printer.print(" = ");
-                    if (cfr.getClassIndex() == classFile.getThisClassIndex()) {
+                    if (cfr.getClassIndex() == classFile.getThisClassIndex()
+                            && isThisReference(putField.getObjectref())) {
                         String fieldSig = ownFieldSignature(fieldName, descriptor);
                         String castSig = wildcardToConcreteCastSignature(fieldSig, putField.getValueref());
                         if (castSig == null && fieldSig != null && fieldSig.startsWith("T")
+                                && fieldSig.endsWith(";")
+                                && !isShadowedByMethodTypeParameter(fieldSig.substring(1, fieldSig.length() - 1))
                                 && hasRawReceiverOrErasedObject(putField.getValueref())) {
                             castSig = fieldSig;
                         }
@@ -3186,11 +3189,27 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             if (this.currentCallReceiver != null) {
                 return substitutedReceiverTypeArgument(methodReference, name);
             }
-            if (isTypeVariableDeclaredForCast(name)) {
-                return param;
-            }
+            return null;
         }
         return null;
+    }
+
+    private boolean isThisReference(Instruction ref)
+    {
+        if (ref instanceof ALoad load && load.getIndex() == 0
+                && (this.methodAccessFlags & Const.ACC_STATIC) == 0) {
+            return true;
+        }
+        return ref.getOpcode() == ByteCodeConstants.OUTERTHIS;
+    }
+
+    private boolean isShadowedByMethodTypeParameter(String name)
+    {
+        if (this.currentMethod == null) {
+            return false;
+        }
+        String sig = this.currentMethod.getSignature(this.constants);
+        return sig != null && declaresMethodTypeParameter(sig, name);
     }
 
     private boolean isDeclaredObjectArgument(Instruction argument)
