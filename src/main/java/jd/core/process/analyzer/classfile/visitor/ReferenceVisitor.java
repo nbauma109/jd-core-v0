@@ -196,15 +196,7 @@ public class ReferenceVisitor
             }
             break;
         case Const.INVOKEDYNAMIC:
-            if (instruction instanceof ArrayReference ref) {
-                addReference(ref.getInternalTypeName());
-            } else if (instruction instanceof ConstructorReference ref) {
-                addReference(ref.getInternalTypeName());
-            } else if (instruction instanceof MethodReference ref) {
-                addReference(ref.getInternalTypeName());
-            } else if (instruction instanceof StaticMethodReference ref) {
-                addReference(ref.getInternalTypeName());
-            }
+            addInvokeDynamicReference(instruction);
             break;
         case Const.INVOKEINTERFACE,
              Const.INVOKESPECIAL,
@@ -452,6 +444,19 @@ public class ReferenceVisitor
     }
 
     /** The types written by the labels of a switch on patterns. */
+    private void addInvokeDynamicReference(Instruction instruction)
+    {
+        if (instruction instanceof ArrayReference ref) {
+            addReference(ref.getInternalTypeName());
+        } else if (instruction instanceof ConstructorReference ref) {
+            addReference(ref.getInternalTypeName());
+        } else if (instruction instanceof MethodReference ref) {
+            addReference(ref.getInternalTypeName());
+        } else if (instruction instanceof StaticMethodReference ref) {
+            addReference(ref.getInternalTypeName());
+        }
+    }
+
     private void addSelectorReferences(Instruction key)
     {
         if (key instanceof jd.core.model.instruction.bytecode.instruction.PatternSwitchSelector selector) {
