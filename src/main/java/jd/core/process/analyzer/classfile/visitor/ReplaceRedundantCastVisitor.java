@@ -440,8 +440,10 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
                     return false;
                 }
             }
+            boolean returnSafe = !referencesTypeVariable(methodTypes.getReturnedType(), parameter.getName())
+                    || parentOf.get(call) instanceof jd.core.model.instruction.bytecode.instruction.ReturnInstruction;
             return !isOverloaded(call)
-                    && !referencesTypeVariable(methodTypes.getReturnedType(), parameter.getName())
+                    && returnSafe
                     && constants.getConstantClassName(cast.getIndex()).equals(erasureOf(gt.getName()))
                     && parameter.getName().equals(gt.getName());
         }

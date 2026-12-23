@@ -1085,7 +1085,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (arraySig != null && arraySig.startsWith("[T") && valSig != null
                 && isReferenceSignature(valSig) && !valSig.equals(arraySig.substring(1))) {
             String elemSig = arraySig.substring(1);
-            if (elemSig.endsWith(";")
+            if (asi.getArrayref() instanceof GetField && elemSig.endsWith(";")
                     && isShadowedByMethodTypeParameter(elemSig.substring(1, elemSig.length() - 1))) {
                 return null;
             }
@@ -3288,6 +3288,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             return null;
         }
         String receiverSig = null;
+        boolean fromOwnField = false;
         if (this.currentCallReceiver instanceof GetField gf && isThisReference(gf.getObjectref())) {
             ConstantFieldref fieldref = constants.getConstantFieldref(gf.getIndex());
             if (fieldref.getClassIndex() == this.classFile.getThisClassIndex()) {
@@ -3295,6 +3296,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                 receiverSig = ownFieldSignature(
                         constants.getConstantUtf8(nameAndType.getNameIndex()),
                         constants.getConstantUtf8(nameAndType.getSignatureIndex()));
+                fromOwnField = receiverSig != null;
             }
         }
         if (receiverSig == null && this.currentCallReceiver instanceof ALoad load && localVariables != null) {
@@ -3328,7 +3330,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                     }
                     if (arg.startsWith("T") && arg.endsWith(";")) {
                         String varName = arg.substring(1, arg.length() - 1);
-                        if (!isShadowedByMethodTypeParameter(varName)
+                        if ((!fromOwnField || !isShadowedByMethodTypeParameter(varName))
                                 && isTypeVariableDeclaredForCast(varName)) {
                             return arg;
                         }
