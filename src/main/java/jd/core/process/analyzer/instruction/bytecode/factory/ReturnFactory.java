@@ -24,6 +24,7 @@ import java.util.List;
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.Method;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
+import jd.core.model.instruction.bytecode.instruction.Pop;
 import jd.core.model.instruction.bytecode.instruction.Return;
 
 public class ReturnFactory implements InstructionFactory
@@ -36,6 +37,11 @@ public class ReturnFactory implements InstructionFactory
             int lineNumber, boolean[] jumps)
     {
         final int opcode = code[offset] & 255;
+
+        // ECJ omits 'pop' before 'return' when a void expression lambda calls a non-void method.
+        if (method.isLambda(classFile.getConstantPool()) && !stack.isEmpty()) {
+            list.add(new Pop(Const.POP, offset, lineNumber, stack.pop()));
+        }
 
         list.add(new Return(opcode, offset, lineNumber));
 

@@ -144,7 +144,7 @@
 /* 144 */     Validate.noNullElements(values);
 /* 145 */     EnumSet<E> condensed = EnumSet.noneOf(enumClass);
 /* 146 */     Collections.addAll(condensed, values);
-/* 147 */     long[] result = new long[(((Enum[])enumClass.getEnumConstants()).length - 1) / 64 + 1];
+/* 147 */     long[] result = new long[(enumClass.getEnumConstants().length - 1) / 64 + 1];
 /* 148 */     for (E value : condensed) {
 /* 149 */       result[(value.ordinal() / 64)] |= 1L << value.ordinal() % 64;
 /*     */     }
@@ -176,7 +176,7 @@
 /* 176 */       Validate.notNull(constant, "null elements not permitted");
 /* 177 */       condensed.add(constant);
 /*     */     }
-/* 179 */     long[] result = new long[(((Enum[])enumClass.getEnumConstants()).length - 1) / 64 + 1];
+/* 179 */     long[] result = new long[(enumClass.getEnumConstants().length - 1) / 64 + 1];
 /* 180 */     for (E value : condensed) {
 /* 181 */       result[(value.ordinal() / 64)] |= 1L << value.ordinal() % 64;
 /*     */     }

@@ -646,7 +646,7 @@
 /*      */ 
 /*      */   public static void checkFromIndexSize(String str, int off, int len)
 /*      */   {
-/*  649 */     checkFromIndexSize(off, len, ((String)Objects.requireNonNull(str, "str")).length());
+/*  649 */     checkFromIndexSize(off, len, Objects.requireNonNull(str, "str").length());
 /*      */   }
 /*      */   
 /*      */ 
@@ -1661,7 +1661,7 @@
 /*      */   public static long copy(URL url, File file)
 /*      */     throws IOException
 /*      */   {
-/* 1664 */     try (OutputStream outputStream = Files.newOutputStream(((File)Objects.requireNonNull(file, "file")).toPath())) {
+/* 1664 */     try (OutputStream outputStream = Files.newOutputStream(Objects.requireNonNull(file, "file").toPath())) {
 /* 1665 */       return copy(url, outputStream);
 /*      */     }
 /*      */     
@@ -1684,7 +1684,7 @@
 /*      */   public static long copy(URL url, OutputStream outputStream)
 /*      */     throws IOException
 /*      */   {
-/* 1687 */     try (InputStream inputStream = ((URL)Objects.requireNonNull(url, "url")).openStream()) {
+/* 1687 */     try (InputStream inputStream = Objects.requireNonNull(url, "url").openStream()) {
 /* 1688 */       return copyLarge(inputStream, outputStream);
 /*      */     }
 /*      */     

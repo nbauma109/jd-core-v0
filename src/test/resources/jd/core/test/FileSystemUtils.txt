@@ -163,7 +163,7 @@
 /*     */   static long getFreeSpace(String pathStr)
 /*     */     throws IOException
 /*     */   {
-/* 166 */     Path path = Paths.get((String)Objects.requireNonNull(pathStr, "pathStr"));
+/* 166 */     Path path = Paths.get(Objects.requireNonNull(pathStr, "pathStr"));
 /* 167 */     if (Files.exists(path))
 /*     */     {
 /* 169 */       return Files.getFileStore(path.toAbsolutePath()).getUsableSpace();

@@ -1727,6 +1727,8 @@ public final class FastInstructionListBuilder {
         // A executer avant l'ajout des déclarations.
         StoreReturnAnalyzer.cleanup(list, localVariables);
 
+        hoistDeclarationsSplitBySwitch(list, localVariables);
+
         // Add local variable declarations
         Set<FastDeclaration> outerDeclarations = addDeclarations(list, localVariables, beforeListOffset, addDeclarations, classFile, method);
 
@@ -1871,6 +1873,70 @@ public final class FastInstructionListBuilder {
                 }
             }
         }
+    }
+
+    /**
+     * When a variable is assigned in several cases of a switch and read after it, javac emits a separate local variable
+     * range in each case and another one starting at the end of the switch. Hoist one declaration before the switch and
+     * turn the declarations inside the cases into plain assignments.
+     */
+    private static void hoistDeclarationsSplitBySwitch(List<Instruction> list, LocalVariables localVariables)
+    {
+        if (localVariables == null) {
+            return;
+        }
+        int index = 0;
+        while (index < list.size()) {
+            if (!(list.get(index) instanceof FastSwitch fs) || fs.getJumpOffset() < 0) {
+                index++;
+                continue;
+            }
+            List<Instruction> following = new ArrayList<>(list.subList(index + 1, list.size()));
+            int exitOffset = fs.getJumpOffset();
+            int inserted = 0;
+            for (int j = 0; j < localVariables.size(); j++) {
+                LocalVariable after = localVariables.getLocalVariableAt(j);
+                if (after.getStartPc() != exitOffset
+                        || !CheckLocalVariableUsedVisitor.checkVariableUsed(localVariables, after, following)) {
+                    continue;
+                }
+                if (unwrapSwitchDeclarations(fs, after)) {
+                    after.setDeclarationFlag(DECLARED);
+                    list.add(index + inserted++, new FastDeclaration(after.getStartPc(), Instruction.UNKNOWN_LINE_NUMBER, after, null));
+                }
+            }
+            index += inserted + 1;
+        }
+    }
+
+    private static boolean unwrapSwitchDeclarations(FastSwitch fs, LocalVariable target)
+    {
+        boolean unwrapped = false;
+        for (FastSwitch.Pair pair : fs.getPairs()) {
+            List<Instruction> instructions = pair.getInstructions();
+            if (instructions == null) {
+                continue;
+            }
+            int i = 0;
+            while (i < instructions.size()) {
+                if (instructions.get(i) instanceof FastDeclaration declaration
+                        && declaration.getLv().getIndex() == target.getIndex()
+                        && declaration.getLv().getNameIndex() == target.getNameIndex()
+                        && declaration.getLv().getSignatureIndex() == target.getSignatureIndex()) {
+                    if (declaration.getInstruction() != null) {
+                        instructions.set(i, declaration.getInstruction());
+                        i++;
+                    } else {
+                        instructions.remove(i);
+                    }
+                    declaration.getLv().setDeclarationFlag(DECLARED);
+                    unwrapped = true;
+                } else {
+                    i++;
+                }
+            }
+        }
+        return unwrapped;
     }
 
     private static void declareOuterVariables(List<Instruction> list, List<Instruction> sublist, LocalVariables localVariables, int index,
@@ -3299,6 +3365,13 @@ public final class FastInstructionListBuilder {
                  FastConstants.DO_WHILE,
                  FastConstants.SYNCHRONIZED:
                 FastList fl = (FastList) instruction;
+                if (fl.getOpcode() == FastConstants.WHILE && fl instanceof FastTestList ftl
+                        && ftl.getTest() instanceof BranchInstruction testBranch) {
+                    jumpOffset = testBranch.getJumpOffset();
+                    if (jumpOffset != -1 && (jumpOffset <= beforeListOffset || lastListOffset < jumpOffset) && (breakOffset == -1 || breakOffset > jumpOffset)) {
+                        breakOffset = jumpOffset;
+                    }
+                }
                 List<Instruction> instructions = fl.getInstructions();
                 if (instructions != null)
                 {
@@ -4678,7 +4751,7 @@ public final class FastInstructionListBuilder {
                                     ByteCodeUtil.nextInstructionOffset(method.getCode(), lastListOffset), afterIfElseOffset)))
                 {
                     // If-else or If-elseif-...
-                    if (beforeElseBlock.getOpcode() == Const.GOTO && ((Goto) beforeElseBlock).getJumpOffset() == minusJumpOffset
+                    if (beforeElseBlock.getOpcode() == Const.GOTO && ((Goto) beforeElseBlock).getJumpOffset() == afterIfElseOffset
                             || beforeElseBlock.getOpcode() == Const.RETURN) {
                         // Remove 'goto' or 'return'
                         subList.remove(subListLength - 1);
@@ -4715,13 +4788,25 @@ public final class FastInstructionListBuilder {
             }
 
             // Simple 'if'
+            boolean infiniteLoopExit = elseOffset == breakOffset && afterListOffset == breakOffset
+                    && afterBodyLoopOffset == breakOffset && testIndex + 1 == list.size()
+                    && subList.size() == 2 && subList.get(0) instanceof ConditionalBranchInstruction
+                    && beforeElseBlock instanceof Goto exitJump && exitJump.getJumpOffset() == breakOffset;
             analyzeList(classFile, method, subList, localVariables, offsetLabelSet, beforeLoopEntryOffset,
                     loopEntryOffset, afterBodyLoopOffset, beforeSubListOffset, elseOffset, breakOffset, returnOffset);
 
             ComparisonInstructionAnalyzer.inverseComparison(test);
-            list.set(testIndex, new FastTestList(
-                    FastConstants.IF_SIMPLE, beforeElseBlock.getOffset(), test.getLineNumber(),
-                    elseOffset - beforeElseBlock.getOffset(), test, subList));
+            if (infiniteLoopExit) {
+                List<Instruction> elseBreak = List.of(new FastInstruction(
+                        FastConstants.GOTO_BREAK, test.getOffset(), Instruction.UNKNOWN_LINE_NUMBER, null));
+                list.set(testIndex, new FastTest2Lists(
+                        FastConstants.IF_ELSE, beforeElseBlock.getOffset(), test.getLineNumber(),
+                        elseOffset - beforeElseBlock.getOffset(), test, subList, elseBreak));
+            } else {
+                list.set(testIndex, new FastTestList(
+                        FastConstants.IF_SIMPLE, beforeElseBlock.getOffset(), test.getLineNumber(),
+                        elseOffset - beforeElseBlock.getOffset(), test, subList));
+            }
         } else if (elseOffset == breakOffset) {
             // If-break
             list.set(testIndex, new FastInstruction(FastConstants.IF_BREAK, test.getOffset(), test.getLineNumber(), test));
@@ -5366,6 +5451,11 @@ public final class FastInstructionListBuilder {
                             {
                                 instruction = instructions.get(nbrInstructions - 1);
                                 if (instruction instanceof Goto jump && !leavesBlock.test(jump.getJumpOffset())) {
+                                    // Keep a forward exit jump when breakOffset holds a negative jump (a continue)
+                                    // so an enclosing if-else still knows where its else branch ends
+                                    if (jump.getJumpOffset() > lastSwitchOffset && (breakOffset == -1 || breakOffset < lastSwitchOffset)) {
+                                        breakOffset = jump.getJumpOffset();
+                                    }
                                     // Replace goto by break;
                                     instructions.set(nbrInstructions - 1, new FastInstruction(FastConstants.GOTO_BREAK,
                                             instruction.getOffset(), instruction.getLineNumber(), null));
