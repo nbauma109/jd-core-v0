@@ -240,7 +240,7 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
 
     @Test
     public void testClassFileHelperBranches() throws Exception {
-        ClassFile cf = compileSingleClass("CfHost", "public class CfHost { int x; void m() {} }");
+        ClassFile cf = compileSingleClass("CfHost", "public class CfHost { int x; int m() { return x; } }");
 
         Method readsSynthetic = ClassFile.class.getDeclaredMethod("readsSyntheticFieldsOrCapturedParam", Set.class);
         readsSynthetic.setAccessible(true);
@@ -262,14 +262,13 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
         // GETFIELD hitting synthetic field returns true
         ConstantPool cp = cf.getConstantPool();
         int fieldRefIdx = findFieldRefIndex(cf, "CfHost", "x", "I");
-        if (fieldRefIdx > 0) {
-            byte[] code = {
-                    (byte) Const.GETFIELD,
-                    (byte) ((fieldRefIdx >> 8) & 0xFF),
-                    (byte) (fieldRefIdx & 0xFF)
-            };
-            assertTrue((boolean) readsAnyField.invoke(cf, code, Set.of("x:I")));
-        }
+        assertTrue("Expected CONSTANT_Fieldref for CfHost.x", fieldRefIdx > 0);
+        byte[] code = {
+                (byte) Const.GETFIELD,
+                (byte) ((fieldRefIdx >> 8) & 0xFF),
+                (byte) (fieldRefIdx & 0xFF)
+        };
+        assertTrue((boolean) readsAnyField.invoke(cf, code, Set.of("x:I")));
 
         // Null methods / fields branches
         Field methodsField = ClassFile.class.getDeclaredField("methods");
@@ -370,8 +369,14 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
 
     @Test
     public void testSourceWriterVisitorHelpers() throws Exception {
-        Loader loader = compileToZipLoader("SwvHost",
-                "public class SwvHost<T> { public static class StaticInner {} public class Inner {} }");
+        Loader loader = compileToZipLoader("SwvHost", """
+                import java.util.function.Consumer;
+                public class SwvHost<T> {
+                    public static class StaticInner {}
+                    public class Inner {}
+                    public void withConsumer(Class<T> type, Consumer<? super T> action) {}
+                }
+                """);
         ClassFile host = ClassFileDeserializer.deserialize(loader, "SwvHost");
         ClassFile staticInner = ClassFileDeserializer.deserialize(loader, "SwvHost$StaticInner");
 
@@ -457,13 +462,26 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
                 .getDeclaredMethod("hasContravariantSiblingArg",
                         List.class, List.class, int.class, int.class, String.class);
         hasContra.setAccessible(true);
-        ALoad arg0 = new ALoad(Const.ALOAD, 0, 1, 1);
-        assertFalse((boolean) hasContra.invoke(visitor,
+        jd.core.model.classfile.Method withConsumer = null;
+        for (jd.core.model.classfile.Method m : host.getMethods()) {
+            if ("withConsumer".equals(m.getName(host.getConstantPool()))) {
+                withConsumer = m;
+                break;
+            }
+        }
+        assertTrue("Expected withConsumer method on SwvHost", withConsumer != null);
+        cfField.set(visitor, host);
+        cpField.set(visitor, host.getConstantPool());
+        flagsField.set(visitor, 0);
+        methodField.set(visitor, withConsumer);
+        ALoad argType = new ALoad(Const.ALOAD, 0, 1, 1);
+        ALoad argAction = new ALoad(Const.ALOAD, 0, 1, 2);
+        assertTrue((boolean) hasContra.invoke(visitor,
                 List.of("LSwvHost;", "Ljava/lang/Class<TT;>;", "Ljava/util/function/Consumer<-TT;>;"),
-                List.of(arg0, arg0), 1, 1, "-TT;"));
+                List.of(argType, argAction), 1, 1, "-TT;"));
         assertFalse((boolean) hasContra.invoke(visitor,
                 List.of("LSwvHost;", "Ljava/lang/Class<TT;>;"),
-                List.of(arg0, arg0), 1, 1, "-TT;"));
+                List.of(argType, argAction), 1, 1, "-TT;"));
 
         Method inEnclosingMethod = jd.core.process.writer.visitor.SourceWriterVisitor.class
                 .getDeclaredMethod("isTypeVariableDeclaredInEnclosingMethod", ClassFile.class, String.class);
