@@ -443,7 +443,6 @@ public class ReferenceVisitor
         }
     }
 
-    /** The types written by the labels of a switch on patterns. */
     private void addInvokeDynamicReference(Instruction instruction)
     {
         if (instruction instanceof ArrayReference ref) {
@@ -457,6 +456,7 @@ public class ReferenceVisitor
         }
     }
 
+    /** The types written by the labels of a switch on patterns. */
     private void addSelectorReferences(Instruction key)
     {
         if (key instanceof jd.core.model.instruction.bytecode.instruction.PatternSwitchSelector selector) {
