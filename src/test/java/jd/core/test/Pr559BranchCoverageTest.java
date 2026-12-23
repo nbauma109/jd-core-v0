@@ -2,6 +2,7 @@ package jd.core.test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -367,8 +368,7 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
         assertFalse(decompile("CastAndLoopCov$ProtectedHolder", loader).isEmpty());
     }
 
-    @Test
-    public void testSourceWriterVisitorHelpers() throws Exception {
+    private ClassFile compileSwvHost() throws IOException {
         Loader loader = compileToZipLoader("SwvHost", """
                 import java.util.function.Consumer;
                 public class SwvHost<T> {
@@ -377,13 +377,13 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
                     public void withConsumer(Class<T> type, Consumer<? super T> action) {}
                 }
                 """);
-        ClassFile host = ClassFileDeserializer.deserialize(loader, "SwvHost");
-        ClassFile staticInner = ClassFileDeserializer.deserialize(loader, "SwvHost$StaticInner");
+        return ClassFileDeserializer.deserialize(loader, "SwvHost");
+    }
 
+    private jd.core.process.writer.visitor.SourceWriterVisitor newVisitorFor(ClassFile cf) throws Exception {
         jd.core.process.writer.visitor.SourceWriterVisitor visitor =
                 new jd.core.process.writer.visitor.SourceWriterVisitor(
-                        loader, null, new jd.core.model.reference.ReferenceMap(), Collections.emptySet());
-
+                        cf.getLoader(), null, new jd.core.model.reference.ReferenceMap(), Collections.emptySet());
         Field cfField = jd.core.process.writer.visitor.SourceWriterVisitor.class.getDeclaredField("classFile");
         cfField.setAccessible(true);
         Field cpField = jd.core.process.writer.visitor.SourceWriterVisitor.class.getDeclaredField("constants");
@@ -393,10 +393,23 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
         Field methodField = jd.core.process.writer.visitor.SourceWriterVisitor.class.getDeclaredField("currentMethod");
         methodField.setAccessible(true);
 
-        cfField.set(visitor, host);
-        cpField.set(visitor, host.getConstantPool());
+        cfField.set(visitor, cf);
+        cpField.set(visitor, cf.getConstantPool());
         flagsField.set(visitor, 0);
         methodField.set(visitor, null);
+        return visitor;
+    }
+
+    @Test
+    public void testSourceWriterVisitorTypeVariableHelpers() throws Exception {
+        ClassFile host = compileSwvHost();
+        ClassFile staticInner = ClassFileDeserializer.deserialize(host.getLoader(), "SwvHost$StaticInner");
+        jd.core.process.writer.visitor.SourceWriterVisitor visitor = newVisitorFor(host);
+
+        Field cfField = jd.core.process.writer.visitor.SourceWriterVisitor.class.getDeclaredField("classFile");
+        cfField.setAccessible(true);
+        Field flagsField = jd.core.process.writer.visitor.SourceWriterVisitor.class.getDeclaredField("methodAccessFlags");
+        flagsField.setAccessible(true);
 
         Method eraseIfUndec = jd.core.process.writer.visitor.SourceWriterVisitor.class
                 .getDeclaredMethod("eraseIfUndeclaredTypeVariable", String.class);
@@ -433,10 +446,26 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
         assertTrue((boolean) declaresTp.invoke(null, "<T:Ljava/lang/Object;U:Ljava/lang/Number;>()V", "U"));
         assertFalse((boolean) declaresTp.invoke(null, "<T:Ljava/lang/Object;>()V", "Z"));
 
+        Method inEnclosingMethod = jd.core.process.writer.visitor.SourceWriterVisitor.class
+                .getDeclaredMethod("isTypeVariableDeclaredInEnclosingMethod", ClassFile.class, String.class);
+        inEnclosingMethod.setAccessible(true);
+        assertFalse((boolean) inEnclosingMethod.invoke(visitor, host, "T"));
+        assertFalse((boolean) inEnclosingMethod.invoke(visitor, staticInner, "T"));
+    }
+
+    @Test
+    public void testSourceWriterVisitorParameterHelpers() throws Exception {
+        ClassFile host = compileSwvHost();
+        jd.core.process.writer.visitor.SourceWriterVisitor visitor = newVisitorFor(host);
+
+        Field flagsField = jd.core.process.writer.visitor.SourceWriterVisitor.class.getDeclaredField("methodAccessFlags");
+        flagsField.setAccessible(true);
+        Field methodField = jd.core.process.writer.visitor.SourceWriterVisitor.class.getDeclaredField("currentMethod");
+        methodField.setAccessible(true);
+
         Method paramAtSlot = jd.core.process.writer.visitor.SourceWriterVisitor.class
                 .getDeclaredMethod("parameterSignatureAtSlot", String.class, int.class);
         paramAtSlot.setAccessible(true);
-        flagsField.set(visitor, 0);
         assertEquals("J", paramAtSlot.invoke(visitor, "(JDLjava/lang/String;)V", 1));
         assertEquals("D", paramAtSlot.invoke(visitor, "(JDLjava/lang/String;)V", 3));
         assertEquals("Ljava/lang/String;", paramAtSlot.invoke(visitor, "(JDLjava/lang/String;)V", 5));
@@ -469,9 +498,7 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
                 break;
             }
         }
-        assertTrue("Expected withConsumer method on SwvHost", withConsumer != null);
-        cfField.set(visitor, host);
-        cpField.set(visitor, host.getConstantPool());
+        assertNotNull("Expected withConsumer method on SwvHost", withConsumer);
         flagsField.set(visitor, 0);
         methodField.set(visitor, withConsumer);
         ALoad argType = new ALoad(Const.ALOAD, 0, 1, 1);
@@ -482,12 +509,6 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
         assertFalse((boolean) hasContra.invoke(visitor,
                 List.of("LSwvHost;", "Ljava/lang/Class<TT;>;"),
                 List.of(argType, argAction), 1, 1, "-TT;"));
-
-        Method inEnclosingMethod = jd.core.process.writer.visitor.SourceWriterVisitor.class
-                .getDeclaredMethod("isTypeVariableDeclaredInEnclosingMethod", ClassFile.class, String.class);
-        inEnclosingMethod.setAccessible(true);
-        assertFalse((boolean) inEnclosingMethod.invoke(visitor, host, "T"));
-        assertFalse((boolean) inEnclosingMethod.invoke(visitor, staticInner, "T"));
     }
 
     private ClassFile compileSingleClass(String name, String source) throws IOException {
