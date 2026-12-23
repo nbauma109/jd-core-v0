@@ -50,6 +50,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker.Typ
 import org.jd.core.v1.util.StringConstants;
 
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -2825,10 +2826,60 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             return null;
         }
         MethodTypes factoryTypes = typeMaker.makeMethodTypes(internalClassName, methodName, descriptor);
-        if (factoryTypes == null || !(factoryTypes.getTypeParameters() instanceof TypeParameter)) {
+        if (factoryTypes == null || !(factoryTypes.getTypeParameters() instanceof TypeParameter typeParam)
+                || !chainPropagatesTypeParameter(rootExpression, factory, factoryTypes, typeParam.getIdentifier())) {
             return null;
         }
         return singleTypeArgumentOf(targetSignature);
+    }
+
+    private boolean chainPropagatesTypeParameter(
+            Instruction rootExpression, Invokestatic factory, MethodTypes factoryTypes, String factoryTypeParam)
+    {
+        ObjectType current = singleGenericTypeArgOwner(factoryTypes.getReturnedType(), factoryTypeParam);
+        if (current == null) {
+            return false;
+        }
+        List<InvokeNoStaticInstruction> chain = new ArrayList<>();
+        Instruction cursor = rootExpression;
+        while (cursor instanceof InvokeNoStaticInstruction call) {
+            chain.add(call);
+            cursor = call.getObjectref();
+        }
+        if (cursor != factory) {
+            return false;
+        }
+        for (int i = chain.size() - 1; i >= 0; i--) {
+            TypeTypes ownerTypes = typeMaker.makeTypeTypes(current.getInternalName());
+            if (ownerTypes == null || !(ownerTypes.getTypeParameters() instanceof TypeParameter ownerParam)) {
+                return false;
+            }
+            InvokeNoStaticInstruction call = chain.get(i);
+            ConstantCP callRef = constants.getConstantMethodref(call.getIndex());
+            ConstantNameAndType callNat = constants.getConstantNameAndType(callRef.getNameAndTypeIndex());
+            MethodTypes callTypes = typeMaker.makeMethodTypes(
+                    constants.getConstantClassName(callRef.getClassIndex()),
+                    constants.getConstantUtf8(callNat.getNameIndex()),
+                    constants.getConstantUtf8(callNat.getSignatureIndex()));
+            current = callTypes == null
+                    ? null : singleGenericTypeArgOwner(callTypes.getReturnedType(), ownerParam.getIdentifier());
+            if (current == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static ObjectType singleGenericTypeArgOwner(Type type, String typeParamName)
+    {
+        if (type instanceof ObjectType ot
+                && ot.getDimension() == 0
+                && ot.getTypeArguments() instanceof GenericType arg
+                && arg.getDimension() == 0
+                && typeParamName.equals(arg.getName())) {
+            return ot;
+        }
+        return null;
     }
 
     private static Invokestatic findChainedStaticFactory(Instruction expression)

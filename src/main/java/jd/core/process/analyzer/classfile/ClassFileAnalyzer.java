@@ -99,6 +99,7 @@ import jd.core.process.analyzer.instruction.fast.ReturnLineNumberAnalyzer;
 import jd.core.process.analyzer.instruction.fast.reconstructor.InitArrayInstructionReconstructor;
 import jd.core.process.analyzer.util.RecordHelper;
 import jd.core.process.analyzer.variable.VariableNameGenerator;
+import jd.core.process.deserializer.ClassFileDeserializer;
 
 public final class ClassFileAnalyzer
 {
@@ -1256,8 +1257,7 @@ public final class ClassFileAnalyzer
                                         list.remove(0);
                                     }
                                 } else if (count == 1 && args.get(0).getOpcode() == Const.ACONST_NULL) {
-                                    String signature = constants.getConstantUtf8(cnat.getSignatureIndex());
-                                    if (signature.endsWith(SYNTHETIC_ACCESS_CONSTRUCTOR_SUFFIX)) {
+                                    if (isSyntheticAccessConstructor(classFile, cnat)) {
                                         list.remove(0);
                                     }
                                 } else if (args.get(0).getOpcode() == ByteCodeConstants.OUTERTHIS)
@@ -1272,14 +1272,12 @@ public final class ClassFileAnalyzer
                                     if (count == 1 && "this".equals(name) && internalName.endsWith(suffix)) {
                                         list.remove(0);
                                     } else if (count > 1 && args.get(count - 1).getOpcode() == Const.ACONST_NULL) {
-                                        String signature = constants.getConstantUtf8(cnat.getSignatureIndex());
-                                        if (signature.endsWith(SYNTHETIC_ACCESS_CONSTRUCTOR_SUFFIX)) {
+                                        if (isSyntheticAccessConstructor(classFile, cnat)) {
                                             list.remove(0);
                                         }
                                     }
                                 } else if (count > 1 && args.get(count - 1).getOpcode() == Const.ACONST_NULL) {
-                                    String signature = constants.getConstantUtf8(cnat.getSignatureIndex());
-                                    if (signature.endsWith(SYNTHETIC_ACCESS_CONSTRUCTOR_SUFFIX)) {
+                                    if (isSyntheticAccessConstructor(classFile, cnat)) {
                                         args.remove(count - 1);
                                     }
                                 }
@@ -1295,6 +1293,22 @@ public final class ClassFileAnalyzer
                 list.remove(0);
             }
         }
+    }
+
+    private static boolean isSyntheticAccessConstructor(ClassFile classFile, ConstantNameAndType cnat)
+    {
+        String signature = classFile.getConstantPool().getConstantUtf8(cnat.getSignatureIndex());
+        if (!signature.endsWith(SYNTHETIC_ACCESS_CONSTRUCTOR_SUFFIX)) {
+            return false;
+        }
+        String superClassName = classFile.getSuperClassName();
+        ClassFile superClass = superClassName == null || classFile.getLoader() == null
+                ? null : ClassFileDeserializer.deserialize(classFile.getLoader(), superClassName);
+        if (superClass == null) {
+            return true;
+        }
+        Method constructor = superClass.getMethod("<init>", signature);
+        return constructor != null && (constructor.getAccessFlags() & Const.ACC_SYNTHETIC) != 0;
     }
 
     private static void analyzeCapturedFields(ClassFile classFile, List<Instruction> instructions) {

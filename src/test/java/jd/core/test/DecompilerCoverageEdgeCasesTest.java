@@ -776,6 +776,69 @@ public class DecompilerCoverageEdgeCasesTest extends AbstractTestCase {
         assertNull(singleTypeArg.invoke(visitor, "I"));
     }
 
+    @Test
+    public void testCodexReviewRegressions() throws Exception {
+        // 1. Ordinary Java 8 constructor whose last parameter class name ends in $1 must NOT have null stripped.
+        String ctorSource = """
+                package codex;
+
+                public class OrdinaryDollarOne {
+                    static class Marker$1 {}
+
+                    static class Base {
+                        Base(int n, Marker$1 marker) {}
+                    }
+
+                    static class Derived extends Base {
+                        Derived() {
+                            super(1, null);
+                        }
+                    }
+                }
+                """;
+        byte[] ctorJar = compileToJar("codex/OrdinaryDollarOne.java", ctorSource, "8", "-g", "codex-ctor");
+        String ctorOutput = decompile("codex/OrdinaryDollarOne", new ZipLoader(new ByteArrayInputStream(ctorJar)), "8");
+        assertTrue(ctorOutput, ctorOutput.contains("super(1, null)"));
+
+        // 2. Multi-parameter generic method: ((String) choose(s, o)).length() must preserve (String) cast.
+        //    Chained factory whose terminal call changes the type parameter must NOT emit <String> on create().
+        String genericsSource = """
+                package codex;
+
+                import java.util.List;
+
+                public class InferenceAndFactory {
+                    static <T> T choose(T a, T b) {
+                        return a;
+                    }
+
+                    static <T> T firstWithList(T a, List<T> others) {
+                        return a;
+                    }
+
+                    static int castMustStay(String s, Object o, List<Object> list) {
+                        return ((String) choose(s, o)).length() + ((String) firstWithList(s, list)).length();
+                    }
+
+                    static class Builder<T> {
+                        static <T extends Number> Builder<T> create() {
+                            return new Builder<>();
+                        }
+                        List<String> strings() {
+                            return List.of();
+                        }
+                    }
+
+                    static final List<String> VALUE = Builder.create().strings();
+                }
+                """;
+        byte[] genJar = compileToJar("codex/InferenceAndFactory.java", genericsSource, "17", "-g", "codex-gen");
+        String genOutput = decompile("codex/InferenceAndFactory", new ZipLoader(new ByteArrayInputStream(genJar)));
+        assertTrue(genOutput, genOutput.contains("((String)choose(s, o)).length()"));
+        assertTrue(genOutput, genOutput.contains("((String)firstWithList(s, list)).length()"));
+        assertFalse(genOutput, genOutput.contains("<String>create()"));
+    }
+
     private byte[] compileToJar(String relativePath, String source, String release, String debugFlag, String folder)
             throws IOException {
         Path sources = temporary.newFolder(folder + "-sources").toPath();

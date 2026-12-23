@@ -221,13 +221,41 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         {
             return false;
         }
+        String castClass = constants.getConstantClassName(cast.getIndex());
         List<Type> parameters = methodTypes.getParameterTypes().getList();
-        for (int i = 0; i < parameters.size() && i < invoke.getArgs().size(); i++) {
-            if (parameters.get(i) instanceof GenericType parameter && parameter.getDimension() == 0
+        boolean matched = false;
+        for (int i = 0; i < parameters.size(); i++) {
+            Type parameterType = parameters.get(i);
+            if (parameterType instanceof GenericType parameter && parameter.getDimension() == 0
                 && parameter.getName().equals(returned.getName()))
             {
-                return matchesCastArgument(invoke.getArgs().get(i), constants.getConstantClassName(cast.getIndex()));
+                if (i >= invoke.getArgs().size() || !matchesCastArgument(invoke.getArgs().get(i), castClass)) {
+                    return false;
+                }
+                matched = true;
+            } else if (referencesTypeVariable(parameterType, returned.getName())) {
+                return false;
             }
+        }
+        return matched;
+    }
+
+    private static boolean referencesTypeVariable(org.jd.core.v1.model.javasyntax.type.BaseTypeArgument arg, String name)
+    {
+        if (arg instanceof GenericType gt) {
+            return name.equals(gt.getName());
+        }
+        if (arg instanceof ObjectType ot && ot.getTypeArguments() != null) {
+            return referencesTypeVariable(ot.getTypeArguments(), name);
+        }
+        if (arg instanceof org.jd.core.v1.model.javasyntax.type.WildcardExtendsTypeArgument ext) {
+            return referencesTypeVariable(ext.type(), name);
+        }
+        if (arg instanceof org.jd.core.v1.model.javasyntax.type.WildcardSuperTypeArgument sup) {
+            return referencesTypeVariable(sup.type(), name);
+        }
+        if (arg instanceof org.jd.core.v1.model.javasyntax.type.TypeArguments list) {
+            return list.stream().anyMatch(item -> referencesTypeVariable(item, name));
         }
         return false;
     }
