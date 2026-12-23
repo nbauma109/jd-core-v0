@@ -1430,14 +1430,11 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         String keyword = switch (signature) {
             case "D" -> "double";
             case "F" -> "float";
-            case "J" -> "long";
-            default -> null;
+            default -> "long";
         };
-        if (keyword != null) {
-            this.printer.print(lineNumber, '(');
-            this.printer.printKeyword(keyword);
-            this.printer.print(')');
-        }
+        this.printer.print(lineNumber, '(');
+        this.printer.printKeyword(keyword);
+        this.printer.print(')');
     }
 
     private int writeBinaryOperatorParameterInHexaOrBoolean(Instruction value)
@@ -2776,15 +2773,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (factory == null || methodReference.descriptor() == null) {
             return;
         }
-        ClassFile owner = resolveOwner(methodReference);
-        if (owner == null) {
-            return;
-        }
-        Method method = findDeclaredMethod(owner, methodReference.methodName(), methodReference.descriptor());
-        if (method == null) {
-            return;
-        }
-        String signature = method.getSignature(owner.getConstantPool());
+        String signature = declaredMethodSignature(methodReference);
         if (signature == null || signature.indexOf('<') == -1) {
             return;
         }
@@ -2796,6 +2785,13 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (typeArg != null) {
             this.explicitFactoryTypeArguments.put(factory, typeArg);
         }
+    }
+
+    private String declaredMethodSignature(MethodReference methodReference)
+    {
+        ClassFile owner = resolveOwner(methodReference);
+        Method method = owner == null ? null : findDeclaredMethod(owner, methodReference.methodName(), methodReference.descriptor());
+        return method == null ? null : method.getSignature(owner.getConstantPool());
     }
 
     private static Method findDeclaredMethod(ClassFile owner, String name, String descriptor)
@@ -2824,15 +2820,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         String internalClassName = constants.getConstantClassName(methodref.getClassIndex());
         String methodName = constants.getConstantUtf8(nameAndType.getNameIndex());
         String descriptor = constants.getConstantUtf8(nameAndType.getSignatureIndex());
-        ClassFile owner = resolveOwner(new MethodReference(internalClassName, methodName, descriptor));
-        if (owner == null) {
-            return null;
-        }
-        Method factoryMethod = findDeclaredMethod(owner, methodName, descriptor);
-        if (factoryMethod == null) {
-            return null;
-        }
-        String factorySignature = factoryMethod.getSignature(owner.getConstantPool());
+        String factorySignature = declaredMethodSignature(new MethodReference(internalClassName, methodName, descriptor));
         if (factorySignature == null || !factorySignature.startsWith("<")) {
             return null;
         }
