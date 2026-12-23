@@ -837,6 +837,30 @@ public class DecompilerCoverageEdgeCasesTest extends AbstractTestCase {
         assertTrue(genOutput, genOutput.contains("((String)choose(s, o)).length()"));
         assertTrue(genOutput, genOutput.contains("((String)firstWithList(s, list)).length()"));
         assertFalse(genOutput, genOutput.contains("<String>create()"));
+
+        // Direct coverage for referencesTypeVariable across wildcard and multi-arg types
+        Method refs = ReplaceRedundantCastVisitor.class.getDeclaredMethod("referencesTypeVariable",
+                BaseTypeArgument.class, String.class);
+        refs.setAccessible(true);
+        org.jd.core.v1.model.javasyntax.type.GenericType gtT =
+                new org.jd.core.v1.model.javasyntax.type.GenericType("T");
+        assertTrue((Boolean) refs.invoke(null,
+                new org.jd.core.v1.model.javasyntax.type.WildcardExtendsTypeArgument(gtT), "T"));
+        assertTrue((Boolean) refs.invoke(null,
+                new WildcardSuperTypeArgument(gtT), "T"));
+        assertTrue((Boolean) refs.invoke(null,
+                new org.jd.core.v1.model.javasyntax.type.TypeArguments(List.of(ObjectType.TYPE_STRING, gtT)), "T"));
+        assertFalse((Boolean) refs.invoke(null, ObjectType.TYPE_STRING, "T"));
+        assertFalse((Boolean) refs.invoke(null,
+                new org.jd.core.v1.model.javasyntax.type.TypeArguments(List.of(ObjectType.TYPE_STRING)), "T"));
+
+        // Direct coverage for singleGenericTypeArgOwner
+        Method singleOwner = SourceWriterVisitor.class.getDeclaredMethod("singleGenericTypeArgOwner",
+                org.jd.core.v1.model.javasyntax.type.Type.class, String.class);
+        singleOwner.setAccessible(true);
+        assertNull(singleOwner.invoke(null, ObjectType.TYPE_STRING, "T"));
+        assertNotNull(singleOwner.invoke(null, ObjectType.TYPE_OBJECT.createType(gtT), "T"));
+        assertNull(singleOwner.invoke(null, ObjectType.TYPE_OBJECT.createType(gtT), "U"));
     }
 
     private byte[] compileToJar(String relativePath, String source, String release, String debugFlag, String folder)

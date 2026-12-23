@@ -1256,10 +1256,9 @@ public final class ClassFileAnalyzer
                                     if (is.getPrefix() == null) {
                                         list.remove(0);
                                     }
-                                } else if (count == 1 && args.get(0).getOpcode() == Const.ACONST_NULL) {
-                                    if (isSyntheticAccessConstructor(classFile, cnat)) {
-                                        list.remove(0);
-                                    }
+                                } else if (count == 1 && args.get(0).getOpcode() == Const.ACONST_NULL
+                                        && isSyntheticAccessConstructor(classFile, cnat)) {
+                                    list.remove(0);
                                 } else if (args.get(0).getOpcode() == ByteCodeConstants.OUTERTHIS)
                                 {
                                     GetStatic getStatic = (GetStatic) args.get(0);
@@ -1271,15 +1270,13 @@ public final class ClassFileAnalyzer
                                     String internalName = classFile.getInternalClassName();
                                     if (count == 1 && "this".equals(name) && internalName.endsWith(suffix)) {
                                         list.remove(0);
-                                    } else if (count > 1 && args.get(count - 1).getOpcode() == Const.ACONST_NULL) {
-                                        if (isSyntheticAccessConstructor(classFile, cnat)) {
-                                            list.remove(0);
-                                        }
+                                    } else if (count > 1 && args.get(count - 1).getOpcode() == Const.ACONST_NULL
+                                            && isSyntheticAccessConstructor(classFile, cnat)) {
+                                        list.remove(0);
                                     }
-                                } else if (count > 1 && args.get(count - 1).getOpcode() == Const.ACONST_NULL) {
-                                    if (isSyntheticAccessConstructor(classFile, cnat)) {
-                                        args.remove(count - 1);
-                                    }
+                                } else if (count > 1 && args.get(count - 1).getOpcode() == Const.ACONST_NULL
+                                        && isSyntheticAccessConstructor(classFile, cnat)) {
+                                    args.remove(count - 1);
                                 }
                             }
 
