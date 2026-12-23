@@ -1108,17 +1108,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             return isOwnFieldWithDifferentTypeArgs(putField.getIndex(), returnedType);
         }
         if (value instanceof GetStatic || value instanceof GetField) {
-            ConstantFieldref fieldref = constants.getConstantFieldref(((IndexInstruction) value).getIndex());
-            ConstantNameAndType nameAndType = constants.getConstantNameAndType(fieldref.getNameAndTypeIndex());
-            String ownerName = constants.getConstantClassName(fieldref.getClassIndex());
-            String fieldName = constants.getConstantUtf8(nameAndType.getNameIndex());
-            String fieldDescriptor = constants.getConstantUtf8(nameAndType.getSignatureIndex());
-            Type field = fieldref.getClassIndex() == classFile.getThisClassIndex()
-                    ? ownFieldType(fieldName, fieldDescriptor)
-                    : typeMaker.makeFieldType(ownerName, fieldName, fieldDescriptor);
-            return field instanceof ObjectType fieldType && fieldType.getDimension() == returnedType.getDimension()
-                    && fieldType.getInternalName().equals(returnedType.getInternalName())
-                    && fieldType.getTypeArguments() != null && !fieldType.getTypeArguments().equals(returnedType.getTypeArguments());
+            return isAnyFieldWithDifferentTypeArgs(((IndexInstruction) value).getIndex(), returnedType);
         }
         if (!(value instanceof InvokeNew creation)) {
             return returnsWildcardOfReturnedClass(value, returnedType);
@@ -1263,10 +1253,19 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (fieldref.getClassIndex() != classFile.getThisClassIndex()) {
             return false;
         }
+        return isAnyFieldWithDifferentTypeArgs(fieldrefIndex, returnedType);
+    }
+
+    private boolean isAnyFieldWithDifferentTypeArgs(int fieldrefIndex, ObjectType returnedType)
+    {
+        ConstantFieldref fieldref = constants.getConstantFieldref(fieldrefIndex);
         ConstantNameAndType nameAndType = constants.getConstantNameAndType(fieldref.getNameAndTypeIndex());
-        Type field = ownFieldType(
-                constants.getConstantUtf8(nameAndType.getNameIndex()),
-                constants.getConstantUtf8(nameAndType.getSignatureIndex()));
+        String ownerName = constants.getConstantClassName(fieldref.getClassIndex());
+        String fieldName = constants.getConstantUtf8(nameAndType.getNameIndex());
+        String fieldDescriptor = constants.getConstantUtf8(nameAndType.getSignatureIndex());
+        Type field = fieldref.getClassIndex() == classFile.getThisClassIndex()
+                ? ownFieldType(fieldName, fieldDescriptor)
+                : typeMaker.makeFieldType(ownerName, fieldName, fieldDescriptor);
         return field instanceof ObjectType fieldType
                 && fieldType.getDimension() == returnedType.getDimension()
                 && fieldType.getInternalName().equals(returnedType.getInternalName())
@@ -3445,10 +3444,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             } else if (ch == '>') {
                 depth--;
                 if (depth == 0) {
-                    if (pos > argStart) {
-                        args.add(signature.substring(argStart, pos));
-                    }
-                    break;
+                    addTrailingTypeArg(args, signature, argStart, pos);
                 }
             } else if (depth == 1 && (ch == ';' || ch == '*')) {
                 args.add(signature.substring(argStart, pos + 1));
@@ -3457,6 +3453,13 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             pos++;
         }
         return args;
+    }
+
+    private static void addTrailingTypeArg(List<String> args, String signature, int argStart, int pos)
+    {
+        if (pos > argStart) {
+            args.add(signature.substring(argStart, pos));
+        }
     }
 
     private String explicitFactoryTypeArgument(Invokestatic invokestatic)
@@ -4469,7 +4472,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             return null;
         }
         if (value.getOpcode() == Const.LDC
-                && "Ljava/lang/Class;".equals(valueSignature)
+                && CLASS_SIGNATURE.equals(valueSignature)
                 && typeMaker.makeFromSignature(targetSignature) instanceof ObjectType targetType
                 && "java/lang/Class".equals(targetType.getInternalName())
                 && targetType.getDimension() == 0

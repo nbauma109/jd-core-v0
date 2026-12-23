@@ -1,6 +1,8 @@
 package jd.core.test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -104,6 +106,53 @@ public class CommonsCollections4DecompilationTest extends AbstractTestCase {
 
         String multiKey = decompile("org/apache/commons/collections4/keyvalue/MultiKey", loader);
         assertTrue(multiKey, multiKey.contains("(K[])("));
+
+        // Decompile additional commons-collections4 classes exercising cast, wildcard,
+        // inner-class, and accessor branches across the diff.
+        String[] extraClasses = {
+                "org/apache/commons/collections4/CollectionUtils",
+                "org/apache/commons/collections4/FluentIterable",
+                "org/apache/commons/collections4/ListUtils",
+                "org/apache/commons/collections4/SetUtils",
+                "org/apache/commons/collections4/PredicateUtils",
+                "org/apache/commons/collections4/TransformerUtils",
+                "org/apache/commons/collections4/ClosureUtils",
+                "org/apache/commons/collections4/FactoryUtils",
+                "org/apache/commons/collections4/IteratorUtils",
+                "org/apache/commons/collections4/QueueUtils",
+                "org/apache/commons/collections4/bag/AbstractMapBag",
+                "org/apache/commons/collections4/bidimap/AbstractDualBidiMap",
+                "org/apache/commons/collections4/bidimap/TreeBidiMap",
+                "org/apache/commons/collections4/bloomfilter/LayerManager",
+                "org/apache/commons/collections4/collection/IndexedCollection",
+                "org/apache/commons/collections4/map/AbstractHashedMap",
+                "org/apache/commons/collections4/map/AbstractReferenceMap",
+                "org/apache/commons/collections4/map/CompositeMap",
+                "org/apache/commons/collections4/map/LazyMap",
+                "org/apache/commons/collections4/map/MultiKeyMap",
+                "org/apache/commons/collections4/map/StaticBucketMap",
+                "org/apache/commons/collections4/multimap/ArrayListValuedHashMap",
+                "org/apache/commons/collections4/multimap/HashSetValuedHashMap",
+                "org/apache/commons/collections4/multiset/AbstractMultiSet",
+                "org/apache/commons/collections4/trie/AbstractPatriciaTrie"
+        };
+        for (String cls : extraClasses) {
+            String src = decompile(cls, loader);
+            assertFalse(cls, src.isEmpty());
+        }
+    }
+
+    @Test
+    public void testPutFieldAccessorAndLocalVariablesHelpers() {
+        jd.core.model.classfile.accessor.PutFieldAccessor plain =
+                new jd.core.model.classfile.accessor.PutFieldAccessor(
+                        jd.core.model.classfile.accessor.AccessorConstants.ACCESSOR_PUTFIELD,
+                        "a/B", "f", "I");
+        assertNull(plain.operator());
+        assertEquals("f", plain.fieldName());
+
+        jd.core.model.classfile.LocalVariables empty = new jd.core.model.classfile.LocalVariables();
+        assertFalse(empty.hasGenericSignatures());
     }
 
     @Test
