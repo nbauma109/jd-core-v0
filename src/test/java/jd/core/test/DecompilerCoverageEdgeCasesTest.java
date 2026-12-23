@@ -1,16 +1,22 @@
 package jd.core.test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -20,6 +26,10 @@ import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 
 import org.apache.bcel.Const;
+import org.jd.core.v1.model.javasyntax.type.BaseTypeArgument;
+import org.jd.core.v1.model.javasyntax.type.ObjectType;
+import org.jd.core.v1.model.javasyntax.type.WildcardSuperTypeArgument;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
 import org.jd.core.v1.util.ZipLoader;
 import org.junit.Rule;
 import org.junit.Test;
@@ -29,7 +39,6 @@ import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
 import jd.core.model.classfile.LocalVariable;
 import jd.core.model.classfile.LocalVariables;
-import jd.core.model.classfile.Method;
 import jd.core.model.instruction.bytecode.ByteCodeConstants;
 import jd.core.model.instruction.bytecode.instruction.ALoad;
 import jd.core.model.instruction.bytecode.instruction.ANewArray;
@@ -43,9 +52,11 @@ import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.Invokestatic;
 import jd.core.model.instruction.bytecode.instruction.ReturnInstruction;
 import jd.core.model.instruction.bytecode.instruction.TernaryOperator;
+import jd.core.model.reference.ReferenceMap;
 import jd.core.process.analyzer.classfile.visitor.ReplaceRedundantCastVisitor;
 import jd.core.process.analyzer.instruction.fast.reconstructor.InitArrayInstructionReconstructor;
 import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.process.writer.visitor.SourceWriterVisitor;
 
 /**
  * Targeted bytecode edge cases covering branches added for Commons Lang 3.22.0 in
@@ -461,7 +472,7 @@ public class DecompilerCoverageEdgeCasesTest extends AbstractTestCase {
         byte[] jar = compileToJar("rrc/Sample.java", source, "17", "-g", "rrc");
         ClassFile cf = ClassFileDeserializer.deserialize(new ZipLoader(new ByteArrayInputStream(jar)), "rrc/Sample");
         ConstantPool cp = cf.getConstantPool();
-        Method use = cf.getMethod("use", "(DJLjava/lang/String;)Ljava/lang/String;");
+        jd.core.model.classfile.Method use = cf.getMethod("use", "(DJLjava/lang/String;)Ljava/lang/String;");
         assertNotNull(use);
 
         // Locate Objects.requireNonNull methodref index and String class index in the constant pool.
@@ -476,7 +487,7 @@ public class DecompilerCoverageEdgeCasesTest extends AbstractTestCase {
                 if ("requireNonNull".equals(cp.getConstantUtf8(nat.getNameIndex()))) {
                     requireNonNullIdx = i;
                 }
-            } else if (c instanceof org.apache.bcel.classfile.ConstantClass cc
+            } else if (c instanceof org.apache.bcel.classfile.ConstantClass
                     && "java/lang/String".equals(cp.getConstantClassName(i))) {
                 stringClassIdx = i;
             } else if (c instanceof org.apache.bcel.classfile.ConstantUtf8 u) {
@@ -641,6 +652,99 @@ public class DecompilerCoverageEdgeCasesTest extends AbstractTestCase {
         String partialOutput = decompile("miss/MissingDepCaller",
                 new ZipLoader(new ByteArrayInputStream(partialBytes.toByteArray())));
         assertTrue(partialOutput, partialOutput.contains("MissingApi.call"));
+    }
+
+    @Test
+    public void testSourceWriterVisitorHelperBranches() throws Exception {
+        String source = """
+                package swv;
+
+                import java.util.List;
+                import java.util.function.Consumer;
+
+                public class HelperSample {
+                    interface Two {
+                        void a();
+                        void b();
+                    }
+
+                    static <T> void generic(Consumer<T> c) {}
+                    static <T> void genericRaw(Consumer c) {}
+                    static void plain(String s) {}
+                    static void two(Two t) {}
+                    static void run(Runnable r) {}
+                }
+                """;
+        byte[] jar = compileToJar("swv/HelperSample.java", source, "17", "-g", "swv");
+        ZipLoader loader = new ZipLoader(new ByteArrayInputStream(jar));
+        ClassFile cf = ClassFileDeserializer.deserialize(loader, "swv/HelperSample");
+        ClassFile twoCf = ClassFileDeserializer.deserialize(loader, "swv/HelperSample$Two");
+
+        SourceWriterVisitor visitor = new SourceWriterVisitor(loader, null, new ReferenceMap(), new HashSet<>());
+        Field cfField = SourceWriterVisitor.class.getDeclaredField("classFile");
+        cfField.setAccessible(true);
+        cfField.set(visitor, cf);
+        Field tmField = SourceWriterVisitor.class.getDeclaredField("typeMaker");
+        tmField.setAccessible(true);
+        tmField.set(visitor, new TypeMaker(loader));
+
+        Class<?> mrClass = Class.forName("jd.core.process.writer.visitor.SourceWriterVisitor$MethodReference");
+        Constructor<?> mrCtor = mrClass.getDeclaredConstructor(String.class, String.class, String.class);
+        mrCtor.setAccessible(true);
+
+        // hasTypeVariable(WildcardSuperTypeArgument)
+        Method hasTypeVar = SourceWriterVisitor.class.getDeclaredMethod("hasTypeVariable", BaseTypeArgument.class);
+        hasTypeVar.setAccessible(true);
+        assertFalse((Boolean) hasTypeVar.invoke(null, new WildcardSuperTypeArgument(ObjectType.TYPE_STRING)));
+
+        // resolveOwner with null internalClassName
+        Method resolveOwner = SourceWriterVisitor.class.getDeclaredMethod("resolveOwner", mrClass);
+        resolveOwner.setAccessible(true);
+        assertNull(resolveOwner.invoke(visitor, mrCtor.newInstance(null, "m", "()V")));
+
+        // findDeclaredMethod returning null
+        Method findDeclared = SourceWriterVisitor.class.getDeclaredMethod("findDeclaredMethod", ClassFile.class,
+                String.class, String.class);
+        findDeclared.setAccessible(true);
+        assertNull(findDeclared.invoke(null, cf, "doesNotExist", "()V"));
+
+        // singleTypeArgumentOf edge cases
+        Method singleTypeArg = SourceWriterVisitor.class.getDeclaredMethod("singleTypeArgumentOf", String.class);
+        singleTypeArg.setAccessible(true);
+        assertNull(singleTypeArg.invoke(visitor, "Ljava/lang/String;"));
+        assertNull(singleTypeArg.invoke(visitor, "Ljava/util/List<*>;"));
+        assertNull(singleTypeArg.invoke(visitor, "Ljava/util/List<Ljava/util/List<Ljava/lang/String;>;>;"));
+
+        // isFunctionalInterface edge cases (missing interface + 2 abstract methods)
+        Method isFn = SourceWriterVisitor.class.getDeclaredMethod("isFunctionalInterface", String.class);
+        isFn.setAccessible(true);
+        assertFalse((Boolean) isFn.invoke(visitor, "Ldoes/NotExist;"));
+        assertFalse((Boolean) isFn.invoke(visitor, "Lswv/HelperSample$Two;"));
+        assertNotNull(twoCf);
+
+        // functionalCastSignature edge cases (missing owner, non-INDY, out-of-range param)
+        Method fnCast = SourceWriterVisitor.class.getDeclaredMethod("functionalCastSignature",
+                Instruction.class, mrClass, int.class);
+        fnCast.setAccessible(true);
+        Instruction indy = new Instruction(Const.INVOKEDYNAMIC, 0, 1) {
+            @Override
+            public String getReturnedSignature(ClassFile classFile, LocalVariables localVariables) {
+                return null;
+            }
+        };
+        assertNull(fnCast.invoke(visitor, indy, mrCtor.newInstance("does/NotExist", "m", "(Ljava/util/function/Consumer;)V"), 0));
+        assertNull(fnCast.invoke(visitor, indy, mrCtor.newInstance("swv/HelperSample", "generic", "(Ljava/util/function/Consumer;)V"), 5));
+        assertNull(fnCast.invoke(visitor, new IConst(ByteCodeConstants.ICONST, 0, 1, 0),
+                mrCtor.newInstance("swv/HelperSample", "generic", "(Ljava/util/function/Consumer;)V"), 0));
+
+        // genericFunctionalParameterSignature edge cases (missing method, no generic sig, index >= size, non-generic param)
+        Method genFn = SourceWriterVisitor.class.getDeclaredMethod("genericFunctionalParameterSignature",
+                ClassFile.class, String.class, String.class, int.class);
+        genFn.setAccessible(true);
+        assertNull(genFn.invoke(visitor, cf, "missing", "()V", 0));
+        assertNull(genFn.invoke(visitor, cf, "plain", "(Ljava/lang/String;)V", 0));
+        assertNull(genFn.invoke(visitor, cf, "generic", "(Ljava/util/function/Consumer;)V", 5));
+        assertNull(genFn.invoke(visitor, cf, "genericRaw", "(Ljava/util/function/Consumer;)V", 0));
     }
 
     private byte[] compileToJar(String relativePath, String source, String release, String debugFlag, String folder)
