@@ -21,6 +21,8 @@ import org.apache.bcel.Const;
 import org.apache.bcel.classfile.Attribute;
 import org.apache.bcel.classfile.BootstrapMethods;
 import org.apache.bcel.classfile.ConstantClass;
+import org.apache.bcel.classfile.ConstantFieldref;
+import org.apache.bcel.classfile.ConstantNameAndType;
 import org.apache.bcel.classfile.InnerClasses;
 import org.apache.bcel.classfile.MethodParameters;
 import org.apache.bcel.classfile.PermittedSubclasses;
@@ -344,8 +346,58 @@ public class ClassFile extends Base
         String simpleName = this.thisClassName.substring(
                 this.thisClassName.lastIndexOf(StringConstants.INTERNAL_INNER_SEPARATOR) + 1);
         return !simpleName.equals(TypeNameUtil.localTypeSimpleName(simpleName))
-                && ((getAccessFlags() & (Const.ACC_ENUM | Const.ACC_INTERFACE)) != 0 || isRecord())
+                && ((getAccessFlags() & (Const.ACC_ENUM | Const.ACC_INTERFACE)) != 0 || isRecord()
+                    || isNonCapturingLocalClass())
                 && isUniqueLocalTypeName(simpleName) && !referencesOtherLocalType() && !hidesTypeParameter(simpleName);
+    }
+
+    /**
+     * A named local class inside an interface default method (or any method) that does
+     * not read any synthetic captured field ({@code this$0} or {@code val$*}) can be
+     * promoted to a member type so Java 8 callers have a real type name instead of
+     * {@code Object x = new Object() { ... }}.
+     */
+    private boolean isNonCapturingLocalClass()
+    {
+        if (this.outerClass == null || (this.outerClass.getAccessFlags() & Const.ACC_INTERFACE) == 0) {
+            return false;
+        }
+        Set<String> syntheticFields = new HashSet<>();
+        if (this.fields != null) {
+            for (Field field : this.fields) {
+                if ((field.getAccessFlags() & Const.ACC_SYNTHETIC) != 0) {
+                    syntheticFields.add(this.constants.getConstantUtf8(field.getNameIndex())
+                            + ":" + this.constants.getConstantUtf8(field.getDescriptorIndex()));
+                }
+            }
+        }
+        if (syntheticFields.isEmpty()) {
+            return true;
+        }
+        if (this.methods != null) {
+            for (Method method : this.methods) {
+                byte[] code = method.getCode();
+                if (code == null) {
+                    continue;
+                }
+                for (int i = 0; i + 2 < code.length; i++) {
+                    if ((code[i] & 0xFF) == Const.GETFIELD) {
+                        int index = ((code[i + 1] & 0xFF) << 8) | (code[i + 2] & 0xFF);
+                        if (index > 0 && index < this.constants.size()
+                                && this.constants.get(index) instanceof ConstantFieldref ref
+                                && ref.getClassIndex() == this.getThisClassIndex()) {
+                            ConstantNameAndType nat = this.constants.getConstantNameAndType(ref.getNameAndTypeIndex());
+                            String key = this.constants.getConstantUtf8(nat.getNameIndex())
+                                    + ":" + this.constants.getConstantUtf8(nat.getSignatureIndex());
+                            if (syntheticFields.contains(key)) {
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     /** A type variable of an enclosing class cannot be qualified: a member of the same name would take its place. */

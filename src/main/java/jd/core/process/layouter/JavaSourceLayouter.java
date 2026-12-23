@@ -27,12 +27,18 @@ import java.util.List;
 import java.util.Set;
 
 import jd.core.model.classfile.ClassFile;
+import jd.core.model.classfile.LocalVariable;
+import jd.core.model.classfile.LocalVariables;
 import jd.core.model.classfile.Method;
 import jd.core.model.instruction.bytecode.ByteCodeConstants;
 import jd.core.model.instruction.bytecode.instruction.ArrayLoadInstruction;
 import jd.core.model.instruction.bytecode.instruction.BranchInstruction;
+import jd.core.model.instruction.bytecode.instruction.CheckCast;
+import jd.core.model.instruction.bytecode.instruction.GetField;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
+import jd.core.model.instruction.bytecode.instruction.InvokeNoStaticInstruction;
 import jd.core.model.instruction.bytecode.instruction.Invokevirtual;
+import jd.core.model.instruction.bytecode.instruction.StoreInstruction;
 import jd.core.model.instruction.fast.FastConstants;
 import jd.core.model.instruction.fast.instruction.FastDeclaration;
 import jd.core.model.instruction.fast.instruction.FastFor;
@@ -472,8 +478,14 @@ public class JavaSourceLayouter
         layoutBlockList.add(new FragmentLayoutBlock(
                 LayoutBlockConstants.FRAGMENT_SPACE_COLON_SPACE));
 
+        int valuesStart = layoutBlockList.size();
         createBlockForInstruction(
                 preferences, layoutBlockList, classFile, method, ffe.getValues());
+        String forEachCast = rawForEachCastSignature(classFile, method, ffe);
+        if (forEachCast != null && valuesStart < layoutBlockList.size()
+                && layoutBlockList.get(valuesStart) instanceof jd.core.model.layout.block.InstructionLayoutBlock ilb) {
+            ilb.setCastSignature(forEachCast);
+        }
 
         layoutBlockList.add(new FragmentLayoutBlock(
                 LayoutBlockConstants.FRAGMENT_RIGHT_ROUND_BRACKET));
@@ -481,6 +493,56 @@ public class JavaSourceLayouter
         createBlockForSubList(
                 preferences, layoutBlockList, classFile,
                 method, ffe.getInstructions(), true, 1);
+    }
+
+    /**
+     * Returns an {@code Iterable<T>} cast signature when an enhanced-for loop iterates
+     * over a raw cast (or a field/call on a raw cast) while the loop variable has a
+     * more specific reference type.
+     */
+    private static String rawForEachCastSignature(ClassFile classFile, Method method, FastForEach ffe)
+    {
+        LocalVariables localVariables = method.getLocalVariables();
+        Instruction values = ffe.getValues();
+        if (!isRawForEachValues(classFile, localVariables, values)) {
+            return null;
+        }
+        String varSig = ffe.getVariable().getReturnedSignature(classFile, localVariables);
+        if (varSig == null && localVariables != null && ffe.getVariable() instanceof StoreInstruction store) {
+            LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(store.getIndex(), store.getOffset());
+            if (lv != null) {
+                varSig = lv.getSignature(classFile.getConstantPool());
+            }
+        }
+        if (varSig == null || "Ljava/lang/Object;".equals(varSig)
+                || !(varSig.startsWith("L") || varSig.startsWith("T") || varSig.startsWith("["))) {
+            return null;
+        }
+        return "Ljava/lang/Iterable<" + varSig + ">;";
+    }
+
+    private static boolean isRawForEachValues(ClassFile classFile, LocalVariables localVariables, Instruction values)
+    {
+        if (values instanceof CheckCast checkCast) {
+            String sig = checkCast.getReturnedSignature(classFile, localVariables);
+            return sig != null && !sig.startsWith("[") && sig.indexOf('<') == -1;
+        }
+        if (values instanceof GetField gf) {
+            return isRawCastReceiver(classFile, localVariables, gf.getObjectref());
+        }
+        if (values instanceof InvokeNoStaticInstruction inv) {
+            return isRawCastReceiver(classFile, localVariables, inv.getObjectref());
+        }
+        return false;
+    }
+
+    private static boolean isRawCastReceiver(ClassFile classFile, LocalVariables localVariables, Instruction receiver)
+    {
+        if (receiver instanceof CheckCast checkCast) {
+            String sig = checkCast.getReturnedSignature(classFile, localVariables);
+            return sig != null && sig.indexOf('<') == -1;
+        }
+        return false;
     }
 
     private void createBlocksForIfContinueOrBreak(

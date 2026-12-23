@@ -27,6 +27,7 @@ public class InstructionLayoutBlock extends LayoutBlock
     private final Instruction instruction;
     private final int firstOffset;
     private final int lastOffset;
+    private String castSignature;
 
     public InstructionLayoutBlock(
         byte tag, int firstLineNumber, int lastLineNumber,
@@ -64,5 +65,13 @@ public class InstructionLayoutBlock extends LayoutBlock
 
     public Instruction getInstruction() {
         return instruction;
+    }
+
+    public String getCastSignature() {
+        return castSignature;
+    }
+
+    public void setCastSignature(String castSignature) {
+        this.castSignature = castSignature;
     }
 }

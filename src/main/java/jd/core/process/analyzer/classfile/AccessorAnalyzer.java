@@ -38,6 +38,7 @@ import jd.core.model.instruction.bytecode.instruction.ALoad;
 import jd.core.model.instruction.bytecode.instruction.BinaryOperatorInstruction;
 import jd.core.model.instruction.bytecode.instruction.ConvertInstruction;
 import jd.core.model.instruction.bytecode.instruction.DupLoad;
+import jd.core.model.instruction.bytecode.instruction.DupStore;
 import jd.core.model.instruction.bytecode.instruction.LoadInstruction;
 import jd.core.model.instruction.bytecode.instruction.GetField;
 import jd.core.model.instruction.bytecode.instruction.GetStatic;
@@ -448,6 +449,7 @@ public final class AccessorAnalyzer
     {
         List<Instruction> list = method.getInstructions();
         PutField pf;
+        String operator = null;
 
         switch (list.size())
         {
@@ -468,6 +470,13 @@ public final class AccessorAnalyzer
         case 3:
             {
                 if (list.get(0).getOpcode() != ByteCodeConstants.DUPSTORE) {
+                    return false;
+                }
+                Instruction dupValue = ((DupStore)list.get(0)).getObjectref();
+                if (dupValue instanceof BinaryOperatorInstruction boi
+                        && boi.getValue1() instanceof GetField) {
+                    operator = boi.getOperator() + "=";
+                } else if (!(dupValue instanceof LoadInstruction)) {
                     return false;
                 }
 
@@ -514,7 +523,7 @@ public final class AccessorAnalyzer
         classFile.addAccessor(methodName, methodDescriptor,
             new PutFieldAccessor(
                 AccessorConstants.ACCESSOR_PUTFIELD,
-                classFile.getThisClassName(), fieldName, fieldDescriptor));
+                classFile.getThisClassName(), fieldName, fieldDescriptor, operator));
 
         return true;
     }

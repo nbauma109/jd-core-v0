@@ -677,12 +677,19 @@ public final class ComparisonInstructionAnalyzer
                     List<Instruction> subJumpInstructions =
                         new ArrayList<>(length);
 
-                    // Extract sub list
+                    // Extract sub list (stop before any branch at or past firstJumpOffset,
+                    // because firstJumpOffset targets that later branch after the preceding group)
+                    boolean splitAtFirstJump = false;
                     subJumpInstructions.add(branchInstruction);
                     i++;
 
                     while (i <= length)
                     {
+                        BranchInstruction next = (BranchInstruction)branchInstructions.get(i);
+                        if (next.getOffset() >= firstJumpOffset) {
+                            splitAtFirstJump = true;
+                            break;
+                        }
                         subLastBi = (BranchInstruction)branchInstructions.remove(i);
                         subJumpInstructions.add(subLastBi);
                         length--;
@@ -694,11 +701,26 @@ public final class ComparisonInstructionAnalyzer
                     // First branch instruction line number
                     int lineNumber = branchInstructions.get(0).getLineNumber();
 
-                    branchInstructions.set(
-                        --i, new ComplexConditionalBranchInstruction(
+                    ComplexConditionalBranchInstruction subCbl = new ComplexConditionalBranchInstruction(
                             ByteCodeConstants.COMPLEXIF, subLastBi.getOffset(),
                             lineNumber, ByteCodeConstants.CMP_NONE,
-                            subJumpInstructions, subLastBi.getBranch()));
+                            subJumpInstructions, subLastBi.getBranch());
+                    branchInstructions.set(--i, subCbl);
+
+                    if (splitAtFirstJump && i == 1) {
+                        // Group [branchInstructions[0], subCbl] so the branch at >= firstJumpOffset
+                        // combines with the entire preceding (A || B) group rather than only B.
+                        List<Instruction> prefix = new ArrayList<>(2);
+                        prefix.add(branchInstructions.get(0));
+                        prefix.add(subCbl);
+                        branchInstructions.set(0, new ComplexConditionalBranchInstruction(
+                                ByteCodeConstants.COMPLEXIF, subLastBi.getOffset(),
+                                lineNumber, ByteCodeConstants.CMP_NONE,
+                                prefix, subLastBi.getBranch()));
+                        branchInstructions.remove(1);
+                        length--;
+                        i = 0;
+                    }
                 }
             }
         }

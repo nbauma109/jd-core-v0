@@ -109,6 +109,13 @@ public class JarFileToJavaSourceTest {
                 List.of("-Dtest=!FastTimeZoneTest#testJavadocReflectsLenientBehavior"));
     }
 
+    @Test
+    public void testCommonsCollections4() throws Exception {
+        String version = pomVersion("org.apache.commons", "commons-collections4");
+        test("https://github.com/apache/commons-collections", "commons-collections", "rel/commons-collections-" + version,
+                "org.apache.commons", "commons-collections4", version);
+    }
+
     private void test(String repo, String repoName, String tag, String groupId, String artifactId, String version)
             throws Exception {
         test(repo, repoName, tag, groupId, artifactId, version, "test", List.of());

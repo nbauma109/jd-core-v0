@@ -166,10 +166,26 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
             if (invoke != null) {
                 return invoke;
             }
+            if (parentFound instanceof FastForEach && instruction instanceof CheckCast cast
+                && cast.getObjectref() instanceof Invokestatic staticCall && isCastOfItsOwnArgument(cast, staticCall))
+            {
+                return staticCall;
+            }
+            if (parentFound instanceof FastForEach && instruction instanceof CheckCast cast
+                && cast.getObjectref() instanceof InvokeNoStaticInstruction invokeNoStatic
+                && isRawCastOfParameterizedResult(cast, invokeNoStatic))
+            {
+                return invokeNoStatic;
+            }
         }
         // An argument already has the type of the parameter: the compiler only erased its type variable
         if (parentFound instanceof InvokeNoStaticInstruction call && instruction instanceof CheckCast cast
             && cast.getObjectref() instanceof InvokeNoStaticInstruction invoke && isRedundantArgument(call, cast, invoke))
+        {
+            return invoke;
+        }
+        if (parentFound instanceof Invokestatic call && instruction instanceof CheckCast cast
+            && cast.getObjectref() instanceof InvokeNoStaticInstruction invoke && isRedundantStaticGenericArg(call, cast, invoke))
         {
             return invoke;
         }
@@ -221,7 +237,10 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         {
             return false;
         }
-        String castClass = constants.getConstantClassName(cast.getIndex());
+        String castClass = castClassName(cast);
+        if (castClass == null) {
+            return false;
+        }
         List<Type> parameters = methodTypes.getParameterTypes().getList();
         boolean matched = false;
         for (int i = 0; i < parameters.size(); i++) {
@@ -348,6 +367,36 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         return null;
     }
 
+    private boolean isRawCastOfParameterizedResult(CheckCast cast, InvokeNoStaticInstruction invoke)
+    {
+        TypeArgument resolved = returnedTypeArgument(invoke);
+        return resolved instanceof ObjectType objectType && objectType.getDimension() == 0
+                && objectType.getTypeArguments() != null
+                && objectType.getInternalName().equals(castClassName(cast));
+    }
+
+    private String castClassName(CheckCast cast)
+    {
+        ConstantPool constants = classFile.getConstantPool();
+        return constants.get(cast.getIndex()) instanceof org.apache.bcel.classfile.ConstantClass
+            ? constants.getConstantClassName(cast.getIndex()) : null;
+    }
+
+    private boolean isRedundantStaticGenericArg(Invokestatic call, CheckCast cast, InvokeNoStaticInstruction invoke)
+    {
+        ConstantPool constants = classFile.getConstantPool();
+        ConstantCP methodref = constants.getConstantMethodref(call.getIndex());
+        ConstantNameAndType nameAndType = constants.getConstantNameAndType(methodref.getNameAndTypeIndex());
+        String owner = constants.getConstantClassName(methodref.getClassIndex());
+        if (!"java/util/Objects".equals(owner) || !"requireNonNull".equals(constants.getConstantUtf8(nameAndType.getNameIndex()))) {
+            return false;
+        }
+        TypeArgument valueType = returnedTypeArgument(invoke);
+        return valueType instanceof GenericType gt
+                && gt.getDimension() == 0
+                && erasureOf(gt.getName()).equals(castClassName(cast));
+    }
+
     /**
      * {@code list.add((Collection) factory.get())} with a {@code List<R>} and a {@code Factory<R>}:
      * the cast is the erasure of the type variable {@code R}, which is already the type of the argument.
@@ -360,34 +409,38 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
                 index = i;
             }
         }
-        if (index < 0 || isGenericOrOverloaded(call)) {
+        if (index < 0) {
             return false;
         }
-
         // Type of the value, as seen from the receiver of the call that produces it
         TypeArgument valueType = returnedTypeArgument(invoke);
-        if (!(valueType instanceof GenericType)) {
+        if (!(valueType instanceof GenericType gt) || gt.getDimension() != 0) {
             return false;
         }
-
-        // Type of the parameter, as seen from the receiver of the call that takes it
         ConstantPool constants = classFile.getConstantPool();
         ConstantCP methodref = constants.getConstantMethodref(call.getIndex());
         ConstantNameAndType nameAndType = constants.getConstantNameAndType(methodref.getNameAndTypeIndex());
         String owner = constants.getConstantClassName(methodref.getClassIndex());
         MethodTypes methodTypes = typeMaker.makeMethodTypes(owner,
             constants.getConstantUtf8(nameAndType.getNameIndex()), constants.getConstantUtf8(nameAndType.getSignatureIndex()));
-        // The argument exists, so does the parameter. An array of a type variable is not the type variable: the cast is kept
-        if (methodTypes == null
+        if (methodTypes == null || methodTypes.getParameterTypes() == null
+            || index >= methodTypes.getParameterTypes().getList().size()
             || !(methodTypes.getParameterTypes().getList().get(index) instanceof GenericType parameter)
-            || parameter.getDimension() != 0 || declaresTypeParameter(methodTypes, parameter.getName()))
+            || parameter.getDimension() != 0)
         {
+            return false;
+        }
+        if (declaresTypeParameter(methodTypes, parameter.getName())) {
+            return constants.getConstantClassName(cast.getIndex()).equals(erasureOf(gt.getName()))
+                    && parameter.getName().equals(gt.getName());
+        }
+        if (isGenericOrOverloaded(call)) {
             return false;
         }
         return receiverType(call) instanceof ObjectType receiverType && owner.equals(receiverType.getInternalName())
             && receiverType.getTypeArguments() != null
             && valueType.equals(typeArgument(owner, parameter.getName(), receiverType.getTypeArguments()))
-            && constants.getConstantClassName(cast.getIndex()).equals(erasureOf(((GenericType) valueType).getName()));
+            && constants.getConstantClassName(cast.getIndex()).equals(erasureOf(gt.getName()));
     }
 
     /**

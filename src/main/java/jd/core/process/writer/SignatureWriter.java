@@ -622,7 +622,14 @@ public final class SignatureWriter
             {
                 // Si le nom interne fait parti de la liste des "import"
                 if (lastIndexOfDollar != -1) {
-                    internalName = internalName.substring(lastIndexOfDollar + 1);
+                    String simpleName = internalName.substring(lastIndexOfDollar + 1);
+                    if (isShadowedBySupertypeInnerClass(loader, classFile, internalName, simpleName)) {
+                        internalName = internalName.replace(
+                                StringConstants.INTERNAL_PACKAGE_SEPARATOR,
+                                StringConstants.PACKAGE_SEPARATOR);
+                    } else {
+                        internalName = simpleName;
+                    }
                 } else {
                     internalName = internalName.substring(index + 1);
                 }
@@ -659,6 +666,82 @@ public final class SignatureWriter
         return Math.max(
             internalName.lastIndexOf(StringConstants.INTERNAL_PACKAGE_SEPARATOR),
             internalName.lastIndexOf(StringConstants.INTERNAL_INNER_SEPARATOR)) + 1;
+    }
+
+    /**
+     * Checks whether a nested type imported by simple name (such as {@code Map.Entry})
+     * is shadowed by a member type with the same simple name inherited from a supertype
+     * of the current class or any enclosing class (such as {@code MultiSet.Entry}).
+     */
+    private static boolean isShadowedBySupertypeInnerClass(
+            Loader loader, ClassFile classFile, String targetInternalName, String simpleName)
+    {
+        java.util.Set<String> visited = new java.util.HashSet<>();
+        for (ClassFile cf = classFile; cf != null; cf = cf.getOuterClass()) {
+            if (supertypeHasInnerClass(loader, cf, targetInternalName, simpleName, visited)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean supertypeHasInnerClass(
+            Loader loader, ClassFile cf, String targetInternalName, String simpleName, java.util.Set<String> visited)
+    {
+        java.util.List<String> parents = new java.util.ArrayList<>();
+        if (cf.getSuperClassName() != null && !"java/lang/Object".equals(cf.getSuperClassName())) {
+            parents.add(cf.getSuperClassName());
+        }
+        if (cf.getInterfaces() != null) {
+            for (int iface : cf.getInterfaces()) {
+                parents.add(cf.getConstantPool().getConstantClassName(iface));
+            }
+        }
+        for (String parent : parents) {
+            if (!visited.add(parent)) {
+                continue;
+            }
+            String candidate = parent + StringConstants.INTERNAL_INNER_SEPARATOR + simpleName;
+            if (!candidate.equals(targetInternalName)
+                    && loader.canLoad(candidate + StringConstants.CLASS_FILE_SUFFIX)
+                    && isAccessibleInnerClass(loader, cf, candidate)) {
+                return true;
+            }
+            ClassFile parentCf = cf.getSuperClassAndInterfaces().get(parent);
+            if (parentCf != null && supertypeHasInnerClass(loader, parentCf, targetInternalName, simpleName, visited)) {
+                return true;
+            }
+            if (parentCf == null) {
+                try {
+                    ClassFile loaded = jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, parent);
+                    if (loaded != null && supertypeHasInnerClass(loader, loaded, targetInternalName, simpleName, visited)) {
+                        return true;
+                    }
+                } catch (RuntimeException ignored) {
+                    // Unresolvable supertype; ignore.
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isAccessibleInnerClass(Loader loader, ClassFile referrer, String candidateInternalName)
+    {
+        try {
+            ClassFile candidate = jd.core.process.deserializer.ClassFileDeserializer.deserialize(
+                    loader, candidateInternalName);
+            if (candidate == null) {
+                return false;
+            }
+            int flags = candidate.getAccessFlags();
+            if ((flags & (org.apache.bcel.Const.ACC_PUBLIC | org.apache.bcel.Const.ACC_PROTECTED)) != 0) {
+                return true;
+            }
+            return referrer.getInternalPackageName().equals(candidate.getInternalPackageName())
+                    && (flags & org.apache.bcel.Const.ACC_PRIVATE) == 0;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
     }
 
     public static String internalClassNameToShortClassName(

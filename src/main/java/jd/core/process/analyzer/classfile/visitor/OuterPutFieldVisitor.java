@@ -27,6 +27,9 @@ import jd.core.model.classfile.ConstantPool;
 import jd.core.model.classfile.accessor.Accessor;
 import jd.core.model.classfile.accessor.AccessorConstants;
 import jd.core.model.classfile.accessor.PutFieldAccessor;
+import jd.core.model.instruction.bytecode.ByteCodeConstants;
+import jd.core.model.instruction.bytecode.instruction.AssignmentInstruction;
+import jd.core.model.instruction.bytecode.instruction.GetField;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.Invokestatic;
 import jd.core.model.instruction.bytecode.instruction.PutField;
@@ -104,6 +107,14 @@ public class OuterPutFieldVisitor extends OuterGetStaticVisitor
 
         Instruction valueref = is.getArgs().remove(1);
         Instruction objectref = is.getArgs().remove(0);
+
+        if (pfa.operator() != null) {
+            GetField gf = new GetField(
+                Const.GETFIELD, i.getOffset(), i.getLineNumber(), cfrIndex, objectref);
+            return new AssignmentInstruction(
+                ByteCodeConstants.ASSIGNMENT, i.getOffset(), i.getLineNumber(),
+                10, pfa.operator(), gf, valueref);
+        }
 
         return new PutField(
             Const.PUTFIELD, i.getOffset(), i.getLineNumber(), cfrIndex,
