@@ -544,7 +544,14 @@ public class JavaSourceLayouter
     {
         if (receiver instanceof CheckCast checkCast) {
             String sig = checkCast.getReturnedSignature(classFile, localVariables);
-            return sig != null && sig.indexOf('<') == -1;
+            if (sig == null || sig.indexOf('<') != -1 || !sig.startsWith("L") || !sig.endsWith(";")) {
+                return false;
+            }
+            String internalName = sig.substring(1, sig.length() - 1);
+            org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker.TypeTypes types =
+                    new org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker(classFile.getLoader())
+                            .makeTypeTypes(internalName);
+            return types != null && types.getTypeParameters() != null;
         }
         return false;
     }

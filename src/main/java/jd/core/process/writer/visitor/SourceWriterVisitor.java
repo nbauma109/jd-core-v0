@@ -2921,7 +2921,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
 
             if (firstIndex < args.size()) {
                 lineNumber = writeArgument(
-                        lineNumber, args.get(firstIndex), firstIndex, methodReference);
+                        lineNumber, args.get(firstIndex), firstIndex, args, methodReference);
             }
             for (int i=firstIndex+1; i<length && i<args.size(); i++)
             {
@@ -2949,7 +2949,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                     }
                 } else {
                     lineNumber = writeArgument(
-                            lineNumber, args.get(i), i, methodReference);
+                            lineNumber, args.get(i), i, args, methodReference);
                 }
             }
 
@@ -3001,7 +3001,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
 
     private int writeArgument(
             int lineNumber, Instruction argument, int parameterIndex,
-            MethodReference methodReference)
+            List<Instruction> args, MethodReference methodReference)
     {
         parameterIndex += methodReference.parameterOffset();
         String descriptor = methodReference.descriptor();
@@ -3037,7 +3037,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (!castWritten && startsThisPart) {
             String uncheckedSig = uncheckedSuperConstructorCastFor(argument, methodReference, parameterIndex);
             if (uncheckedSig == null) {
-                uncheckedSig = uncheckedClassLiteralCastFor(argument, methodReference, parameterIndex);
+                uncheckedSig = uncheckedClassLiteralCastFor(argument, args, methodReference, parameterIndex);
             }
             if (uncheckedSig == null) {
                 uncheckedSig = uncheckedObjectArgumentCastFor(argument, methodReference, parameterIndex);
@@ -3055,7 +3055,9 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return castWritten && argument.getOpcode() != Const.INVOKEDYNAMIC ? visit(2, argument, true) : visit(argument);
     }
 
-    private String uncheckedClassLiteralCastFor(Instruction argument, MethodReference methodReference, int parameterIndex)
+    private String uncheckedClassLiteralCastFor(
+            Instruction argument, List<Instruction> args,
+            MethodReference methodReference, int parameterIndex)
     {
         if (argument.getOpcode() != Const.LDC
                 || !"Ljava/lang/Class;".equals(argument.getReturnedSignature(classFile, localVariables))) {
@@ -3069,17 +3071,60 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (parameterIndex < 0 || parameterIndex >= params.size()) {
             return null;
         }
+        for (Instruction arg : args) {
+            if (arg.getOpcode() == Const.INVOKEDYNAMIC) {
+                return null;
+            }
+        }
         String param = params.get(parameterIndex);
         if (param.startsWith("Ljava/lang/Class<T") && param.endsWith(";>;")) {
             String typeVar = param.substring("Ljava/lang/Class<T".length(), param.length() - ";>;".length());
             String contravariantMarker = "-T" + typeVar + ";";
             for (int i = 0; i < params.size(); i++) {
-                if (i != parameterIndex && params.get(i).contains(contravariantMarker)) {
-                    return "Ljava/lang/Class;";
+                if (i != parameterIndex && params.get(i).contains(contravariantMarker)
+                        && i < args.size()) {
+                    String argSig = argumentGenericSignature(args.get(i));
+                    if (argSig != null && (argSig.contains("<-") || argSig.contains(";-"))) {
+                        return "Ljava/lang/Class;";
+                    }
                 }
             }
         }
         return null;
+    }
+
+    private String argumentGenericSignature(Instruction arg)
+    {
+        String argSig = arg.getReturnedSignature(classFile, localVariables);
+        if (argSig != null && (argSig.contains("<-") || argSig.contains(";-"))) {
+            return argSig;
+        }
+        if (arg instanceof ALoad load && this.currentMethod != null) {
+            String methodSig = this.currentMethod.getSignature(this.constants);
+            if (methodSig != null) {
+                int slot = (this.methodAccessFlags & Const.ACC_STATIC) != 0 ? 0 : 1;
+                for (String p : SignatureUtil.getParameterSignatures(methodSig)) {
+                    if (slot == load.getIndex()) {
+                        return p;
+                    }
+                    slot += "J".equals(p) || "D".equals(p) ? 2 : 1;
+                }
+            }
+        }
+        return argSig;
+    }
+
+    private static boolean declaresMethodTypeParameter(String sig, String name)
+    {
+        if (!sig.startsWith("<")) {
+            return false;
+        }
+        int end = sig.indexOf('(');
+        if (end == -1) {
+            return false;
+        }
+        String header = sig.substring(0, end);
+        return header.startsWith("<" + name + ":") || header.contains(";" + name + ":");
     }
 
     private String uncheckedObjectArgumentCastFor(Instruction argument, MethodReference methodReference, int parameterIndex)
@@ -3098,6 +3143,10 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         String param = params.get(parameterIndex);
         if (param.startsWith("T") && param.endsWith(";")) {
             String name = param.substring(1, param.length() - 1);
+            // A callee's own method type parameter is independent of any caller type variable with the same name.
+            if (declaresMethodTypeParameter(sig, name)) {
+                return null;
+            }
             if (isTypeVariableDeclaredForCast(name)) {
                 return param;
             }

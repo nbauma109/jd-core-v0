@@ -362,6 +362,9 @@ public class ClassFile extends Base
         if (this.outerClass == null || (this.outerClass.getAccessFlags() & Const.ACC_INTERFACE) == 0) {
             return false;
         }
+        if (referencesEnclosingMethodTypeParameter()) {
+            return false;
+        }
         Set<String> syntheticFields = new HashSet<>();
         if (this.fields != null) {
             for (Field field : this.fields) {
@@ -398,6 +401,68 @@ public class ClassFile extends Base
             }
         }
         return true;
+    }
+
+    /**
+     * Returns true when this local class has a generic signature (class, field, or method)
+     * referencing a type parameter declared by its enclosing method.
+     */
+    private boolean referencesEnclosingMethodTypeParameter()
+    {
+        for (Attribute attr : getAttributes()) {
+            if (attr instanceof org.apache.bcel.classfile.EnclosingMethod em) {
+                if (em.getEnclosingMethodIndex() == 0) {
+                    return false;
+                }
+                ConstantNameAndType nat = this.constants.getConstantNameAndType(em.getEnclosingMethodIndex());
+                String methodName = this.constants.getConstantUtf8(nat.getNameIndex());
+                String methodDesc = this.constants.getConstantUtf8(nat.getSignatureIndex());
+                String enclosingSig = findEnclosingMethodSignature(this.outerClass, methodName, methodDesc);
+                if (enclosingSig == null || !enclosingSig.startsWith("<")) {
+                    return false;
+                }
+                return hasAnyGenericSignature();
+            }
+        }
+        return false;
+    }
+
+    private static String findEnclosingMethodSignature(ClassFile outer, String name, String desc)
+    {
+        if (outer.getMethods() == null) {
+            return null;
+        }
+        ConstantPool cp = outer.getConstantPool();
+        for (Method m : outer.getMethods()) {
+            if (name.equals(m.getName(cp)) && desc.equals(m.getDescriptor(cp))) {
+                return m.getSignature(cp);
+            }
+        }
+        return null;
+    }
+
+    private boolean hasAnyGenericSignature()
+    {
+        for (Attribute attr : getAttributes()) {
+            if (attr instanceof Signature) {
+                return true;
+            }
+        }
+        if (this.fields != null) {
+            for (Field f : this.fields) {
+                if (f.getSignature(this.constants) != null) {
+                    return true;
+                }
+            }
+        }
+        if (this.methods != null) {
+            for (Method m : this.methods) {
+                if (m.getSignature(this.constants) != null) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** A type variable of an enclosing class cannot be qualified: a member of the same name would take its place. */
