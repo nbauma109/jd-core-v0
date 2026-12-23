@@ -20,11 +20,8 @@ import org.jd.core.v1.model.javasyntax.type.ObjectType;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.LocalVariables;
-import jd.core.printer.Printer;
-import jd.core.process.writer.SourceWriteable;
-import jd.core.process.writer.visitor.SourceWriterVisitor;
 
-public class ConstructorReference extends Instruction implements SourceWriteable {
+public class ConstructorReference extends Instruction {
 
     private final ObjectType objectType;
     private final String descriptor;
@@ -35,7 +32,6 @@ public class ConstructorReference extends Instruction implements SourceWriteable
         this.descriptor = descriptor;
     }
 
-    @Override
     public String getInternalTypeName() {
         return objectType.getInternalName();
     }
@@ -51,11 +47,5 @@ public class ConstructorReference extends Instruction implements SourceWriteable
     @Override
     public String getReturnedSignature(ClassFile classFile, LocalVariables localVariables) {
         return descriptor;
-    }
-
-    @Override
-    public void write(Printer printer, SourceWriterVisitor visitor) {
-        printer.print(objectType.getName());
-        printer.print("::new");
     }
 }

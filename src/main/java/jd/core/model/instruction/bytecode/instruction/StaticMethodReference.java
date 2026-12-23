@@ -20,11 +20,8 @@ import org.jd.core.v1.model.javasyntax.expression.ObjectTypeReferenceExpression;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.LocalVariables;
-import jd.core.printer.Printer;
-import jd.core.process.writer.SourceWriteable;
-import jd.core.process.writer.visitor.SourceWriterVisitor;
 
-public class StaticMethodReference extends Instruction implements SourceWriteable {
+public class StaticMethodReference extends Instruction {
 
     private final ObjectTypeReferenceExpression objectType;
     private final String typeName;
@@ -56,15 +53,6 @@ public class StaticMethodReference extends Instruction implements SourceWriteabl
         return descriptor;
     }
 
-    @Override
-    public void write(Printer printer, SourceWriterVisitor visitor) {
-        // The name which the other references to the type have: Rule.Phoneme, not Phoneme, for a type of another class
-        visitor.writeTypeName(typeName);
-        printer.print("::");
-        printer.print(name);
-    }
-
-    @Override
     public String getInternalTypeName() {
         return typeName;
     }

@@ -73,6 +73,7 @@ import jd.core.model.instruction.bytecode.instruction.ANewArray;
 import jd.core.model.instruction.bytecode.instruction.AThrow;
 import jd.core.model.instruction.bytecode.instruction.ArrayLength;
 import jd.core.model.instruction.bytecode.instruction.ArrayLoadInstruction;
+import jd.core.model.instruction.bytecode.instruction.ArrayReference;
 import jd.core.model.instruction.bytecode.instruction.ArrayStoreInstruction;
 import jd.core.model.instruction.bytecode.instruction.AssertInstruction;
 import jd.core.model.instruction.bytecode.instruction.AssignmentInstruction;
@@ -80,6 +81,7 @@ import jd.core.model.instruction.bytecode.instruction.BinaryOperatorInstruction;
 import jd.core.model.instruction.bytecode.instruction.CheckCast;
 import jd.core.model.instruction.bytecode.instruction.ComplexConditionalBranchInstruction;
 import jd.core.model.instruction.bytecode.instruction.ConstInstruction;
+import jd.core.model.instruction.bytecode.instruction.ConstructorReference;
 import jd.core.model.instruction.bytecode.instruction.ConvertInstruction;
 import jd.core.model.instruction.bytecode.instruction.DupLoad;
 import jd.core.model.instruction.bytecode.instruction.DupStore;
@@ -111,6 +113,7 @@ import jd.core.model.instruction.bytecode.instruction.Pop;
 import jd.core.model.instruction.bytecode.instruction.PutField;
 import jd.core.model.instruction.bytecode.instruction.PutStatic;
 import jd.core.model.instruction.bytecode.instruction.ReturnInstruction;
+import jd.core.model.instruction.bytecode.instruction.StaticMethodReference;
 import jd.core.model.instruction.bytecode.instruction.StoreInstruction;
 import jd.core.model.instruction.bytecode.instruction.TernaryOpStore;
 import jd.core.model.instruction.bytecode.instruction.TernaryOperator;
@@ -129,7 +132,6 @@ import jd.core.process.writer.EnumSwitchNameResolver.EnumSwitchNames;
 import jd.core.process.writer.PatternSwitchLabelWriter;
 import jd.core.process.writer.SignatureWriter;
 import jd.core.process.analyzer.instruction.fast.visitor.CheckLocalVariableUsedVisitor;
-import jd.core.process.writer.SourceWriteable;
 import jd.core.util.SignatureUtil;
 import jd.core.util.StringUtil;
 import jd.core.util.UtilConstants;
@@ -980,9 +982,9 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         case Const.INVOKEDYNAMIC:
             // (a method reference which a later part of the instructions writes, with the arguments after a lambda,
             // is not written before the lambda)
-            if (instruction instanceof SourceWriteable sw && this.firstOffset <= this.previousOffset
+            if (this.firstOffset <= this.previousOffset
                     && (this.previousOffset + 1 <= this.lastOffset || this.lastOffset == 0)) {
-                sw.write(printer, this);
+                writeInvokeDynamic(instruction);
             }
             break;
         default:
@@ -2222,6 +2224,84 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             }
         }
         return result.toString();
+    }
+
+    private void writeInvokeDynamic(Instruction instruction)
+    {
+        if (instruction instanceof ArrayReference ref) {
+            writeArrayReference(ref);
+        } else if (instruction instanceof ConstructorReference ref) {
+            writeConstructorReference(ref);
+        } else if (instruction instanceof StaticMethodReference ref) {
+            writeStaticMethodReference(ref);
+        } else if (instruction instanceof jd.core.model.instruction.bytecode.instruction.MethodReference ref) {
+            writeMethodReference(ref);
+        }
+    }
+
+    private void writeArrayReference(ArrayReference ref)
+    {
+        int dim = SignatureUtil.countDimensionOfArray(ref.getDescriptor());
+        this.printer.print(ref.getObjectType().getName());
+        for (int i = 0; i < dim; i++) {
+            this.printer.print("[]");
+        }
+        this.printer.print("::new");
+    }
+
+    private void writeConstructorReference(ConstructorReference ref)
+    {
+        this.printer.print(ref.getObjectType().getName());
+        this.printer.print("::new");
+    }
+
+    private void writeStaticMethodReference(StaticMethodReference ref)
+    {
+        // The name which the other references to the type have: Rule.Phoneme, not Phoneme, for a type of another class
+        writeTypeName(ref.getInternalTypeName());
+        this.printer.print("::");
+        this.printer.print(ref.getName());
+    }
+
+    private void writeMethodReference(jd.core.model.instruction.bytecode.instruction.MethodReference ref)
+    {
+        List<Instruction> parameters = ref.getParameters();
+        if (!parameters.isEmpty()) {
+            Instruction parameter = parameters.get(0);
+            // The first captured value is the receiver of the method: a local variable, 'Outer.this', a field, a call...
+            if (parameter instanceof DupLoad dupLoad) {
+                writeMethodReferenceReceiver(dupLoad.getDupStore().getObjectref());
+            } else {
+                writeMethodReferenceReceiver(parameter);
+            }
+        }
+        this.printer.print("::");
+        this.printer.print(ref.getName());
+    }
+
+    private void writeMethodReferenceReceiver(Instruction receiver)
+    {
+        if (!(receiver instanceof CheckCast cast)) {
+            visit(receiver);
+        } else if (cast.getObjectref() instanceof Invokestatic call && hasTypeOfCast(call, cast)) {
+            // The type of a generic call such as Objects.requireNonNull(x) is inferred from its argument: no cast
+            visit(call);
+        } else {
+            // The cast must not apply to the whole method reference
+            this.printer.print('(');
+            visit(receiver);
+            this.printer.print(')');
+        }
+    }
+
+    /** The argument of the call already has the type of the cast: it is the type that the compiler infers for the call. */
+    private boolean hasTypeOfCast(Invokestatic call, CheckCast cast)
+    {
+        String castSignature = cast.getReturnedSignature(this.classFile, this.localVariables);
+        return call.getArgs().stream().findFirst()
+            .map(argument -> argument.getReturnedSignature(this.classFile, this.localVariables))
+            .map(argumentSignature -> castSignature.equals(eraseTypeArguments(argumentSignature)))
+            .orElse(false);
     }
 
     private static ClassFile findInnerClassFile(
