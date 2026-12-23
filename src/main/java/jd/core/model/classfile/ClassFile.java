@@ -371,6 +371,15 @@ public class ClassFile extends Base
         if (referencesEnclosingMethodTypeParameter()) {
             return false;
         }
+        Set<String> syntheticFields = collectSyntheticFields();
+        if (syntheticFields.isEmpty()) {
+            return true;
+        }
+        return !readsSyntheticFieldsOrCapturedParam(syntheticFields);
+    }
+
+    private Set<String> collectSyntheticFields()
+    {
         Set<String> syntheticFields = new HashSet<>();
         if (this.fields != null) {
             for (Field field : this.fields) {
@@ -380,37 +389,48 @@ public class ClassFile extends Base
                 }
             }
         }
-        if (syntheticFields.isEmpty()) {
-            return true;
+        return syntheticFields;
+    }
+
+    private boolean readsSyntheticFieldsOrCapturedParam(Set<String> syntheticFields)
+    {
+        if (this.methods == null) {
+            return false;
         }
-        if (this.methods != null) {
-            for (Method method : this.methods) {
-                byte[] code = method.getCode();
-                if (code == null) {
-                    continue;
-                }
-                String methodName = method.getName(this.constants);
-                if ("<init>".equals(methodName) && usesCapturedConstructorParam(code)) {
-                    return false;
-                }
-                for (int i = 0; i + 2 < code.length; i++) {
-                    if ((code[i] & 0xFF) == Const.GETFIELD) {
-                        int index = ((code[i + 1] & 0xFF) << 8) | (code[i + 2] & 0xFF);
-                        if (index > 0 && index < this.constants.size()
-                                && this.constants.get(index) instanceof ConstantFieldref ref
-                                && ref.getClassIndex() == this.getThisClassIndex()) {
-                            ConstantNameAndType nat = this.constants.getConstantNameAndType(ref.getNameAndTypeIndex());
-                            String key = this.constants.getConstantUtf8(nat.getNameIndex())
-                                    + ":" + this.constants.getConstantUtf8(nat.getSignatureIndex());
-                            if (syntheticFields.contains(key)) {
-                                return false;
-                            }
-                        }
-                    }
+        for (Method method : this.methods) {
+            byte[] code = method.getCode();
+            if (code == null) {
+                continue;
+            }
+            if ("<init>".equals(method.getName(this.constants)) && usesCapturedConstructorParam(code)) {
+                return true;
+            }
+            if (readsAnySyntheticField(code, syntheticFields)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean readsAnySyntheticField(byte[] code, Set<String> syntheticFields)
+    {
+        for (int i = 0; i + 2 < code.length; i++) {
+            if ((code[i] & 0xFF) != Const.GETFIELD) {
+                continue;
+            }
+            int index = ((code[i + 1] & 0xFF) << 8) | (code[i + 2] & 0xFF);
+            if (index > 0 && index < this.constants.size()
+                    && this.constants.get(index) instanceof ConstantFieldref ref
+                    && ref.getClassIndex() == this.getThisClassIndex()) {
+                ConstantNameAndType nat = this.constants.getConstantNameAndType(ref.getNameAndTypeIndex());
+                String key = this.constants.getConstantUtf8(nat.getNameIndex())
+                        + ":" + this.constants.getConstantUtf8(nat.getSignatureIndex());
+                if (syntheticFields.contains(key)) {
+                    return true;
                 }
             }
         }
-        return true;
+        return false;
     }
 
     /**
@@ -484,19 +504,31 @@ public class ClassFile extends Base
                 return true;
             }
         }
-        if (this.fields != null) {
-            for (Field f : this.fields) {
-                if (f.getSignature(this.constants) != null) {
-                    return true;
-                }
+        return hasAnyFieldGenericSignature() || hasAnyMethodGenericSignature();
+    }
+
+    private boolean hasAnyFieldGenericSignature()
+    {
+        if (this.fields == null) {
+            return false;
+        }
+        for (Field f : this.fields) {
+            if (f.getSignature(this.constants) != null) {
+                return true;
             }
         }
-        if (this.methods != null) {
-            for (Method m : this.methods) {
-                if (m.getSignature(this.constants) != null
-                        || (m.getLocalVariables() != null && m.getLocalVariables().hasGenericSignatures())) {
-                    return true;
-                }
+        return false;
+    }
+
+    private boolean hasAnyMethodGenericSignature()
+    {
+        if (this.methods == null) {
+            return false;
+        }
+        for (Method m : this.methods) {
+            if (m.getSignature(this.constants) != null
+                    || (m.getLocalVariables() != null && m.getLocalVariables().hasGenericSignatures())) {
+                return true;
             }
         }
         return false;

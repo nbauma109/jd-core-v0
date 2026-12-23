@@ -688,6 +688,23 @@ public final class SignatureWriter
     private static boolean supertypeHasInnerClass(
             Loader loader, ClassFile cf, String targetInternalName, String simpleName, java.util.Set<String> visited)
     {
+        for (String parent : directSupertypes(cf)) {
+            if (!visited.add(parent)) {
+                continue;
+            }
+            if (isShadowingInnerClass(loader, cf, parent, targetInternalName, simpleName)) {
+                return true;
+            }
+            ClassFile parentCf = resolveSupertype(loader, cf, parent);
+            if (parentCf != null && supertypeHasInnerClass(loader, parentCf, targetInternalName, simpleName, visited)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static java.util.List<String> directSupertypes(ClassFile cf)
+    {
         java.util.List<String> parents = new java.util.ArrayList<>();
         if (cf.getSuperClassName() != null && !"java/lang/Object".equals(cf.getSuperClassName())) {
             parents.add(cf.getSuperClassName());
@@ -697,32 +714,29 @@ public final class SignatureWriter
                 parents.add(cf.getConstantPool().getConstantClassName(iface));
             }
         }
-        for (String parent : parents) {
-            if (!visited.add(parent)) {
-                continue;
-            }
-            String candidate = parent + StringConstants.INTERNAL_INNER_SEPARATOR + simpleName;
-            if (!candidate.equals(targetInternalName)
-                    && loader.canLoad(candidate + StringConstants.CLASS_FILE_SUFFIX)
-                    && isAccessibleInnerClass(loader, cf, candidate)) {
-                return true;
-            }
-            ClassFile parentCf = cf.getSuperClassAndInterfaces().get(parent);
-            if (parentCf != null && supertypeHasInnerClass(loader, parentCf, targetInternalName, simpleName, visited)) {
-                return true;
-            }
-            if (parentCf == null) {
-                try {
-                    ClassFile loaded = jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, parent);
-                    if (loaded != null && supertypeHasInnerClass(loader, loaded, targetInternalName, simpleName, visited)) {
-                        return true;
-                    }
-                } catch (RuntimeException ignored) {
-                    // Unresolvable supertype; ignore.
-                }
-            }
+        return parents;
+    }
+
+    private static boolean isShadowingInnerClass(
+            Loader loader, ClassFile referrer, String parent, String targetInternalName, String simpleName)
+    {
+        String candidate = parent + StringConstants.INTERNAL_INNER_SEPARATOR + simpleName;
+        return !candidate.equals(targetInternalName)
+                && loader.canLoad(candidate + StringConstants.CLASS_FILE_SUFFIX)
+                && isAccessibleInnerClass(loader, referrer, candidate);
+    }
+
+    private static ClassFile resolveSupertype(Loader loader, ClassFile cf, String parent)
+    {
+        ClassFile parentCf = cf.getSuperClassAndInterfaces().get(parent);
+        if (parentCf != null) {
+            return parentCf;
         }
-        return false;
+        try {
+            return jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, parent);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     private static boolean isAccessibleInnerClass(Loader loader, ClassFile referrer, String candidateInternalName)

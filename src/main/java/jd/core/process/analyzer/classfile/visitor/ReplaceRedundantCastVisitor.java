@@ -145,6 +145,25 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         return null;
     }
 
+    private Instruction redundantAssertOrForEachCast(Instruction parentFound, Instruction instruction)
+    {
+        Instruction invoke = castedGenericResult(instruction);
+        if (invoke != null) {
+            return invoke;
+        }
+        if (!(parentFound instanceof FastForEach) || !(instruction instanceof CheckCast cast)) {
+            return null;
+        }
+        if (cast.getObjectref() instanceof Invokestatic staticCall && isCastOfItsOwnArgument(cast, staticCall)) {
+            return staticCall;
+        }
+        if (cast.getObjectref() instanceof InvokeNoStaticInstruction invokeNoStatic
+            && isRawCastOfParameterizedResult(cast, invokeNoStatic)) {
+            return invokeNoStatic;
+        }
+        return null;
+    }
+
     @Override
     protected Instruction match(Instruction parentFound, Instruction instruction)
     {
@@ -162,20 +181,9 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         if (parentFound instanceof AssertInstruction assertion && assertion.getMsg() == instruction
             || parentFound instanceof FastForEach forEach && forEach.getValues() == instruction)
         {
-            Instruction invoke = castedGenericResult(instruction);
-            if (invoke != null) {
-                return invoke;
-            }
-            if (parentFound instanceof FastForEach && instruction instanceof CheckCast cast
-                && cast.getObjectref() instanceof Invokestatic staticCall && isCastOfItsOwnArgument(cast, staticCall))
-            {
-                return staticCall;
-            }
-            if (parentFound instanceof FastForEach && instruction instanceof CheckCast cast
-                && cast.getObjectref() instanceof InvokeNoStaticInstruction invokeNoStatic
-                && isRawCastOfParameterizedResult(cast, invokeNoStatic))
-            {
-                return invokeNoStatic;
+            Instruction redundant = redundantAssertOrForEachCast(parentFound, instruction);
+            if (redundant != null) {
+                return redundant;
             }
         }
         // An argument already has the type of the parameter: the compiler only erased its type variable
@@ -400,6 +408,24 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
                 && erasureOf(gt.getName()).equals(castClassName(cast));
     }
 
+    private boolean isRedundantGenericMethodArgument(
+            InvokeNoStaticInstruction call, CheckCast cast, GenericType gt,
+            MethodTypes methodTypes, String paramName, int index)
+    {
+        List<Type> params = methodTypes.getParameterTypes().getList();
+        for (int p = 0; p < params.size(); p++) {
+            if (p != index && referencesTypeVariable(params.get(p), paramName)) {
+                return false;
+            }
+        }
+        boolean returnSafe = !referencesTypeVariable(methodTypes.getReturnedType(), paramName)
+                || parentOf.get(call) instanceof jd.core.model.instruction.bytecode.instruction.ReturnInstruction;
+        return !isOverloaded(call)
+                && returnSafe
+                && paramName.equals(gt.getName())
+                && erasureOf(gt.getName()).equals(castClassName(cast));
+    }
+
     /**
      * {@code list.add((Collection) factory.get())} with a {@code List<R>} and a {@code Factory<R>}:
      * the cast is the erasure of the type variable {@code R}, which is already the type of the argument.
@@ -434,18 +460,7 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
             return false;
         }
         if (declaresTypeParameter(methodTypes, parameter.getName())) {
-            List<Type> params = methodTypes.getParameterTypes().getList();
-            for (int p = 0; p < params.size(); p++) {
-                if (p != index && referencesTypeVariable(params.get(p), parameter.getName())) {
-                    return false;
-                }
-            }
-            boolean returnSafe = !referencesTypeVariable(methodTypes.getReturnedType(), parameter.getName())
-                    || parentOf.get(call) instanceof jd.core.model.instruction.bytecode.instruction.ReturnInstruction;
-            return !isOverloaded(call)
-                    && returnSafe
-                    && constants.getConstantClassName(cast.getIndex()).equals(erasureOf(gt.getName()))
-                    && parameter.getName().equals(gt.getName());
+            return isRedundantGenericMethodArgument(call, cast, gt, methodTypes, parameter.getName(), index);
         }
         if (isGenericOrOverloaded(call)) {
             return false;

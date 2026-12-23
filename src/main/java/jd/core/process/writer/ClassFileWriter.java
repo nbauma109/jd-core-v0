@@ -1780,6 +1780,30 @@ public final class ClassFileWriter
             lb.getMinimalLineCount(), lb.getLineCount(), lb.getMaximalLineCount());
     }
 
+    private void writeFieldInitializerWildcardCast(
+            ClassFile classFile, Field field, ConstantPool constants, String descriptor)
+    {
+        String fieldSig = field.getSignature(constants);
+        if (fieldSig == null || fieldSig.indexOf('<') == -1
+                || !(field.getValueAndMethod().value() instanceof jd.core.model.instruction.bytecode.instruction.GetStatic getStatic)) {
+            return;
+        }
+        ConstantFieldref cfr = constants.getConstantFieldref(getStatic.getIndex());
+        ConstantNameAndType cnat = constants.getConstantNameAndType(cfr.getNameAndTypeIndex());
+        String valInternal = constants.getConstantClassName(cfr.getClassIndex());
+        String valName = constants.getConstantUtf8(cnat.getNameIndex());
+        String valDesc = constants.getConstantUtf8(cnat.getSignatureIndex());
+        if (!SignatureUtil.getInternalName(descriptor).equals(SignatureUtil.getInternalName(valDesc))) {
+            return;
+        }
+        String valSig = getStaticFieldSignature(classFile, valInternal, valName, valDesc);
+        if (valSig != null && valSig.indexOf('<') != -1 && !fieldSig.equals(valSig)) {
+            this.printer.print('(');
+            SignatureWriter.writeSignature(this.loader, this.printer, this.referenceMap, classFile, fieldSig);
+            this.printer.print(')');
+        }
+    }
+
     private void writeField(FieldNameLayoutBlock flb)
     {
         ClassFile classFile = flb.getClassFile();
@@ -1821,23 +1845,7 @@ public final class ClassFileWriter
         {
             this.visitor.setCurrentField(classFile, field);
             this.printer.print(" = ");
-            String fieldSig = field.getSignature(constants);
-            if (fieldSig != null && fieldSig.indexOf('<') != -1
-                    && field.getValueAndMethod().value() instanceof jd.core.model.instruction.bytecode.instruction.GetStatic getStatic) {
-                ConstantFieldref cfr = constants.getConstantFieldref(getStatic.getIndex());
-                ConstantNameAndType cnat = constants.getConstantNameAndType(cfr.getNameAndTypeIndex());
-                String valInternal = constants.getConstantClassName(cfr.getClassIndex());
-                String valName = constants.getConstantUtf8(cnat.getNameIndex());
-                String valDesc = constants.getConstantUtf8(cnat.getSignatureIndex());
-                if (SignatureUtil.getInternalName(descriptor).equals(SignatureUtil.getInternalName(valDesc))) {
-                    String valSig = getStaticFieldSignature(classFile, valInternal, valName, valDesc);
-                    if (valSig != null && valSig.indexOf('<') != -1 && !fieldSig.equals(valSig)) {
-                        this.printer.print('(');
-                        SignatureWriter.writeSignature(this.loader, this.printer, this.referenceMap, classFile, fieldSig);
-                        this.printer.print(')');
-                    }
-                }
-            }
+            writeFieldInitializerWildcardCast(classFile, field, constants, descriptor);
             // La valeur du champ sera affichee par le bloc
             // 'InstructionsLayoutBlock' suivant.
         }

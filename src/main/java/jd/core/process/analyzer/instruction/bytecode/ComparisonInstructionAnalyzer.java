@@ -655,76 +655,67 @@ public final class ComparisonInstructionAnalyzer
     private static void analyzeLastTestBlock(
         List<Instruction> branchInstructions)
     {
-        int length = branchInstructions.size();
+        if (branchInstructions.size() <= 1) {
+            return;
+        }
+        int firstJumpOffset = ((BranchInstruction)branchInstructions.get(0)).getJumpOffset();
+        boolean isForwardJump = firstJumpOffset > branchInstructions.get(0).getOffset();
 
-        if (length > 1)
+        int i = 1;
+        while (i < branchInstructions.size() - 1)
         {
-            length--;
-            BranchInstruction branchInstruction =
-                (BranchInstruction)branchInstructions.get(0);
-            int firstJumpOffset = branchInstruction.getJumpOffset();
-
-            // Search sub list
-            for (int i=1; i<length; ++i)
-            {
-                branchInstruction =
-                    (BranchInstruction)branchInstructions.get(i);
-                int jumpOffset = branchInstruction.getJumpOffset();
-
-                if (firstJumpOffset != jumpOffset)
-                {
-                    BranchInstruction subLastBi = branchInstruction;
-                    List<Instruction> subJumpInstructions =
-                        new ArrayList<>(length);
-
-                    // Extract sub list (stop before any branch at or past firstJumpOffset,
-                    // because firstJumpOffset targets that later branch after the preceding group)
-                    boolean splitAtFirstJump = false;
-                    boolean isForwardJump = firstJumpOffset > branchInstructions.get(0).getOffset();
-                    subJumpInstructions.add(branchInstruction);
-                    i++;
-
-                    while (i <= length)
-                    {
-                        BranchInstruction next = (BranchInstruction)branchInstructions.get(i);
-                        if (isForwardJump && next.getOffset() >= firstJumpOffset) {
-                            splitAtFirstJump = true;
-                            break;
-                        }
-                        subLastBi = (BranchInstruction)branchInstructions.remove(i);
-                        subJumpInstructions.add(subLastBi);
-                        length--;
-                    }
-
-                    // Recursive call
-                    analyzeLastTestBlock(subJumpInstructions);
-
-                    // First branch instruction line number
-                    int lineNumber = branchInstructions.get(0).getLineNumber();
-
-                    ComplexConditionalBranchInstruction subCbl = new ComplexConditionalBranchInstruction(
-                            ByteCodeConstants.COMPLEXIF, subLastBi.getOffset(),
-                            lineNumber, ByteCodeConstants.CMP_NONE,
-                            subJumpInstructions, subLastBi.getBranch());
-                    branchInstructions.set(--i, subCbl);
-
-                    if (splitAtFirstJump && i == 1) {
-                        // Group [branchInstructions[0], subCbl] so the branch at >= firstJumpOffset
-                        // combines with the entire preceding (A || B) group rather than only B.
-                        List<Instruction> prefix = new ArrayList<>(2);
-                        prefix.add(branchInstructions.get(0));
-                        prefix.add(subCbl);
-                        branchInstructions.set(0, new ComplexConditionalBranchInstruction(
-                                ByteCodeConstants.COMPLEXIF, subLastBi.getOffset(),
-                                lineNumber, ByteCodeConstants.CMP_NONE,
-                                prefix, subLastBi.getBranch()));
-                        branchInstructions.remove(1);
-                        length--;
-                        i = 0;
-                    }
-                }
+            BranchInstruction branchInstruction = (BranchInstruction)branchInstructions.get(i);
+            if (firstJumpOffset != branchInstruction.getJumpOffset()) {
+                i = extractSubJumpBlock(branchInstructions, i, firstJumpOffset, isForwardJump);
+            } else {
+                i++;
             }
         }
+    }
+
+    private static int extractSubJumpBlock(
+        List<Instruction> branchInstructions, int startIndex, int firstJumpOffset, boolean isForwardJump)
+    {
+        BranchInstruction firstSub = (BranchInstruction)branchInstructions.get(startIndex);
+        BranchInstruction subLastBi = firstSub;
+        List<Instruction> subJumpInstructions = new ArrayList<>(branchInstructions.size());
+        boolean splitAtFirstJump = false;
+        subJumpInstructions.add(firstSub);
+
+        int idx = startIndex + 1;
+        while (idx < branchInstructions.size())
+        {
+            BranchInstruction next = (BranchInstruction)branchInstructions.get(idx);
+            if (isForwardJump && next.getOffset() >= firstJumpOffset) {
+                splitAtFirstJump = true;
+                break;
+            }
+            subLastBi = (BranchInstruction)branchInstructions.remove(idx);
+            subJumpInstructions.add(subLastBi);
+        }
+
+        analyzeLastTestBlock(subJumpInstructions);
+        int lineNumber = branchInstructions.get(0).getLineNumber();
+        ComplexConditionalBranchInstruction subCbl = new ComplexConditionalBranchInstruction(
+                ByteCodeConstants.COMPLEXIF, subLastBi.getOffset(),
+                lineNumber, ByteCodeConstants.CMP_NONE,
+                subJumpInstructions, subLastBi.getBranch());
+        branchInstructions.set(startIndex, subCbl);
+
+        if (splitAtFirstJump && startIndex == 1) {
+            // Group [branchInstructions[0], subCbl] so the branch at >= firstJumpOffset
+            // combines with the entire preceding (A || B) group rather than only B.
+            List<Instruction> prefix = new ArrayList<>(2);
+            prefix.add(branchInstructions.get(0));
+            prefix.add(subCbl);
+            branchInstructions.set(0, new ComplexConditionalBranchInstruction(
+                    ByteCodeConstants.COMPLEXIF, subLastBi.getOffset(),
+                    lineNumber, ByteCodeConstants.CMP_NONE,
+                    prefix, subLastBi.getBranch()));
+            branchInstructions.remove(1);
+            return 1;
+        }
+        return startIndex;
     }
 
     private static void setOperator(
