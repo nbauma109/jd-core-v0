@@ -1268,10 +1268,9 @@ public final class ClassFileAnalyzer
                                     String name = constants.getConstantUtf8(nameAndType.getNameIndex());
                                     String suffix = "$" + classFile.getClassName() + ";";
                                     String internalName = classFile.getInternalClassName();
-                                    if (count == 1 && "this".equals(name) && internalName.endsWith(suffix)) {
-                                        list.remove(0);
-                                    } else if (count > 1 && args.get(count - 1).getOpcode() == Const.ACONST_NULL
-                                            && isSyntheticAccessConstructor(classFile, cnat)) {
+                                    if (count == 1 && "this".equals(name) && internalName.endsWith(suffix)
+                                            || count > 1 && args.get(count - 1).getOpcode() == Const.ACONST_NULL
+                                                    && isSyntheticAccessConstructor(classFile, cnat)) {
                                         list.remove(0);
                                     }
                                 } else if (count > 1 && args.get(count - 1).getOpcode() == Const.ACONST_NULL

@@ -861,6 +861,71 @@ public class DecompilerCoverageEdgeCasesTest extends AbstractTestCase {
         assertNull(singleOwner.invoke(null, ObjectType.TYPE_STRING, "T"));
         assertNotNull(singleOwner.invoke(null, ObjectType.TYPE_OBJECT.createType(gtT), "T"));
         assertNull(singleOwner.invoke(null, ObjectType.TYPE_OBJECT.createType(gtT), "U"));
+
+        // Direct coverage for chainPropagatesTypeParameter failure paths
+        Class<?> mtClass = Class.forName("org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker$MethodTypes");
+        Constructor<?> mtCtor = mtClass.getDeclaredConstructor();
+        mtCtor.setAccessible(true);
+        Object emptyMethodTypes = mtCtor.newInstance();
+        Field retField = mtClass.getDeclaredField("returnedType");
+        retField.setAccessible(true);
+        retField.set(emptyMethodTypes, ObjectType.TYPE_STRING);
+
+        SourceWriterVisitor swv = new SourceWriterVisitor(
+                new ZipLoader(new ByteArrayInputStream(genJar)), null, new ReferenceMap(), new HashSet<>());
+        Field swvTm = SourceWriterVisitor.class.getDeclaredField("typeMaker");
+        swvTm.setAccessible(true);
+        swvTm.set(swv, new TypeMaker(new ZipLoader(new ByteArrayInputStream(genJar))));
+        Method chainProp = SourceWriterVisitor.class.getDeclaredMethod("chainPropagatesTypeParameter",
+                Instruction.class, Invokestatic.class, mtClass, String.class);
+        chainProp.setAccessible(true);
+        Invokestatic dummyFactory = new Invokestatic(Const.INVOKESTATIC, 0, 1, 0, List.of());
+        Invokestatic otherFactory = new Invokestatic(Const.INVOKESTATIC, 1, 1, 0, List.of());
+        assertFalse((Boolean) chainProp.invoke(swv, dummyFactory, dummyFactory, emptyMethodTypes, "T"));
+        retField.set(emptyMethodTypes, ObjectType.TYPE_OBJECT.createType(gtT));
+        assertFalse((Boolean) chainProp.invoke(swv, otherFactory, dummyFactory, emptyMethodTypes, "T"));
+
+        // Chain where owner has no type parameters (Object)
+        Instruction badOwnerCall = new jd.core.model.instruction.bytecode.instruction.Invokevirtual(
+                Const.INVOKEVIRTUAL, 2, 1, 0, dummyFactory, List.of());
+        assertFalse((Boolean) chainProp.invoke(swv, badOwnerCall, dummyFactory, emptyMethodTypes, "T"));
+
+        // Direct coverage for ClassFileAnalyzer.isSyntheticAccessConstructor
+        Method isSynth = jd.core.process.analyzer.classfile.ClassFileAnalyzer.class.getDeclaredMethod(
+                "isSyntheticAccessConstructor", ClassFile.class, org.apache.bcel.classfile.ConstantNameAndType.class);
+        isSynth.setAccessible(true);
+        ClassFile derivedCf = ClassFileDeserializer.deserialize(
+                new ZipLoader(new ByteArrayInputStream(ctorJar)), "codex/OrdinaryDollarOne$Derived");
+        ConstantPool dcp = derivedCf.getConstantPool();
+        for (int i = 1; i < dcp.size(); i++) {
+            if (dcp.get(i) instanceof org.apache.bcel.classfile.ConstantNameAndType nat
+                    && dcp.getConstantUtf8(nat.getSignatureIndex()).endsWith("$1;)V")) {
+                assertFalse((Boolean) isSynth.invoke(null, derivedCf, nat));
+            }
+        }
+        // Strip superclass so superClass == null returns true
+        byte[] onlySubFull = compileToJar("codex/OnlySub.java", """
+                package codex;
+                public class OnlySub {
+                    static class Marker$1 {}
+                    static class Base { Base(Marker$1 m) {} }
+                    static class Sub extends Base { Sub() { super(null); } }
+                }
+                """, "8", "-g", "codex-only");
+        ZipLoader emptyLoader = new ZipLoader(new ByteArrayInputStream(new ByteArrayOutputStream().toByteArray()));
+        ClassFile onlyDerived = ClassFileDeserializer.deserialize(new ZipLoader(new ByteArrayInputStream(onlySubFull)),
+                "codex/OnlySub$Sub");
+        ConstantPool ocp = onlyDerived.getConstantPool();
+        ClassFile isolatedSub = new ClassFile(onlyDerived.getMajorVersion(), onlyDerived.getMinorVersion(), ocp,
+                onlyDerived.getAccessFlags(), onlyDerived.getThisClassIndex(), onlyDerived.getSuperClassIndex(),
+                new int[0], new jd.core.model.classfile.Field[0], new jd.core.model.classfile.Method[0],
+                new org.apache.bcel.classfile.Attribute[0], emptyLoader);
+        for (int i = 1; i < ocp.size(); i++) {
+            if (ocp.get(i) instanceof org.apache.bcel.classfile.ConstantNameAndType nat
+                    && dcp.size() > 0 && ocp.getConstantUtf8(nat.getSignatureIndex()).endsWith("$1;)V")) {
+                assertTrue((Boolean) isSynth.invoke(null, isolatedSub, nat));
+            }
+        }
     }
 
     private byte[] compileToJar(String relativePath, String source, String release, String debugFlag, String folder)
