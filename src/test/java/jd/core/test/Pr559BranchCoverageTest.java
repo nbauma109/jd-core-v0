@@ -263,7 +263,7 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
         ConstantPool cp = cf.getConstantPool();
         int fieldRefIdx = findFieldRefIndex(cf, "CfHost", "x", "I");
         if (fieldRefIdx > 0) {
-            byte[] code = new byte[] {
+            byte[] code = {
                     (byte) Const.GETFIELD,
                     (byte) ((fieldRefIdx >> 8) & 0xFF),
                     (byte) (fieldRefIdx & 0xFF)
@@ -294,7 +294,7 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
             java.lang.reflect.Constructor<EnclosingMethod> emCtor = EnclosingMethod.class.getDeclaredConstructor(
                     int.class, int.class, int.class, int.class, org.apache.bcel.classfile.ConstantPool.class);
             emCtor.setAccessible(true);
-            Attribute[] emZero = new Attribute[] {
+            Attribute[] emZero = {
                     emCtor.newInstance(0, 4, 1, 0, new org.apache.bcel.classfile.ConstantPool(new Constant[1]))
             };
             attrsField.set(cf, emZero);
@@ -366,6 +366,110 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
         Loader loader = compileToZipLoader("CastAndLoopCov", source);
         assertFalse(decompile("CastAndLoopCov", loader).isEmpty());
         assertFalse(decompile("CastAndLoopCov$ProtectedHolder", loader).isEmpty());
+    }
+
+    @Test
+    public void testSourceWriterVisitorHelpers() throws Exception {
+        Loader loader = compileToZipLoader("SwvHost",
+                "public class SwvHost<T> { public static class StaticInner {} public class Inner {} }");
+        ClassFile host = ClassFileDeserializer.deserialize(loader, "SwvHost");
+        ClassFile staticInner = ClassFileDeserializer.deserialize(loader, "SwvHost$StaticInner");
+
+        jd.core.process.writer.visitor.SourceWriterVisitor visitor =
+                new jd.core.process.writer.visitor.SourceWriterVisitor(
+                        loader, null, new jd.core.model.reference.ReferenceMap(), Collections.emptySet());
+
+        Field cfField = jd.core.process.writer.visitor.SourceWriterVisitor.class.getDeclaredField("classFile");
+        cfField.setAccessible(true);
+        Field cpField = jd.core.process.writer.visitor.SourceWriterVisitor.class.getDeclaredField("constants");
+        cpField.setAccessible(true);
+        Field flagsField = jd.core.process.writer.visitor.SourceWriterVisitor.class.getDeclaredField("methodAccessFlags");
+        flagsField.setAccessible(true);
+        Field methodField = jd.core.process.writer.visitor.SourceWriterVisitor.class.getDeclaredField("currentMethod");
+        methodField.setAccessible(true);
+
+        cfField.set(visitor, host);
+        cpField.set(visitor, host.getConstantPool());
+        flagsField.set(visitor, 0);
+        methodField.set(visitor, null);
+
+        Method eraseIfUndec = jd.core.process.writer.visitor.SourceWriterVisitor.class
+                .getDeclaredMethod("eraseIfUndeclaredTypeVariable", String.class);
+        eraseIfUndec.setAccessible(true);
+        assertNull(eraseIfUndec.invoke(visitor, (Object) null));
+        assertEquals("Ljava/lang/String;", eraseIfUndec.invoke(visitor, "Ljava/lang/String;"));
+        assertEquals("Ljava/util/List<Ljava/lang/String>", eraseIfUndec.invoke(visitor, "Ljava/util/List<Ljava/lang/String>"));
+        assertEquals("Ljava/util/List;", eraseIfUndec.invoke(visitor, "Ljava/util/List<TU;>;"));
+        assertEquals("Ljava/util/List<TT;>;", eraseIfUndec.invoke(visitor, "Ljava/util/List<TT;>;"));
+
+        Method inCurrentMethod = jd.core.process.writer.visitor.SourceWriterVisitor.class
+                .getDeclaredMethod("isTypeVariableInCurrentMethod", String.class);
+        inCurrentMethod.setAccessible(true);
+        assertFalse((boolean) inCurrentMethod.invoke(visitor, "T"));
+
+        Method inEnclosing = jd.core.process.writer.visitor.SourceWriterVisitor.class
+                .getDeclaredMethod("isTypeVariableInEnclosingTypes", String.class, boolean.class);
+        inEnclosing.setAccessible(true);
+        assertTrue((boolean) inEnclosing.invoke(visitor, "T", true));
+        assertFalse((boolean) inEnclosing.invoke(visitor, "MISSING", true));
+
+        flagsField.set(visitor, Const.ACC_STATIC);
+        assertFalse((boolean) inEnclosing.invoke(visitor, "T", false));
+
+        cfField.set(visitor, staticInner);
+        assertFalse((boolean) inEnclosing.invoke(visitor, "T", true));
+
+        Method declaresTp = jd.core.process.writer.visitor.SourceWriterVisitor.class
+                .getDeclaredMethod("declaresMethodTypeParameter", String.class, String.class);
+        declaresTp.setAccessible(true);
+        assertFalse((boolean) declaresTp.invoke(null, "()V", "T"));
+        assertFalse((boolean) declaresTp.invoke(null, "<T:Ljava/lang/Object;>", "T"));
+        assertTrue((boolean) declaresTp.invoke(null, "<T:Ljava/lang/Object;>()V", "T"));
+        assertTrue((boolean) declaresTp.invoke(null, "<T:Ljava/lang/Object;U:Ljava/lang/Number;>()V", "U"));
+        assertFalse((boolean) declaresTp.invoke(null, "<T:Ljava/lang/Object;>()V", "Z"));
+
+        Method paramAtSlot = jd.core.process.writer.visitor.SourceWriterVisitor.class
+                .getDeclaredMethod("parameterSignatureAtSlot", String.class, int.class);
+        paramAtSlot.setAccessible(true);
+        flagsField.set(visitor, 0);
+        assertEquals("J", paramAtSlot.invoke(visitor, "(JDLjava/lang/String;)V", 1));
+        assertEquals("D", paramAtSlot.invoke(visitor, "(JDLjava/lang/String;)V", 3));
+        assertEquals("Ljava/lang/String;", paramAtSlot.invoke(visitor, "(JDLjava/lang/String;)V", 5));
+        assertNull(paramAtSlot.invoke(visitor, "(JD)V", 9));
+        flagsField.set(visitor, Const.ACC_STATIC);
+        assertEquals("I", paramAtSlot.invoke(visitor, "(I)V", 0));
+
+        Method isRef = jd.core.process.writer.visitor.SourceWriterVisitor.class
+                .getDeclaredMethod("isReferenceSignature", String.class);
+        isRef.setAccessible(true);
+        assertTrue((boolean) isRef.invoke(null, "Ljava/lang/Object;"));
+        assertTrue((boolean) isRef.invoke(null, "[I"));
+        assertTrue((boolean) isRef.invoke(null, "TT;"));
+        assertFalse((boolean) isRef.invoke(null, "I"));
+
+        Method containsLambda = jd.core.process.writer.visitor.SourceWriterVisitor.class
+                .getDeclaredMethod("containsLambdaArg", List.class);
+        containsLambda.setAccessible(true);
+        assertFalse((boolean) containsLambda.invoke(null, Collections.emptyList()));
+        assertFalse((boolean) containsLambda.invoke(null, List.of(new IConst(Const.ICONST_1, 0, 1, 1))));
+
+        Method hasContra = jd.core.process.writer.visitor.SourceWriterVisitor.class
+                .getDeclaredMethod("hasContravariantSiblingArg",
+                        List.class, List.class, int.class, int.class, String.class);
+        hasContra.setAccessible(true);
+        ALoad arg0 = new ALoad(Const.ALOAD, 0, 1, 1);
+        assertFalse((boolean) hasContra.invoke(visitor,
+                List.of("LSwvHost;", "Ljava/lang/Class<TT;>;", "Ljava/util/function/Consumer<-TT;>;"),
+                List.of(arg0, arg0), 1, 1, "-TT;"));
+        assertFalse((boolean) hasContra.invoke(visitor,
+                List.of("LSwvHost;", "Ljava/lang/Class<TT;>;"),
+                List.of(arg0, arg0), 1, 1, "-TT;"));
+
+        Method inEnclosingMethod = jd.core.process.writer.visitor.SourceWriterVisitor.class
+                .getDeclaredMethod("isTypeVariableDeclaredInEnclosingMethod", ClassFile.class, String.class);
+        inEnclosingMethod.setAccessible(true);
+        assertFalse((boolean) inEnclosingMethod.invoke(visitor, host, "T"));
+        assertFalse((boolean) inEnclosingMethod.invoke(visitor, staticInner, "T"));
     }
 
     private ClassFile compileSingleClass(String name, String source) throws IOException {
