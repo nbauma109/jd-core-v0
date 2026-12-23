@@ -3165,11 +3165,11 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             if (declaresMethodTypeParameter(sig, name)) {
                 return null;
             }
+            if (this.currentCallReceiver != null) {
+                return substitutedReceiverTypeArgument(methodReference, name);
+            }
             if (isTypeVariableDeclaredForCast(name)) {
                 return param;
-            }
-            if (this.currentMethod != null && (this.methodAccessFlags & Const.ACC_STATIC) == 0) {
-                return substitutedReceiverTypeArgument(methodReference, name);
             }
         }
         return null;

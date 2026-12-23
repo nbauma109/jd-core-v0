@@ -524,8 +524,7 @@ public class JavaSourceLayouter
     private static boolean isRawForEachValues(ClassFile classFile, LocalVariables localVariables, Instruction values)
     {
         if (values instanceof CheckCast checkCast) {
-            String sig = checkCast.getReturnedSignature(classFile, localVariables);
-            return sig != null && !sig.startsWith("[") && sig.indexOf('<') == -1;
+            return isRawCastReceiver(classFile, localVariables, checkCast);
         }
         if (values instanceof GetField gf) {
             String sig = gf.getReturnedSignature(classFile, localVariables);
