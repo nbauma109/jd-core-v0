@@ -680,13 +680,14 @@ public final class ComparisonInstructionAnalyzer
                     // Extract sub list (stop before any branch at or past firstJumpOffset,
                     // because firstJumpOffset targets that later branch after the preceding group)
                     boolean splitAtFirstJump = false;
+                    boolean isForwardJump = firstJumpOffset > branchInstructions.get(0).getOffset();
                     subJumpInstructions.add(branchInstruction);
                     i++;
 
                     while (i <= length)
                     {
                         BranchInstruction next = (BranchInstruction)branchInstructions.get(i);
-                        if (next.getOffset() >= firstJumpOffset) {
+                        if (isForwardJump && next.getOffset() >= firstJumpOffset) {
                             splitAtFirstJump = true;
                             break;
                         }

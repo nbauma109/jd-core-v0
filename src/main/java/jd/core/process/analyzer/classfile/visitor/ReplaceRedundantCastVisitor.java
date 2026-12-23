@@ -434,6 +434,12 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
             return false;
         }
         if (declaresTypeParameter(methodTypes, parameter.getName())) {
+            List<Type> params = methodTypes.getParameterTypes().getList();
+            for (int p = 0; p < params.size(); p++) {
+                if (p != index && referencesTypeVariable(params.get(p), parameter.getName())) {
+                    return false;
+                }
+            }
             return !isOverloaded(call)
                     && !referencesTypeVariable(methodTypes.getReturnedType(), parameter.getName())
                     && constants.getConstantClassName(cast.getIndex()).equals(erasureOf(gt.getName()))

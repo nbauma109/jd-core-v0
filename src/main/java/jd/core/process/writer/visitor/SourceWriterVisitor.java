@@ -1077,11 +1077,19 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (asi.getValueref().getOpcode() == Const.ACONST_NULL || asi.getValueref() instanceof CheckCast) {
             return null;
         }
+        if (asi.getArrayref() instanceof GetField gf && !isThisReference(gf.getObjectref())) {
+            return null;
+        }
         String arraySig = asi.getArrayref().getReturnedSignature(classFile, localVariables);
         String valSig = asi.getValueref().getReturnedSignature(classFile, localVariables);
         if (arraySig != null && arraySig.startsWith("[T") && valSig != null
                 && isReferenceSignature(valSig) && !valSig.equals(arraySig.substring(1))) {
-            return arraySig.substring(1);
+            String elemSig = arraySig.substring(1);
+            if (elemSig.endsWith(";")
+                    && isShadowedByMethodTypeParameter(elemSig.substring(1, elemSig.length() - 1))) {
+                return null;
+            }
+            return elemSig;
         }
         return null;
     }
@@ -3347,11 +3355,11 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             return null;
         }
         String rawParam = genericParams.get(parameterIndex);
-        String substituted = substituteSuperTypeArguments(rawParam);
+        String substituted = substituteSuperTypeArguments(rawParam, ctorSignature);
         return wildcardToConcreteCastSignature(substituted, argument);
     }
 
-    private String substituteSuperTypeArguments(String signature)
+    private String substituteSuperTypeArguments(String signature, String ctorSignature)
     {
         TypeTypes thisTypes = typeMaker.makeTypeTypes(classFile.getThisClassName());
         if (thisTypes == null || thisTypes.getSuperType() == null || thisTypes.getSuperType().getTypeArguments() == null) {
@@ -3371,7 +3379,11 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         }
         String result = signature;
         for (int i = 0; i < typeParams.size(); i++) {
-            String token = "T" + typeParams.get(i).getIdentifier() + ";";
+            String id = typeParams.get(i).getIdentifier();
+            if (declaresMethodTypeParameter(ctorSignature, id)) {
+                continue;
+            }
+            String token = "T" + id + ";";
             result = result.replace(token, superArgs.get(i));
         }
         return result;

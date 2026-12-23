@@ -389,6 +389,10 @@ public class ClassFile extends Base
                 if (code == null) {
                     continue;
                 }
+                String methodName = method.getName(this.constants);
+                if ("<init>".equals(methodName) && usesCapturedConstructorParam(code)) {
+                    return false;
+                }
                 for (int i = 0; i + 2 < code.length; i++) {
                     if ((code[i] & 0xFF) == Const.GETFIELD) {
                         int index = ((code[i + 1] & 0xFF) << 8) | (code[i + 2] & 0xFF);
@@ -407,6 +411,22 @@ public class ClassFile extends Base
             }
         }
         return true;
+    }
+
+    /**
+     * Returns true when a local class constructor uses its synthetic outer-instance
+     * parameter ({@code aload_1}) for anything other than storing into its own
+     * synthetic {@code this$0} field (for example passing {@code I.this} to {@code super(...)}).
+     */
+    private static boolean usesCapturedConstructorParam(byte[] code)
+    {
+        for (int i = 0; i < code.length; i++) {
+            int op = code[i] & 0xFF;
+            if (op == Const.ALOAD_1 && (i + 1 >= code.length || (code[i + 1] & 0xFF) != Const.PUTFIELD)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
