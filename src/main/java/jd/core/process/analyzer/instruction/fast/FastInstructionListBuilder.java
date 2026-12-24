@@ -253,15 +253,22 @@ public final class FastInstructionListBuilder {
         }
         List<LocalVariable> visibleDeclarations = new ArrayList<>(outerDeclarations);
         for (Instruction instruction : instructions) {
+            List<LocalVariable> blockDeclarations = visibleDeclarations;
             if (instruction instanceof FastDeclaration declaration) {
                 LocalVariable current = declaration.getLv();
                 renameDeclarationIfConflicting(
                         constants, localVariables, current, visibleDeclarations);
                 visibleDeclarations.add(current);
+            } else if (instruction instanceof FastFor ff && ff.getInit() instanceof FastDeclaration declaration) {
+                LocalVariable current = declaration.getLv();
+                renameDeclarationIfConflicting(
+                        constants, localVariables, current, visibleDeclarations);
+                blockDeclarations = new ArrayList<>(visibleDeclarations);
+                blockDeclarations.add(current);
             }
             for (List<Instruction> block : getBlocks(instruction)) {
                 renameConflictingDeclarations(
-                        constants, localVariables, block, visibleDeclarations);
+                        constants, localVariables, block, blockDeclarations);
             }
         }
     }
@@ -272,15 +279,27 @@ public final class FastInstructionListBuilder {
     {
         String name = current.getName(constants);
         String signature = constants.getConstantUtf8(current.getSignatureIndex());
-        boolean conflicts = visibleDeclarations.stream().anyMatch(previous ->
-                name.equals(previous.getName(constants))
-                        && !signature.equals(constants.getConstantUtf8(
-                                previous.getSignatureIndex())));
-        if (!conflicts) {
+        boolean diffSignatureConflict = false;
+        boolean sameSignatureConflict = false;
+        for (LocalVariable previous : visibleDeclarations) {
+            if (previous == current || !name.equals(previous.getName(constants))) {
+                continue;
+            }
+            if (!signature.equals(constants.getConstantUtf8(previous.getSignatureIndex()))) {
+                diffSignatureConflict = true;
+            } else if (previous.getIndex() != current.getIndex()) {
+                sameSignatureConflict = true;
+            }
+        }
+        if (!diffSignatureConflict && !sameSignatureConflict) {
             return;
         }
 
         int newNameIndex = createUniqueNameIndex(constants, localVariables, name);
+        if (sameSignatureConflict && !diffSignatureConflict) {
+            current.setNameIndex(newNameIndex);
+            return;
+        }
         for (int i = 0; i < localVariables.size(); i++) {
             LocalVariable candidate = localVariables.getLocalVariableAt(i);
             if (name.equals(candidate.getName(constants))
