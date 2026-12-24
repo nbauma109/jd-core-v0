@@ -53,15 +53,23 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
     @Test
     public void testVarHandleCastAndStaticInitializerBranchLocals() throws Exception {
         String source = """
+                import java.lang.invoke.MethodHandle;
                 import java.lang.invoke.MethodHandles;
+                import java.lang.invoke.MethodType;
                 import java.lang.invoke.VarHandle;
                 import java.nio.ByteOrder;
 
                 public class StringHelperLike {
                     static final VarHandle VH_LE_INT = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.LITTLE_ENDIAN);
+                    static final MethodHandle MH_ABS;
                     public static final long MIXED;
 
                     static {
+                        try {
+                            MH_ABS = MethodHandles.lookup().findStatic(Math.class, "abs", MethodType.methodType(int.class, int.class));
+                        } catch (ReflectiveOperationException e) {
+                            throw new ExceptionInInitializerError(e);
+                        }
                         String prop = System.getProperty("no.such.seed");
                         long x0;
                         long x1;
@@ -92,6 +100,10 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
                         return k1;
                     }
 
+                    public static int absViaHandle(int v) throws Throwable {
+                        return (int) MH_ABS.invokeExact(v);
+                    }
+
                     public static void setLeInt(byte[] data, int i, int v) {
                         VH_LE_INT.set(data, i, v);
                     }
@@ -105,6 +117,7 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
         Loader loader = compileToZipLoader("StringHelperLike", source);
         String out = decompile("StringHelperLike", loader);
         assertTrue(out, out.contains("(int)VH_LE_INT.get(data, i)"));
+        assertTrue(out, out.contains("(int)MH_ABS.invokeExact(v)"));
 
         // Recompile and verify runtime semantics.
         Path dir = tmp.newFolder().toPath();
