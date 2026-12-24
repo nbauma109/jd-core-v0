@@ -598,7 +598,64 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
         assertTrue((boolean) invokeHelper(cf, holder, "readsAnySyntheticField", reads,
                 fieldRead(own), Set.of("x:I")));
         assertTrue((boolean) invokeHelper(cf, null, "usesCapturedConstructorParam",
-                new Class<?>[] {byte[].class}, new byte[] {(byte) Const.ALOAD_1}));
+                new Class<?>[] {byte[].class, ConstantPool.class}, new byte[] {(byte) Const.ALOAD_1}, holder.getConstantPool()));
+    }
+
+    @Test
+    public void testDiscardedEnclosingInstanceNullCheckIsNotACapture() throws Exception {
+        ClassFile cf = compileSingleClass("NullCheckHost", "public class NullCheckHost {}");
+        ConstantPool cp = cf.getConstantPool();
+        int nullCheck = addMethodRef(cp, "java/util/Objects", "requireNonNull",
+                "(Ljava/lang/Object;)Ljava/lang/Object;");
+        int otherOwner = addMethodRef(cp, "NullCheckHost", "requireNonNull",
+                "(Ljava/lang/Object;)Ljava/lang/Object;");
+        int otherName = addMethodRef(cp, "java/util/Objects", "nonNull", "(Ljava/lang/Object;)Z");
+        int otherDescriptor = addMethodRef(cp, "java/util/Objects", "requireNonNull",
+                "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;");
+        Class<?>[] types = {byte[].class, ConstantPool.class};
+        byte[] prologue = discardedNullCheck(nullCheck);
+        assertFalse((boolean) invokeHelper(ClassFile.class, null, "usesCapturedConstructorParam",
+                types, prologue, cp));
+
+        // A real later load must still prevent promotion.
+        byte[] withCapture = java.util.Arrays.copyOf(prologue, prologue.length + 1);
+        withCapture[prologue.length] = (byte) Const.ALOAD_1;
+        assertTrue((boolean) invokeHelper(ClassFile.class, null, "usesCapturedConstructorParam",
+                types, withCapture, cp));
+
+        // Only the exact discarded invocation of Objects.requireNonNull(Object) is ignored.
+        for (int index : new int[] {0, cp.size(), cf.getThisClassIndex(), otherOwner, otherName, otherDescriptor}) {
+            assertTrue((boolean) invokeHelper(ClassFile.class, null, "usesCapturedConstructorParam",
+                    types, discardedNullCheck(index), cp));
+        }
+        byte[] retainedResult = prologue.clone();
+        retainedResult[6] = (byte) Const.ARETURN;
+        assertTrue((boolean) invokeHelper(ClassFile.class, null, "usesCapturedConstructorParam",
+                types, retainedResult, cp));
+        byte[] differentOpcode = prologue.clone();
+        differentOpcode[1] = (byte) Const.NOP;
+        assertTrue((boolean) invokeHelper(ClassFile.class, null, "usesCapturedConstructorParam",
+                types, differentOpcode, cp));
+        differentOpcode = prologue.clone();
+        differentOpcode[2] = (byte) Const.INVOKEVIRTUAL;
+        assertTrue((boolean) invokeHelper(ClassFile.class, null, "usesCapturedConstructorParam",
+                types, differentOpcode, cp));
+        differentOpcode = prologue.clone();
+        differentOpcode[5] = (byte) Const.NOP;
+        assertTrue((boolean) invokeHelper(ClassFile.class, null, "usesCapturedConstructorParam",
+                types, differentOpcode, cp));
+        assertTrue((boolean) invokeHelper(ClassFile.class, null, "usesCapturedConstructorParam",
+                types, java.util.Arrays.copyOf(prologue, 6), cp));
+    }
+
+    private static int addMethodRef(ConstantPool cp, String owner, String name, String descriptor) {
+        return cp.addConstantMethodref(cp.addConstantClass(cp.addConstantUtf8(owner)),
+                cp.addConstantNameAndType(cp.addConstantUtf8(name), cp.addConstantUtf8(descriptor)));
+    }
+
+    private static byte[] discardedNullCheck(int methodRef) {
+        return new byte[] {(byte) Const.ALOAD_1, (byte) Const.DUP, (byte) Const.INVOKESTATIC,
+                (byte) (methodRef >>> 8), (byte) methodRef, (byte) Const.POP, (byte) Const.POP};
     }
 
     @Test

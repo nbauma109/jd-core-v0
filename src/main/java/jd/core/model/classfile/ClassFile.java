@@ -22,6 +22,7 @@ import org.apache.bcel.classfile.Attribute;
 import org.apache.bcel.classfile.BootstrapMethods;
 import org.apache.bcel.classfile.ConstantClass;
 import org.apache.bcel.classfile.ConstantFieldref;
+import org.apache.bcel.classfile.ConstantMethodref;
 import org.apache.bcel.classfile.ConstantNameAndType;
 import org.apache.bcel.classfile.InnerClasses;
 import org.apache.bcel.classfile.MethodParameters;
@@ -400,7 +401,7 @@ public class ClassFile extends Base
             if (code == null) {
                 continue;
             }
-            if ("<init>".equals(method.getName(this.constants)) && usesCapturedConstructorParam(code)) {
+            if ("<init>".equals(method.getName(this.constants)) && usesCapturedConstructorParam(code, this.constants)) {
                 return true;
             }
             if (readsAnySyntheticField(code, syntheticFields)) {
@@ -439,15 +440,36 @@ public class ClassFile extends Base
      * parameter ({@code aload_1}) for anything other than storing into its own
      * synthetic {@code this$0} field (for example passing {@code I.this} to {@code super(...)}).
      */
-    private static boolean usesCapturedConstructorParam(byte[] code)
+    private static boolean usesCapturedConstructorParam(byte[] code, ConstantPool constants)
     {
-        for (int i = 0; i < code.length; i++) {
+        // javac 25 emits an explicit null check of the unused enclosing instance
+        // before super(). Both stack values are discarded; this is not a capture.
+        int start = hasDiscardedOuterNullCheck(code, constants) ? 7 : 0;
+        for (int i = start; i < code.length; i++) {
             int op = code[i] & 0xFF;
             if (op == Const.ALOAD_1 && (i + 1 >= code.length || (code[i + 1] & 0xFF) != Const.PUTFIELD)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean hasDiscardedOuterNullCheck(byte[] code, ConstantPool constants)
+    {
+        if (code.length < 7 || code[0] != (byte) Const.ALOAD_1 || code[1] != (byte) Const.DUP) {
+            return false;
+        }
+        if (code[2] != (byte) Const.INVOKESTATIC || code[5] != (byte) Const.POP || code[6] != (byte) Const.POP) {
+            return false;
+        }
+        int index = ((code[3] & 0xFF) << 8) | (code[4] & 0xFF);
+        if (index <= 0 || index >= constants.size() || !(constants.get(index) instanceof ConstantMethodref ref)) {
+            return false;
+        }
+        ConstantNameAndType nat = constants.getConstantNameAndType(ref.getNameAndTypeIndex());
+        return "java/util/Objects".equals(constants.getConstantClassName(ref.getClassIndex()))
+                && "requireNonNull".equals(constants.getConstantUtf8(nat.getNameIndex()))
+                && "(Ljava/lang/Object;)Ljava/lang/Object;".equals(constants.getConstantUtf8(nat.getSignatureIndex()));
     }
 
     /** Returns true when a local class signature uses a type variable of its enclosing method. */
