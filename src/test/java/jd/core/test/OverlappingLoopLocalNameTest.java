@@ -67,6 +67,20 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
                         }
                         return total;
                     }
+
+                    public static int sameNameReuse(int[] values, boolean flag) {
+                        int total = 0;
+                        if (flag) {
+                            int i = values.length - 1;
+                            while (i >= 0) {
+                                total += values[i--];
+                            }
+                            for (int i2 = 0, n = values.length; i2 < n; i2++) {
+                                total += values[i2];
+                            }
+                        }
+                        return total;
+                    }
                 }
                 """;
 
@@ -186,6 +200,42 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
                 new jd.core.model.instruction.fast.instruction.FastDeclaration(20, 3, bothC, null)));
         assertEquals("v2", diffSigB.getName(cp));
         assertEquals("v3", bothC.getName(cp));
+
+        // Chained FastFor initializer: for (int a = 0, i = 1; ...) where the second variable conflicts.
+        jd.core.model.classfile.LocalVariable outerK =
+                new jd.core.model.classfile.LocalVariable(0, 50, cp.addConstantUtf8("k"), sigIdx, 24);
+        outerK.rememberDeclaredRange();
+        jd.core.model.classfile.LocalVariable initA =
+                new jd.core.model.classfile.LocalVariable(10, 20, cp.addConstantUtf8("a"), sigIdx, 25);
+        initA.rememberDeclaredRange();
+        jd.core.model.classfile.LocalVariable initK =
+                new jd.core.model.classfile.LocalVariable(12, 18, cp.addConstantUtf8("k"), sigIdx, 26);
+        initK.rememberDeclaredRange();
+        jd.core.model.classfile.LocalVariables lvs4 = new jd.core.model.classfile.LocalVariables();
+        lvs4.add(outerK);
+        lvs4.add(initA);
+        lvs4.add(initK);
+
+        jd.core.model.instruction.bytecode.instruction.IStore storeA =
+                new jd.core.model.instruction.bytecode.instruction.IStore(
+                        org.apache.bcel.Const.ISTORE, 10, 1, 25,
+                        new jd.core.model.instruction.bytecode.instruction.IConst(org.apache.bcel.Const.ICONST_0, 9, 1, 0));
+        jd.core.model.instruction.bytecode.instruction.IStore storeK =
+                new jd.core.model.instruction.bytecode.instruction.IStore(
+                        org.apache.bcel.Const.ISTORE, 12, 1, 26,
+                        new jd.core.model.instruction.bytecode.instruction.IConst(org.apache.bcel.Const.ICONST_1, 11, 1, 1));
+        storeA.setNext(storeK);
+        jd.core.model.instruction.fast.instruction.FastFor chainedLoop =
+                new jd.core.model.instruction.fast.instruction.FastFor(
+                        jd.core.model.instruction.fast.FastConstants.FOR, 10, 1, 30,
+                        new jd.core.model.instruction.fast.instruction.FastDeclaration(10, 1, initA, storeA),
+                        null, null, java.util.List.of());
+        rename.invoke(null, cp, lvs4, java.util.List.of(
+                new jd.core.model.instruction.fast.instruction.FastDeclaration(0, 1, outerK, null),
+                chainedLoop));
+        assertEquals("k", outerK.getName(cp));
+        assertEquals("a", initA.getName(cp));
+        assertEquals("k2", initK.getName(cp));
     }
 
     private Loader compileToZipLoader(String className, String source) throws IOException {

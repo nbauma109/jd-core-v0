@@ -260,17 +260,36 @@ public final class FastInstructionListBuilder {
                         constants, localVariables, current, visibleDeclarations);
                 visibleDeclarations.add(current);
             } else if (instruction instanceof FastFor ff && ff.getInit() instanceof FastDeclaration declaration) {
-                LocalVariable current = declaration.getLv();
-                renameDeclarationIfConflicting(
-                        constants, localVariables, current, visibleDeclarations);
-                blockDeclarations = new ArrayList<>(visibleDeclarations);
-                blockDeclarations.add(current);
+                blockDeclarations = renameForInitDeclarations(
+                        constants, localVariables, declaration, visibleDeclarations);
             }
             for (List<Instruction> block : getBlocks(instruction)) {
                 renameConflictingDeclarations(
                         constants, localVariables, block, blockDeclarations);
             }
         }
+    }
+
+    private static List<LocalVariable> renameForInitDeclarations(
+            ConstantPool constants, LocalVariables localVariables,
+            FastDeclaration declaration, List<LocalVariable> visibleDeclarations)
+    {
+        List<LocalVariable> blockDeclarations = new ArrayList<>(visibleDeclarations);
+        LocalVariable first = declaration.getLv();
+        renameDeclarationIfConflicting(constants, localVariables, first, blockDeclarations);
+        blockDeclarations.add(first);
+        Instruction init = declaration.getInstruction();
+        for (Instruction next = init == null ? null : init.getNext(); next != null; next = next.getNext()) {
+            if (next instanceof IndexInstruction indexInstruction) {
+                LocalVariable current = localVariables.getLocalVariableWithIndexAndOffset(
+                        indexInstruction.getIndex(), indexInstruction.getOffset());
+                if (current != null) {
+                    renameDeclarationIfConflicting(constants, localVariables, current, blockDeclarations);
+                    blockDeclarations.add(current);
+                }
+            }
+        }
+        return blockDeclarations;
     }
 
     private static void renameDeclarationIfConflicting(
