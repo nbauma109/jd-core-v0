@@ -81,6 +81,7 @@ import jd.core.model.instruction.bytecode.instruction.ArrayStoreInstruction;
 import jd.core.model.instruction.bytecode.instruction.InvokeInstruction;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.InvokeNoStaticInstruction;
+import jd.core.model.instruction.bytecode.instruction.LambdaInstruction;
 import jd.core.model.instruction.bytecode.instruction.Invokestatic;
 import jd.core.model.instruction.bytecode.instruction.Invokevirtual;
 import jd.core.model.instruction.bytecode.instruction.Jsr;
@@ -217,7 +218,9 @@ public final class FastInstructionListBuilder {
         }
 
         manageRedeclaredVariables(list);
-        renameConflictingDeclarations(classFile.getConstantPool(), localVariables, list);
+        renameConflictingDeclarations(
+                classFile.getConstantPool(), localVariables, list,
+                collectNestedLambdaLocalNames(classFile.getConstantPool(), method));
         initializeImmediatelyReturnedDeclarations(classFile.getConstantPool(), list);
         removeUnreachableReturnAfterInfiniteLoop(list);
         SwitchExpressionReconstructor.reconstruct(classFile, method, list);
@@ -241,12 +244,21 @@ public final class FastInstructionListBuilder {
             List<Instruction> instructions)
     {
         renameConflictingDeclarations(
-                constants, localVariables, instructions, new ArrayList<>());
+                constants, localVariables, instructions, new ArrayList<>(), Set.of());
     }
 
     private static void renameConflictingDeclarations(
             ConstantPool constants, LocalVariables localVariables,
-            List<Instruction> instructions, List<LocalVariable> outerDeclarations)
+            List<Instruction> instructions, Set<String> reservedNames)
+    {
+        renameConflictingDeclarations(
+                constants, localVariables, instructions, new ArrayList<>(), reservedNames);
+    }
+
+    private static void renameConflictingDeclarations(
+            ConstantPool constants, LocalVariables localVariables,
+            List<Instruction> instructions, List<LocalVariable> outerDeclarations,
+            Set<String> reservedNames)
     {
         if (instructions == null) {
             return;
@@ -257,26 +269,27 @@ public final class FastInstructionListBuilder {
             if (instruction instanceof FastDeclaration declaration) {
                 LocalVariable current = declaration.getLv();
                 renameDeclarationIfConflicting(
-                        constants, localVariables, current, visibleDeclarations);
+                        constants, localVariables, current, visibleDeclarations, reservedNames);
                 visibleDeclarations.add(current);
             } else if (instruction instanceof FastFor ff && ff.getInit() instanceof FastDeclaration declaration) {
                 blockDeclarations = renameForInitDeclarations(
-                        constants, localVariables, declaration, visibleDeclarations);
+                        constants, localVariables, declaration, visibleDeclarations, reservedNames);
             }
             for (List<Instruction> block : getBlocks(instruction)) {
                 renameConflictingDeclarations(
-                        constants, localVariables, block, blockDeclarations);
+                        constants, localVariables, block, blockDeclarations, reservedNames);
             }
         }
     }
 
     private static List<LocalVariable> renameForInitDeclarations(
             ConstantPool constants, LocalVariables localVariables,
-            FastDeclaration declaration, List<LocalVariable> visibleDeclarations)
+            FastDeclaration declaration, List<LocalVariable> visibleDeclarations,
+            Set<String> reservedNames)
     {
         List<LocalVariable> blockDeclarations = new ArrayList<>(visibleDeclarations);
         LocalVariable first = declaration.getLv();
-        renameDeclarationIfConflicting(constants, localVariables, first, blockDeclarations);
+        renameDeclarationIfConflicting(constants, localVariables, first, blockDeclarations, reservedNames);
         blockDeclarations.add(first);
         Instruction init = declaration.getInstruction();
         for (Instruction next = init == null ? null : init.getNext(); next != null; next = next.getNext()) {
@@ -284,7 +297,8 @@ public final class FastInstructionListBuilder {
                 LocalVariable current = localVariables.getLocalVariableWithIndexAndOffset(
                         indexInstruction.getIndex(), indexInstruction.getOffset());
                 if (current != null) {
-                    renameDeclarationIfConflicting(constants, localVariables, current, blockDeclarations);
+                    renameDeclarationIfConflicting(
+                            constants, localVariables, current, blockDeclarations, reservedNames);
                     blockDeclarations.add(current);
                 }
             }
@@ -294,7 +308,8 @@ public final class FastInstructionListBuilder {
 
     private static void renameDeclarationIfConflicting(
             ConstantPool constants, LocalVariables localVariables,
-            LocalVariable current, List<LocalVariable> visibleDeclarations)
+            LocalVariable current, List<LocalVariable> visibleDeclarations,
+            Set<String> reservedNames)
     {
         String name = current.getName(constants);
         String signature = constants.getConstantUtf8(current.getSignatureIndex());
@@ -314,7 +329,7 @@ public final class FastInstructionListBuilder {
             return;
         }
 
-        int newNameIndex = createUniqueNameIndex(constants, localVariables, name);
+        int newNameIndex = createUniqueNameIndex(constants, localVariables, name, reservedNames);
         if (sameSignatureConflict && !diffSignatureConflict) {
             current.setNameIndex(newNameIndex);
             return;
@@ -336,14 +351,47 @@ public final class FastInstructionListBuilder {
     }
 
     private static int createUniqueNameIndex(
-            ConstantPool constants, LocalVariables localVariables, String name)
+            ConstantPool constants, LocalVariables localVariables, String name,
+            Set<String> reservedNames)
     {
         int suffix = 2;
         int nameIndex;
+        String candidate;
         do {
-            nameIndex = constants.addConstantUtf8(name + suffix++);
-        } while (localVariables.containsLocalVariableWithNameIndex(nameIndex));
+            candidate = name + suffix++;
+            nameIndex = constants.addConstantUtf8(candidate);
+        } while (localVariables.containsLocalVariableWithNameIndex(nameIndex)
+                || reservedNames.contains(candidate));
         return nameIndex;
+    }
+
+    private static Set<String> collectNestedLambdaLocalNames(ConstantPool constants, Method method) {
+        Set<String> names = new HashSet<>();
+        collectNestedLambdaLocalNames(constants, method, names);
+        return names;
+    }
+
+    private static void collectNestedLambdaLocalNames(
+            ConstantPool constants, Method method, Set<String> names) {
+        if (method == null || method.getLambdas() == null) {
+            return;
+        }
+        for (LambdaInstruction lambda : method.getLambdas()) {
+            Method lambdaMethod = lambda.getMethod();
+            if (lambdaMethod == null) {
+                continue;
+            }
+            LocalVariables lambdaLvs = lambdaMethod.getLocalVariables();
+            if (lambdaLvs != null) {
+                for (int i = 0; i < lambdaLvs.size(); i++) {
+                    LocalVariable lv = lambdaLvs.getLocalVariableAt(i);
+                    if (lv.getNameIndex() >= 0) {
+                        names.add(constants.getConstantUtf8(lv.getNameIndex()));
+                    }
+                }
+            }
+            collectNestedLambdaLocalNames(constants, lambdaMethod, names);
+        }
     }
 
     private static void initializeImmediatelyReturnedDeclarations(

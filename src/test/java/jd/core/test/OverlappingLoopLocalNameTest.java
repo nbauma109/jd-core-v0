@@ -236,6 +236,40 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
         assertEquals("k", outerK.getName(cp));
         assertEquals("a", initA.getName(cp));
         assertEquals("k2", initK.getName(cp));
+
+        // Reserved lambda parameter name k2 must be skipped when renaming a conflicting loop local.
+        jd.core.model.classfile.LocalVariable outerR =
+                new jd.core.model.classfile.LocalVariable(0, 50, cp.addConstantUtf8("r"), sigIdx, 27);
+        outerR.rememberDeclaredRange();
+        jd.core.model.classfile.LocalVariable loopR =
+                new jd.core.model.classfile.LocalVariable(10, 20, cp.addConstantUtf8("r"), sigIdx, 28);
+        loopR.rememberDeclaredRange();
+        jd.core.model.classfile.LocalVariables lvs5 = new jd.core.model.classfile.LocalVariables();
+        lvs5.add(outerR);
+        lvs5.add(loopR);
+        java.lang.reflect.Method renameWithReserved = jd.core.process.analyzer.instruction.fast.FastInstructionListBuilder.class
+                .getDeclaredMethod("renameConflictingDeclarations",
+                        jd.core.model.classfile.ConstantPool.class,
+                        jd.core.model.classfile.LocalVariables.class,
+                        java.util.List.class,
+                        java.util.Set.class);
+        renameWithReserved.setAccessible(true);
+        renameWithReserved.invoke(null, cp, lvs5, java.util.List.of(
+                new jd.core.model.instruction.fast.instruction.FastDeclaration(0, 1, outerR, null),
+                new jd.core.model.instruction.fast.instruction.FastDeclaration(10, 1, loopR, null)),
+                java.util.Set.of("r2"));
+        assertEquals("r", outerR.getName(cp));
+        assertEquals("r3", loopR.getName(cp));
+
+        // Field capture name tracks the renamed outer LocalVariable dynamically.
+        jd.core.model.classfile.Field capturedField = new jd.core.model.classfile.Field(
+                new org.apache.bcel.classfile.Field(0, cp.addConstantUtf8("val$r"), sigIdx, null, null));
+        int oldIdx = cp.addConstantUtf8("r");
+        capturedField.setOuterMethodLocalVariableNameIndex(oldIdx);
+        capturedField.setConstantPool(cp);
+        assertEquals("r", capturedField.getOuterMethodLocalVariableName());
+        capturedField.setOuterMethodLocalVariable(loopR, cp);
+        assertEquals("r3", capturedField.getOuterMethodLocalVariableName());
     }
 
     private Loader compileToZipLoader(String className, String source) throws IOException {
