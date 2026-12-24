@@ -252,9 +252,9 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
         findEnclosingSig.setAccessible(true);
         Method refsEnclosing = ClassFile.class.getDeclaredMethod("referencesEnclosingMethodTypeParameter");
         refsEnclosing.setAccessible(true);
-        Method hasFieldSig = ClassFile.class.getDeclaredMethod("hasAnyFieldGenericSignature");
+        Method hasFieldSig = ClassFile.class.getDeclaredMethod("referencesFieldTypeParameters", Set.class);
         hasFieldSig.setAccessible(true);
-        Method hasMethodSig = ClassFile.class.getDeclaredMethod("hasAnyMethodGenericSignature");
+        Method hasMethodSig = ClassFile.class.getDeclaredMethod("referencesMethodTypeParameters", Set.class);
         hasMethodSig.setAccessible(true);
 
         // Empty syntheticFields short-circuits readsAnySyntheticField
@@ -287,8 +287,8 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
             fieldsField.set(cf, null);
             assertFalse((boolean) readsSynthetic.invoke(cf, Set.of("x:I")));
             assertNull(findEnclosingSig.invoke(null, cf, "m", "()V"));
-            assertFalse((boolean) hasFieldSig.invoke(cf));
-            assertFalse((boolean) hasMethodSig.invoke(cf));
+            assertFalse((boolean) hasFieldSig.invoke(cf, Set.of("T")));
+            assertFalse((boolean) hasMethodSig.invoke(cf, Set.of("T")));
 
             // EnclosingMethod with enclosingMethodIndex == 0
             java.lang.reflect.Constructor<EnclosingMethod> emCtor = EnclosingMethod.class.getDeclaredConstructor(
@@ -571,10 +571,10 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
         assertTrue((boolean) invokeHelper(cf, generic, "referencesEnclosingMethodTypeParameter", none));
         assertFalse((boolean) invokeHelper(cf, independent, "referencesEnclosingMethodTypeParameter", none));
         assertFalse((boolean) invokeHelper(cf, holder, "referencesEnclosingMethodTypeParameter", none));
-        assertFalse((boolean) invokeHelper(cf, plain, "hasAnyFieldGenericSignature", none));
-        assertFalse((boolean) invokeHelper(cf, plain, "hasAnyMethodGenericSignature", none));
-        assertTrue((boolean) invokeHelper(cf, generic, "hasAnyMethodGenericSignature", none));
-        assertTrue((boolean) invokeHelper(cf, holder, "hasAnyMethodGenericSignature", none));
+        assertFalse((boolean) invokeHelper(cf, plain, "referencesFieldTypeParameters", new Class<?>[] {Set.class}, Set.of("U")));
+        assertFalse((boolean) invokeHelper(cf, plain, "referencesMethodTypeParameters", new Class<?>[] {Set.class}, Set.of("V")));
+        assertTrue((boolean) invokeHelper(cf, generic, "referencesMethodTypeParameters", new Class<?>[] {Set.class}, Set.of("V")));
+        assertFalse((boolean) invokeHelper(cf, holder, "referencesMethodTypeParameters", new Class<?>[] {Set.class}, Set.of("V")));
         // The JVM descriptor alone is not a generic signature: this local type can be promoted.
         assertTrue(independent.isLocalNamedStaticType());
         assertFalse(generic.isLocalNamedStaticType());
@@ -601,6 +601,99 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
                 new Class<?>[] {byte[].class}, new byte[] {(byte) Const.ALOAD_1}));
     }
 
+    @Test
+    public void testUnrelatedGenericLocalClassCanBePromotedAndRecompiled() throws Exception {
+        Loader loader = compileToZipLoader("IndependentHost", """
+                import java.util.List;
+                public interface IndependentHost<T> {
+                    default int use() {
+                        class Local {
+                            List<String> values = List.of("value");
+                            <T extends Comparable<T>> T identity(T value) { return value; }
+                            int size() {
+                                List<Integer> numbers = List.of(1);
+                                return values.size() + numbers.size();
+                            }
+                        }
+                        Local local = new Local();
+                        return local.size() + local.identity("x").length();
+                    }
+                }
+                """);
+        ClassFile host = ClassFileDeserializer.deserialize(loader, "IndependentHost");
+        ClassFile local = host.getInnerClassFiles().stream()
+                .filter(c -> "IndependentHost$1Local".equals(c.getThisClassName())).findFirst().orElseThrow();
+        assertTrue(local.isLocalNamedStaticType());
+        String output = decompile("IndependentHost", loader);
+        assertTrue(output, output.contains("class Local"));
+        assertTrue(output, output.contains(".size()"));
+        compileToZipLoader("IndependentHost", output);
+    }
+
+    @Test
+    public void testEnclosingTypeParameterUsedInSignatures() throws Exception {
+        Loader loader = compileToZipLoader("ScopeHost", """
+                import java.util.List;
+                public interface ScopeHost<T> {
+                    default Object field() {
+                        class FieldCapture { List<? extends T[]> value; }
+                        return new FieldCapture();
+                    }
+                    default Object method() {
+                        class MethodCapture { <U extends T> U get() { return null; } }
+                        return new MethodCapture();
+                    }
+                    default <M> Object local() {
+                        class LocalCapture {
+                            int get() { List<M> value = null; return value == null ? 0 : value.size(); }
+                        }
+                        return new LocalCapture();
+                    }
+                    default <M> Object independent() {
+                        class Independent<M extends Runnable> {
+                            List<M> field;
+                            <T extends Comparable<T>> T identity(T value) { return value; }
+                        }
+                        return new Independent<Runnable>();
+                    }
+                    default Object base() {
+                        class BaseCapture extends java.util.ArrayList<T> {}
+                        return new BaseCapture();
+                    }
+                    default Object methodShadow() {
+                        class MethodShadow { <T> T get(T value) { return value; } }
+                        return new MethodShadow();
+                    }
+                }
+                """);
+        ClassFile host = ClassFileDeserializer.deserialize(loader, "ScopeHost");
+        for (String name : List.of("FieldCapture", "MethodCapture", "LocalCapture", "BaseCapture")) {
+            ClassFile local = host.getInnerClassFiles().stream()
+                    .filter(c -> ("ScopeHost$1" + name).equals(c.getThisClassName())).findFirst().orElseThrow();
+            assertFalse(name, local.isLocalNamedStaticType());
+        }
+        for (String name : List.of("Independent", "MethodShadow")) {
+            ClassFile local = host.getInnerClassFiles().stream()
+                    .filter(c -> ("ScopeHost$1" + name).equals(c.getThisClassName())).findFirst().orElseThrow();
+            assertTrue(name, local.isLocalNamedStaticType());
+        }
+    }
+
+    @Test
+    public void testSignatureVariablesRespectTokenBoundariesAndFormalNames() throws Exception {
+        Class<?> cf = ClassFile.class;
+        Class<?>[] string = {String.class};
+        Object variables = invokeHelper(cf, null, "signatureVariables", string,
+                "<Empty:U::Ljava/lang/Runnable;V:TT;>Lpkg/TT<+TU;>.Nested<-[TV;>;");
+        assertEquals(Set.of("Empty", "U", "V"),
+                invokeHelper(variables.getClass(), variables, "declared", new Class<?>[0]));
+        assertEquals(Set.of("T", "U", "V"),
+                invokeHelper(variables.getClass(), variables, "referenced", new Class<?>[0]));
+        variables = invokeHelper(cf, null, "signatureVariables", string, "<T:>()V");
+        assertEquals(Set.of("T"), invokeHelper(variables.getClass(), variables, "declared", new Class<?>[0]));
+        assertEquals(Set.of(), invokeHelper(variables.getClass(), variables, "referenced", new Class<?>[0]));
+    }
+
     private static byte[] fieldRead(int index) {
         return new byte[] {(byte) Const.GETFIELD, (byte) (index >>> 8), (byte) index};
     }
@@ -621,8 +714,6 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
                     public void plain(Object arg) {}
                     public void set(T value) {}
                 }
-                class Dollar$Plain {}
-                class Dollar$WithNested { static class Nested {} }
                 """);
         ClassFile host = ClassFileDeserializer.deserialize(loader, "WriterHost");
         ClassFile local = ClassFileDeserializer.deserialize(loader, "WriterHost$1Local");
@@ -684,6 +775,21 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
         assertEquals(List.of("Ljava/util/List<TT;>;", "*"), invokeHelper(sw, null, "extractTopLevelTypeArgs",
                 new Class<?>[] {String.class, String.class}, "Ljava/util/Map<Ljava/util/List<TT;>;*>;", "Ljava/util/Map<"));
 
+    }
+
+    @Test
+    public void testClassFileWriterFallbacks() throws Exception {
+        Loader loader = compileToZipLoader("WriterHost", """
+                import java.util.List;
+                public class WriterHost {
+                    static List raw;
+                    static List<String> typed;
+                    static String text;
+                }
+                class Dollar$Plain {}
+                class Dollar$WithNested { static class Nested {} }
+                """);
+        ClassFile host = ClassFileDeserializer.deserialize(loader, "WriterHost");
         Class<?> cw = jd.core.process.writer.ClassFileWriter.class;
         var writerCtor = cw.getDeclaredConstructor(Loader.class, jd.core.printer.Printer.class,
                 jd.core.model.reference.ReferenceMap.class, List.class);

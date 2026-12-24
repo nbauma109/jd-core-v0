@@ -38,6 +38,7 @@ import org.jd.core.v1.util.StringConstants;
 
 import jd.core.util.TypeNameUtil;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -365,7 +366,7 @@ public class ClassFile extends Base
         if (this.innerClassFiles != null && !this.innerClassFiles.isEmpty()) {
             return false;
         }
-        if (hasAnyGenericSignature() && enclosingTypeHasTypeParameters()) {
+        if (referencesTypeParameters(signatureVariables(signatureOf(this.outerClass)).declared())) {
             return false;
         }
         if (referencesEnclosingMethodTypeParameter()) {
@@ -449,20 +450,7 @@ public class ClassFile extends Base
         return false;
     }
 
-    /**
-     * Returns true when this local class has a generic signature (class, field, or method)
-     * referencing a type parameter declared by its enclosing method.
-     */
-    private boolean enclosingTypeHasTypeParameters()
-    {
-        for (Attribute attr : this.outerClass.getAttributes()) {
-            if (attr instanceof Signature signature && signature.getSignature().startsWith("<")) {
-                return true;
-            }
-        }
-        return false;
-    }
-
+    /** Returns true when a local class signature uses a type variable of its enclosing method. */
     private boolean referencesEnclosingMethodTypeParameter()
     {
         for (Attribute attr : getAttributes()) {
@@ -477,7 +465,7 @@ public class ClassFile extends Base
                 if (enclosingSig == null || !enclosingSig.startsWith("<")) {
                     return false;
                 }
-                return hasAnyGenericSignature();
+                return referencesTypeParameters(signatureVariables(enclosingSig).declared());
             }
         }
         return false;
@@ -497,41 +485,125 @@ public class ClassFile extends Base
         return null;
     }
 
-    private boolean hasAnyGenericSignature()
+    private static String signatureOf(Base member)
     {
-        for (Attribute attr : getAttributes()) {
-            if (attr instanceof Signature) {
-                return true;
-            }
-        }
-        return hasAnyFieldGenericSignature() || hasAnyMethodGenericSignature();
+        Signature signature = member.getAttributeSignature();
+        return signature == null ? "" : signature.getSignature();
     }
 
-    private boolean hasAnyFieldGenericSignature()
+    private boolean referencesTypeParameters(Set<String> enclosingParameters)
     {
-        if (this.fields == null) {
+        if (enclosingParameters.isEmpty()) {
             return false;
         }
-        for (Field f : this.fields) {
-            if (f.getAttributeSignature() != null) {
-                return true;
+        SignatureVariables classSignature = signatureVariables(signatureOf(this));
+        Set<String> visible = new HashSet<>(enclosingParameters);
+        visible.removeAll(classSignature.declared());
+        return !Collections.disjoint(visible, classSignature.referenced())
+                || referencesFieldTypeParameters(visible) || referencesMethodTypeParameters(visible);
+    }
+
+    private boolean referencesFieldTypeParameters(Set<String> visible)
+    {
+        if (this.fields != null) {
+            for (Field field : this.fields) {
+                if (!Collections.disjoint(visible, signatureVariables(signatureOf(field)).referenced())) {
+                    return true;
+                }
             }
         }
         return false;
     }
 
-    private boolean hasAnyMethodGenericSignature()
+    private boolean referencesMethodTypeParameters(Set<String> visible)
     {
-        if (this.methods == null) {
-            return false;
-        }
-        for (Method m : this.methods) {
-            if (m.getAttributeSignature() != null
-                    || (m.getLocalVariables() != null && m.getLocalVariables().hasGenericSignatures())) {
-                return true;
+        if (this.methods != null) {
+            for (Method method : this.methods) {
+                SignatureVariables methodSignature = signatureVariables(signatureOf(method));
+                Set<String> methodVisible = new HashSet<>(visible);
+                methodVisible.removeAll(methodSignature.declared());
+                if (!Collections.disjoint(methodVisible, methodSignature.referenced())
+                        || referencesLocalTypeParameters(method.getLocalVariables(), methodVisible)) {
+                    return true;
+                }
             }
         }
         return false;
+    }
+
+    private boolean referencesLocalTypeParameters(LocalVariables variables, Set<String> visible)
+    {
+        if (variables != null && variables.hasGenericSignatures()) {
+            for (int i = 0; i < variables.size(); i++) {
+                LocalVariable variable = variables.getLocalVariableAt(i);
+                if (variable.getSignatureIndex() > 0
+                        && !Collections.disjoint(visible, signatureVariables(variable.getSignature(this.constants)).referenced())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private record SignatureVariables(Set<String> declared, Set<String> referenced) {}
+
+    private static SignatureVariables signatureVariables(String signature)
+    {
+        Set<String> declared = new HashSet<>();
+        Set<String> referenced = new HashSet<>();
+        int start = 0;
+        if (signature.startsWith("<")) {
+            char[] chars = signature.toCharArray();
+            start = 1;
+            while (chars[start] != '>') {
+                int colon = signature.indexOf(':', start);
+                declared.add(signature.substring(start, colon));
+                start = colon;
+                do {
+                    start++;
+                    // An absent class bound is followed by the colon of an interface bound.
+                    if (hasTypeBound(signature, start)) {
+                        int end = SignatureUtil.skipSignature(chars, chars.length, start);
+                        collectTypeVariables(signature.substring(start, end), referenced);
+                        start = end;
+                    }
+                } while (chars[start] == ':');
+            }
+            start++;
+        }
+        collectTypeVariables(signature.substring(start), referenced);
+        return new SignatureVariables(declared, referenced);
+    }
+
+    private static boolean hasTypeBound(String signature, int start)
+    {
+        int semicolon = signature.indexOf(';', start);
+        int colon = signature.indexOf(':', start);
+        // An empty bound may also be followed by the next formal parameter or the end of the header.
+        return semicolon != -1 && (colon == -1 || semicolon < colon)
+                && signature.charAt(start) != '>';
+    }
+
+    private static void collectTypeVariables(String signature, Set<String> referenced)
+    {
+        for (int i = 0; i < signature.length(); i++) {
+            char token = signature.charAt(i);
+            if (token == 'L' || token == '.') {
+                // A class-name segment such as Lpkg/TT; is not a type-variable token.
+                // Stop before type arguments so that generic and inner-class arguments are visited.
+                while (i + 1 < signature.length() && signature.charAt(i + 1) != ';'
+                        && signature.charAt(i + 1) != '<') {
+                    i++;
+                }
+            } else if (token == 'T') {
+                int end = signature.indexOf(';', i + 1);
+                if (end == -1) {
+                    return;
+                }
+                referenced.add(signature.substring(i + 1, end));
+                i = end;
+            }
+        }
     }
 
     /** A type variable of an enclosing class cannot be qualified: a member of the same name would take its place. */
