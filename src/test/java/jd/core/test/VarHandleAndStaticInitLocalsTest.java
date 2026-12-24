@@ -1,17 +1,15 @@
 package jd.core.test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
-import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -93,6 +91,14 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
                         int k1 = (int) VH_LE_INT.get(data, i);
                         return k1;
                     }
+
+                    public static void setLeInt(byte[] data, int i, int v) {
+                        VH_LE_INT.set(data, i, v);
+                    }
+
+                    public static Object getBoxed(byte[] data, int i) {
+                        return VH_LE_INT.get(data, i);
+                    }
                 }
                 """;
 
@@ -112,7 +118,7 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
             Method readLeInt = cls.getMethod("readLeInt", byte[].class, int.class);
             byte[] bytes = { 0x01, 0x02, 0x03, 0x04 };
             assertEquals(0x04030201, readLeInt.invoke(null, bytes, 0));
-            assertTrue(cls.getField("MIXED").getLong(null) != 0L);
+            assertNotEquals(0L, cls.getField("MIXED").getLong(null));
         }
     }
 

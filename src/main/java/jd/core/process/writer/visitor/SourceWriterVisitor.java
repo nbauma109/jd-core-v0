@@ -4225,7 +4225,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         }
         String descriptor = this.constants.getConstantUtf8(cnat.getSignatureIndex());
         String returnSig = SignatureUtil.getMethodReturnedSignature(descriptor);
-        if (returnSig.length() == 1 && !"V".equals(returnSig)) {
+        if (returnSig != null && returnSig.length() == 1 && !"V".equals(returnSig)) {
             return returnSig;
         }
         return null;
