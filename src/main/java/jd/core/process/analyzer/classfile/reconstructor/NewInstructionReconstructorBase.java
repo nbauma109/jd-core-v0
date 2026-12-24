@@ -18,10 +18,15 @@ package jd.core.process.analyzer.classfile.reconstructor;
 
 import org.apache.bcel.Const;
 import org.apache.bcel.classfile.ConstantCP;
+import org.apache.bcel.classfile.ConstantFieldref;
 import org.apache.bcel.classfile.ConstantNameAndType;
 
+import java.util.ArrayList;
 import java.util.List;
 
+import jd.core.process.analyzer.classfile.visitor.SearchInstructionByTypeVisitor;
+import jd.core.model.instruction.bytecode.instruction.LoadInstruction;
+import jd.core.model.instruction.bytecode.instruction.GetField;
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
 import jd.core.model.classfile.Field;
@@ -103,7 +108,96 @@ public class NewInstructionReconstructorBase
                     }
                 }
             }
+
+            initCapturedParameterNames(classFile, method, invokeNew, innerClassFile);
         }
+    }
+
+    /**
+     * ECJ's instance initializers read the captured variables from the parameters of the constructor, not from
+     * fields: these parameters take the names of the variables passed by the "new" instruction.
+     */
+    private static void initCapturedParameterNames(
+            ClassFile classFile, Method method, InvokeNew invokeNew, ClassFile innerClassFile)
+    {
+        if (innerClassFile.getInternalAnonymousClassName() == null) {
+            return;
+        }
+
+        ConstantPool constants = classFile.getConstantPool();
+        ConstantPool innerConstants = innerClassFile.getConstantPool();
+        ConstantCP cmr = constants.getConstantMethodref(invokeNew.getIndex());
+        ConstantNameAndType nameAndType = constants.getConstantNameAndType(cmr.getNameAndTypeIndex());
+        Method constructor = innerClassFile.getMethod(
+                constants.getConstantUtf8(nameAndType.getNameIndex()),
+                constants.getConstantUtf8(nameAndType.getSignatureIndex()));
+
+        if (constructor == null || constructor.getFastNodes() == null || constructor.getLocalVariables() == null) {
+            return;
+        }
+
+        boolean renamed = false;
+        for (LoadInstruction load : findLoads(constructor.getFastNodes())) {
+            LocalVariable parameter = load.getIndex() == 0 ? null : constructor.getLocalVariables()
+                    .getLocalVariableWithIndexAndOffset(load.getIndex(), load.getOffset());
+            if (parameter == null) {
+                continue;
+            }
+            Instruction arg = searchInstructionInArgs(constants, invokeNew, load.getIndex() - 1);
+            String name = arg == null ? null : capturedVariableName(classFile, method, arg);
+            if (name != null) {
+                parameter.setNameIndex(innerConstants.addConstantUtf8(name));
+                constructor.addCapturedParameterSlot(load.getIndex());
+                renamed = true;
+            }
+        }
+
+        if (renamed) {
+            // The anonymous classes created by this constructor took the former names of its parameters
+            SearchInstructionByTypeVisitor<InvokeNew> creations = new SearchInstructionByTypeVisitor<>(
+                    InvokeNew.class, nested -> {
+                        initAnonymousClassConstructorParameterName(innerClassFile, constructor, nested);
+                        return false;
+                    });
+            constructor.getFastNodes().forEach(creations::visit);
+        }
+    }
+
+    private static List<LoadInstruction> findLoads(List<Instruction> instructions) {
+        List<LoadInstruction> loads = new ArrayList<>();
+        SearchInstructionByTypeVisitor<LoadInstruction> visitor = new SearchInstructionByTypeVisitor<>(
+                LoadInstruction.class, load -> {
+                    loads.add(load);
+                    return false;
+                });
+        instructions.forEach(visitor::visit);
+        return loads;
+    }
+
+    private static String capturedVariableName(ClassFile classFile, Method method, Instruction arg)
+    {
+        ConstantPool constants = classFile.getConstantPool();
+        Instruction value = arg instanceof CheckCast checkCast ? checkCast.getObjectref() : arg;
+
+        if (value instanceof LoadInstruction load) {
+            LocalVariable lv = method.getLocalVariables()
+                    .getLocalVariableWithIndexAndOffset(load.getIndex(), load.getOffset());
+            if (lv == null) {
+                return null;
+            }
+            lv.setFinalFlag(true);
+            return constants.getConstantUtf8(lv.getNameIndex());
+        }
+        // Variable already captured by the class creating the instance
+        if (value instanceof GetField getField) {
+            ConstantFieldref fieldref = constants.getConstantFieldref(getField.getIndex());
+            ConstantNameAndType nameAndType = constants.getConstantNameAndType(fieldref.getNameAndTypeIndex());
+            String fieldName = constants.getConstantUtf8(nameAndType.getNameIndex());
+            if (fieldName.startsWith("val$")) {
+                return fieldName.substring("val$".length());
+            }
+        }
+        return null;
     }
 
     private static Instruction searchInstructionInArgs(

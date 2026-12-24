@@ -748,23 +748,26 @@ public final class ClassFileLayouter {
         }
         int parameterSlots = parameterSlots(constants.getConstantUtf8(method.getDescriptorIndex()));
         for (Instruction instruction : list) {
-            if (!canMoveToInitializer(constants, instruction, parameterSlots)) {
+            if (!canMoveToInitializer(constants, method, instruction, parameterSlots)) {
                 return false;
             }
         }
         return true;
     }
 
-    private static boolean canMoveToInitializer(ConstantPool constants, Instruction instruction, int parameterSlots)
+    private static boolean canMoveToInitializer(ConstantPool constants, Method method, Instruction instruction,
+            int parameterSlots)
     {
         if (instruction instanceof InvokeNoStaticInstruction call && instruction.getOpcode() == Const.INVOKESPECIAL
                 && isConstructorCall(constants, call)) {
             return false;
         }
-        // A parameter of the constructor, read or written, is not declared by an initializer block
+        // A parameter of the constructor, read or written, is not declared by an initializer block, unless it is a
+        // captured variable
         if (CheckLocalVariableUsedVisitor.visit(
                 used -> (used instanceof LoadInstruction || used.getOpcode() == Const.IINC)
-                        && used.getIndex() >= 1 && used.getIndex() <= parameterSlots, instruction)) {
+                        && used.getIndex() >= 1 && used.getIndex() <= parameterSlots
+                        && !method.isCapturedParameterSlot(used.getIndex()), instruction)) {
             return false;
         }
         // Captured variable or outer instance not reconstructed
