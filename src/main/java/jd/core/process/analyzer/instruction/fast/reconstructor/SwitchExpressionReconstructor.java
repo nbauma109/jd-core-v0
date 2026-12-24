@@ -33,7 +33,9 @@ import org.apache.bcel.classfile.LineNumber;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.Method;
+import jd.core.model.instruction.bytecode.ByteCodeConstants;
 import jd.core.model.instruction.bytecode.instruction.BranchInstruction;
+import jd.core.model.instruction.bytecode.instruction.DupLoad;
 import jd.core.model.instruction.bytecode.instruction.Goto;
 import jd.core.model.instruction.bytecode.instruction.IConst;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
@@ -381,21 +383,37 @@ public final class SwitchExpressionReconstructor {
             return null;
         }
 
-        /** @return the value of the branch, made of the ternary operators and switch expressions ending with the one given */
+        /** @return the value of the branch, made of the ternary operators, array initializers, and switch expressions ending with the one given */
         private Instruction value(Instruction value) {
             LocalVariableAnalyzer.setArgumentTypes(classFile.getConstantPool(), listForAnalyze);
-            return replaceOperands(reconstructTernaryOperators(value));
+            return replaceOperands(reconstructBranchValue(value));
         }
 
-        /** @return the value of the branch, made of the ternary operators ending with the one given, if any */
-        private Instruction reconstructTernaryOperators(Instruction value) {
-            if (value == null || list.stream().noneMatch(TernaryOpStore.class::isInstance)) {
+        /** @return the value of the branch, reconstructing ternary operators and initialized arrays ending with the one given */
+        private Instruction reconstructBranchValue(Instruction value) {
+            if (value == null) {
+                return null;
+            }
+            boolean hasTernary = list.stream().anyMatch(TernaryOpStore.class::isInstance);
+            boolean hasArrayInit = value instanceof DupLoad && !list.isEmpty();
+            if (!hasTernary && !hasArrayInit) {
                 return value;
             }
-            list.add(value);
-            ComparisonInstructionAnalyzer.aggregate(list);
-            TernaryOpReconstructor.reconstruct(list);
-            return list.get(list.size() - 1);
+            Instruction result = value;
+            if (hasTernary) {
+                list.add(result);
+                ComparisonInstructionAnalyzer.aggregate(list);
+                TernaryOpReconstructor.reconstruct(list);
+                result = list.remove(list.size() - 1);
+            }
+            if (hasArrayInit && result instanceof DupLoad) {
+                ReturnInstruction holder = new ReturnInstruction(
+                        ByteCodeConstants.XRETURN, result.getOffset(), result.getLineNumber(), result, null);
+                list.add(holder);
+                InitArrayInstructionReconstructor.reconstruct(list);
+                result = holder.getValueref();
+            }
+            return result;
         }
 
         /** @return the value of the case, with its switch expressions in place of the values standing for them */
