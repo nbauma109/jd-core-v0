@@ -608,7 +608,8 @@ public class ClassFile extends Base
 
     private static void collectTypeVariables(String signature, Set<String> referenced)
     {
-        for (int i = 0; i < signature.length(); i++) {
+        int i = 0;
+        while (i < signature.length()) {
             char token = signature.charAt(i);
             if (token == 'L' || token == '.') {
                 // A class-name segment such as Lpkg/TT; is not a type-variable token.
@@ -625,6 +626,7 @@ public class ClassFile extends Base
                 referenced.add(signature.substring(i + 1, end));
                 i = end;
             }
+            i++;
         }
     }
 
