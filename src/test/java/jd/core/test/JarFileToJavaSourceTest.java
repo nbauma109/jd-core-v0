@@ -193,9 +193,20 @@ public class JarFileToJavaSourceTest {
         assertTrue("No class of " + repoName + " was decompiled: the tests would run on the original sources", decompiled > 0);
         assertEquals("Classes which the decompiler failed on: " + failures.keySet(), 0, failures.size());
 
-        int exitCode = runMaven(projectDir, mavenGoal, extraArgs);
-        // (when the build fails, the failed tests of the library are named: the output of Maven does not)
-        assertEquals("Maven failed, the failed tests of " + repoName + ": " + UpstreamTestReports.failedTests(projectDir.toPath()),
+        Path mavenLog = Files.createTempFile(repoName + "-maven-", ".log");
+        int exitCode;
+        String mavenOutputTail = "";
+        try {
+            exitCode = runMaven(projectDir, mavenGoal, extraArgs, mavenLog);
+            if (exitCode != 0) {
+                mavenOutputTail = tailOf(mavenLog, 100);
+            }
+        } finally {
+            Files.deleteIfExists(mavenLog);
+        }
+        // (when the build fails, the failed tests of the library and the end of Maven's output are included)
+        assertEquals("Maven failed, the failed tests of " + repoName + ": " + UpstreamTestReports.failedTests(projectDir.toPath())
+                + (mavenOutputTail.isEmpty() ? "" : "\n--- Maven output tail ---\n" + mavenOutputTail),
                 0, exitCode);
         System.out.println("Verified " + UpstreamTestReports.verifyExecutedTests(projectDir.toPath())
                 + " executed upstream tests of " + repoName);
@@ -257,7 +268,7 @@ public class JarFileToJavaSourceTest {
         return projectDir;
     }
 
-    private static int runMaven(File directory, String goal, List<String> extraArgs) throws IOException, InterruptedException {
+    private static int runMaven(File directory, String goal, List<String> extraArgs, Path logFile) throws IOException, InterruptedException {
         String mvn = System.getProperty("os.name").toLowerCase().contains("win") ? "mvn.cmd" : "mvn";
         List<String> command = new ArrayList<>(List.of(mvn, "--batch-mode", goal, "--no-transfer-progress",
                 "-Danimal.sniffer.skip=true",
@@ -274,8 +285,14 @@ public class JarFileToJavaSourceTest {
         builder.environment().remove("JAVA_TOOL_OPTIONS");
         builder.directory(directory);
         builder.redirectErrorStream(true);
-        builder.inheritIO();
+        builder.redirectOutput(logFile.toFile());
         return builder.start().waitFor();
+    }
+
+    private static String tailOf(Path logFile, int maxLines) throws IOException {
+        List<String> lines = Files.readAllLines(logFile, java.nio.charset.StandardCharsets.UTF_8);
+        int start = Math.max(0, lines.size() - maxLines);
+        return String.join("\n", lines.subList(start, lines.size()));
     }
 
     private static void deleteSourcesOfTheClassesOfTheJar(Path sourceDirectory, Set<String> jarEntries)
