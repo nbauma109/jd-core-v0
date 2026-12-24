@@ -825,7 +825,12 @@ public final class ClassFileAnalyzer
             recordComponents.add(new RecordComponent(annotationEntries, name, signature));
         }
         classFile.setRecordComponents(recordComponents.toArray(RecordComponent[]::new));
-        classFile.setFields(new Field[0]);
+        // Records cannot declare extra instance fields, but may declare static fields
+        // (and the synthetic $assertionsDisabled flag used by assert reconstruction).
+        Field[] staticFields = Arrays.stream(classFile.getFields())
+                .filter(f -> (f.getAccessFlags() & Const.ACC_STATIC) != 0)
+                .toArray(Field[]::new);
+        classFile.setFields(staticFields);
     }
 
     public static int preAnalyzeSingleMethod(ClassFile classFile, VariableNameGenerator variableNameGenerator, int outerThisFieldrefIndex, final Method method) {
