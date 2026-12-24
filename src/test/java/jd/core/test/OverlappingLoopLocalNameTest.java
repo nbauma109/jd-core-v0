@@ -99,8 +99,10 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
 
         jd.core.model.classfile.LocalVariable outer =
                 new jd.core.model.classfile.LocalVariable(0, 50, nameIdx, sigIdx, 15);
+        outer.rememberDeclaredRange();
         jd.core.model.classfile.LocalVariable loopVar =
                 new jd.core.model.classfile.LocalVariable(30, 10, nameIdx, sigIdx, 16);
+        loopVar.rememberDeclaredRange();
         jd.core.model.classfile.LocalVariables lvs = new jd.core.model.classfile.LocalVariables();
         lvs.add(outer);
         lvs.add(loopVar);

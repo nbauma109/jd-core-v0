@@ -287,7 +287,9 @@ public final class FastInstructionListBuilder {
             }
             if (!signature.equals(constants.getConstantUtf8(previous.getSignatureIndex()))) {
                 diffSignatureConflict = true;
-            } else if (previous.getIndex() != current.getIndex()) {
+            } else if (previous.getIndex() != current.getIndex()
+                    && previous.getDeclaredEndPc() != -1
+                    && current.getDeclaredEndPc() != -1) {
                 sameSignatureConflict = true;
             }
         }
