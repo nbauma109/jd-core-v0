@@ -32,4 +32,8 @@ public class WildcardListCast<E> {
     void put(List<?> list) {
         this.elements = (List<E>) list;
     }
+
+    List<E> elements() {
+        return this.elements;
+    }
 }
