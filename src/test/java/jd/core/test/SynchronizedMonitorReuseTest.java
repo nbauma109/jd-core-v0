@@ -129,6 +129,22 @@ public class SynchronizedMonitorReuseTest extends AbstractTestCase {
         assertFalse((boolean) isMonitor.invoke(null, cp, namedObjLv));
         assertFalse((boolean) isMonitor.invoke(null, cp, unnamedLv));
         assertFalse((boolean) isMonitor.invoke(null, cp, strSameIdxLv));
+
+        // Reusing a synthetic monitor slot with an IStore must also start a fresh local variable.
+        java.lang.reflect.Method updateRange =
+                jd.core.process.analyzer.classfile.LocalVariableAnalyzer.class
+                        .getDeclaredMethod("updateRangeOfPreviousVariable",
+                                jd.core.model.classfile.ClassFile.class,
+                                jd.core.model.classfile.LocalVariables.class,
+                                jd.core.model.instruction.bytecode.instruction.IndexInstruction.class);
+        updateRange.setAccessible(true);
+        var lvs = new jd.core.model.classfile.LocalVariables();
+        lvs.add(monitorLv);
+        var istore = new jd.core.model.instruction.bytecode.instruction.IStore(
+                org.apache.bcel.Const.ISTORE, 30, 1, 3,
+                new jd.core.model.instruction.bytecode.instruction.IConst(org.apache.bcel.Const.ICONST_0, 29, 1, 0));
+        updateRange.invoke(null, cf, lvs, istore);
+        assertEquals(2, lvs.size());
     }
 
     private Loader compileToZipLoader(String className, String source) throws IOException {
