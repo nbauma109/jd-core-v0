@@ -287,9 +287,7 @@ public final class FastInstructionListBuilder {
             }
             if (!signature.equals(constants.getConstantUtf8(previous.getSignatureIndex()))) {
                 diffSignatureConflict = true;
-            } else if (previous.getIndex() != current.getIndex()
-                    && previous.getDeclaredEndPc() != -1
-                    && current.getDeclaredEndPc() != -1) {
+            } else if (isSameSignatureConflict(previous, current)) {
                 sameSignatureConflict = true;
             }
         }
@@ -310,6 +308,12 @@ public final class FastInstructionListBuilder {
                 candidate.setNameIndex(newNameIndex);
             }
         }
+    }
+
+    private static boolean isSameSignatureConflict(LocalVariable previous, LocalVariable current) {
+        return previous.getIndex() != current.getIndex()
+                && previous.getDeclaredEndPc() != -1
+                && current.getDeclaredEndPc() != -1;
     }
 
     private static int createUniqueNameIndex(
