@@ -21,11 +21,18 @@ import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 
 import org.apache.bcel.Const;
+import org.apache.bcel.Repository;
 import org.jd.core.v1.api.loader.Loader;
 import org.jd.core.v1.util.ZipLoader;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+
+import jd.core.model.classfile.LocalVariable;
+import jd.core.model.classfile.LocalVariables;
+import jd.core.model.instruction.bytecode.instruction.AStore;
+import jd.core.model.instruction.bytecode.instruction.IndexInstruction;
+import jd.core.process.analyzer.instruction.fast.FastInstructionListBuilder;
 
 /**
  * Regression test for issue #553: when a class is compiled without debug info
@@ -124,7 +131,7 @@ public class SlotReuseWithoutDebugInfoTest extends AbstractTestCase {
 
     @Test
     public void testStoreIndexOfCompactAndWideStores() throws Exception {
-        Method helper = jd.core.process.analyzer.instruction.fast.FastInstructionListBuilder.class
+        Method helper = FastInstructionListBuilder.class
                 .getDeclaredMethod("storeIndexAt", byte[].class, int.class);
         helper.setAccessible(true);
 
@@ -133,6 +140,38 @@ public class SlotReuseWithoutDebugInfoTest extends AbstractTestCase {
         assertEquals(258, helper.invoke(null, new byte[] { (byte) Const.WIDE, Const.ASTORE, 1, 2 }, 0));
         assertEquals(-1, helper.invoke(null, new byte[] { (byte) Const.WIDE, Const.ALOAD, 1, 2 }, 0));
         assertEquals(-1, helper.invoke(null, new byte[] { (byte) Const.WIDE, Const.ASTORE }, 0));
+    }
+
+    @Test
+    public void testStoreScanSkipsOtherSlotsAndStopsAtTheEndOfTheCode() throws Exception {
+        Method helper = FastInstructionListBuilder.class
+                .getDeclaredMethod("findFirstStoreOffsetAtOrAfter", byte[].class, int.class, int.class);
+        helper.setAccessible(true);
+        byte[] code = { Const.ASTORE_1, Const.ISTORE, 2, Const.LSTORE, 3, Const.FSTORE, 4,
+                Const.DSTORE, 5, (byte) Const.WIDE, (byte) Const.IINC, 0, 6, 0, 1, (byte) Const.RETURN };
+
+        assertEquals(1, helper.invoke(null, code, 0, 2));
+        assertEquals(7, helper.invoke(null, code, 0, 5));
+        assertEquals(-1, helper.invoke(null, code, 0, 6));
+        assertEquals(-1, helper.invoke(null, code, code.length, 1));
+        assertEquals(-1, helper.invoke(null, null, 0, 1));
+        assertEquals(-1, helper.invoke(null, new byte[] { Const.ASTORE }, 0, 1));
+    }
+
+    @Test
+    public void testLoopLocalWithoutALaterStoreIsRemoved() throws Exception {
+        Method helper = FastInstructionListBuilder.class.getDeclaredMethod("removeLocalVariable",
+                jd.core.model.classfile.Method.class, IndexInstruction.class, int.class);
+        helper.setAccessible(true);
+        // Object.<init> stores no local variable, so nothing can restart the range
+        jd.core.model.classfile.Method method = new jd.core.model.classfile.Method(
+                Repository.lookupClass(Object.class).getMethods()[0]);
+        method.setLocalVariables(new LocalVariables());
+        method.getLocalVariables().add(new LocalVariable(0, 10, 1, 1, 1));
+
+        helper.invoke(null, method, new AStore(Const.ASTORE, 0, 0, 1, null), 1);
+
+        assertEquals(0, method.getLocalVariables().size());
     }
 
     private Loader compileWithoutDebugInfo(String className, String source) throws IOException {
