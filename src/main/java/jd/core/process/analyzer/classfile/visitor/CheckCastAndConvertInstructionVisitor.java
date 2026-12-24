@@ -503,7 +503,8 @@ public final class CheckCastAndConvertInstructionVisitor
                 if (!typeMaker.isRawTypeAssignable(otLeft, otRight)) {
                     return;
                 }
-                if (typeArgsLeft instanceof ObjectType && typeArgsRight instanceof WildcardTypeArgument
+                if ((typeArgsLeft instanceof ObjectType || typeArgsLeft instanceof GenericType)
+                     && typeArgsRight instanceof WildcardTypeArgument
                  || typeArgsLeft instanceof GenericType
                      && (typeArgsRight instanceof WildcardExtendsTypeArgument
                       || typeArgsRight instanceof WildcardSuperTypeArgument)) {
@@ -526,7 +527,9 @@ public final class CheckCastAndConvertInstructionVisitor
                         TypeArgument typeArgumentLeft = typeArgsLeft.getTypeArgumentList().get(j);
                         TypeArgument typeArgumentRight = typeArgsRight.getTypeArgumentList().get(j);
                         if (typeArgumentLeft instanceof GenericType
-                                && typeArgumentRight instanceof WildcardExtendsTypeArgument) {
+                                && typeArgumentRight instanceof WildcardExtendsTypeArgument
+                         || (typeArgumentLeft instanceof ObjectType || typeArgumentLeft instanceof GenericType)
+                                && typeArgumentRight instanceof WildcardTypeArgument) {
                             valuerefAttribute.setValueref(new CheckCast(
                                     Const.CHECKCAST, valuerefAttribute.getOffset(),
                                     valuerefAttribute.getLineNumber(), descriptorIndex, valueref));

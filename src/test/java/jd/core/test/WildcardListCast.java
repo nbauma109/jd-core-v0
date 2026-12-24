@@ -1,0 +1,35 @@
+package jd.core.test;
+
+import java.util.List;
+import java.util.Map;
+
+/** javac emits no checkcast for these casts, as the erasure does not change. */
+public class WildcardListCast<E> {
+    private List<E> elements;
+
+    @SuppressWarnings("unchecked")
+    static <T> List<T> narrow(List<?> list) {
+        return (List<T>) list;
+    }
+
+    @SuppressWarnings("unchecked")
+    static <K, V> Map<K, V> narrowMap(Map<?, ?> map) {
+        return (Map<K, V>) map;
+    }
+
+    @SuppressWarnings("unchecked")
+    static <V> Map<String, V> narrowValues(Map<String, ?> map) {
+        return (Map<String, V>) map;
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T> int store(List<?> list) {
+        List<T> typed = (List<T>) list;
+        return typed.size();
+    }
+
+    @SuppressWarnings("unchecked")
+    void put(List<?> list) {
+        this.elements = (List<E>) list;
+    }
+}
