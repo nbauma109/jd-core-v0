@@ -2556,6 +2556,15 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         ConstantCP cmr = constants.getConstantMethodref(insi.getIndex());
         ConstantNameAndType cnat =
             constants.getConstantNameAndType(cmr.getNameAndTypeIndex());
+        String polyCast = signaturePolymorphicCastSignature(insi, cmr, cnat);
+        if (polyCast != null
+                && this.firstOffset <= this.previousOffset
+                && insi.getOffset() <= this.lastOffset) {
+            this.printer.print(insi.getLineNumber(), '(');
+            SignatureWriter.writeSignature(
+                    this.loader, this.printer, this.referenceMap, this.classFile, polyCast);
+            this.printer.print(insi.getLineNumber(), ')');
+        }
         boolean thisInvoke = false;
 
         if (insi.getObjectref().getOpcode() == Const.ALOAD &&
@@ -4202,6 +4211,24 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                 String internalClassName, String methodName, String descriptor) {
             this(internalClassName, methodName, descriptor, 0, true);
         }
+    }
+
+    private String signaturePolymorphicCastSignature(
+            InvokeNoStaticInstruction insi, ConstantCP cmr, ConstantNameAndType cnat)
+    {
+        if (insi.getOpcode() != Const.INVOKEVIRTUAL) {
+            return null;
+        }
+        String owner = this.constants.getConstantClassName(cmr.getClassIndex());
+        if (!"java/lang/invoke/VarHandle".equals(owner) && !"java/lang/invoke/MethodHandle".equals(owner)) {
+            return null;
+        }
+        String descriptor = this.constants.getConstantUtf8(cnat.getSignatureIndex());
+        String returnSig = SignatureUtil.getMethodReturnedSignature(descriptor);
+        if (returnSig.length() == 1 && !"V".equals(returnSig)) {
+            return returnSig;
+        }
+        return null;
     }
 
     private static boolean isReferenceSignature(String signature)

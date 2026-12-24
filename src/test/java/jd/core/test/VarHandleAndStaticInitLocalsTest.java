@@ -1,0 +1,140 @@
+package jd.core.test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
+
+import org.jd.core.v1.api.loader.Loader;
+import org.jd.core.v1.util.ZipLoader;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+/**
+ * Regression test for issue #552:
+ * <ol>
+ *   <li>Signature-polymorphic {@code VarHandle} / {@code MethodHandle} calls returning primitives
+ *       must retain their explicit call-site return cast.</li>
+ *   <li>Local variables assigned in branches of a static initializer and read afterwards must
+ *       be declared in the enclosing scope instead of inside each branch.</li>
+ * </ol>
+ */
+public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
+
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
+    @Override
+    protected boolean showLineNumbers() {
+        return false;
+    }
+
+    @Override
+    protected boolean recompile() {
+        return false;
+    }
+
+    @Test
+    public void testVarHandleCastAndStaticInitializerBranchLocals() throws Exception {
+        String source = """
+                import java.lang.invoke.MethodHandles;
+                import java.lang.invoke.VarHandle;
+                import java.nio.ByteOrder;
+
+                public class StringHelperLike {
+                    static final VarHandle VH_LE_INT = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.LITTLE_ENDIAN);
+                    public static final long MIXED;
+
+                    static {
+                        String prop = System.getProperty("no.such.seed");
+                        long x0;
+                        long x1;
+                        if (prop != null) {
+                            x0 = Long.parseLong(prop, 16);
+                            x1 = x0;
+                        } else {
+                            try {
+                                x0 = 11L;
+                                x1 = 22L;
+                            } catch (RuntimeException e) {
+                                x0 = 33L;
+                                x1 = 44L;
+                            }
+                        }
+                        for (int i = 0; i < 3; i++) {
+                            long s1 = x0;
+                            long s0 = x1;
+                            x0 = s0;
+                            s1 ^= s1 << 23;
+                            x1 = s1 ^ s0 ^ (s1 >>> 17) ^ (s0 >>> 26);
+                        }
+                        MIXED = x0 ^ x1;
+                    }
+
+                    public static int readLeInt(byte[] data, int i) {
+                        int k1 = (int) VH_LE_INT.get(data, i);
+                        return k1;
+                    }
+                }
+                """;
+
+        Loader loader = compileToZipLoader("StringHelperLike", source);
+        String out = decompile("StringHelperLike", loader);
+        assertTrue(out, out.contains("(int)VH_LE_INT.get(data, i)"));
+
+        // Recompile and verify runtime semantics.
+        Path dir = tmp.newFolder().toPath();
+        Path src = dir.resolve("StringHelperLike.java");
+        Files.writeString(src, out, StandardCharsets.UTF_8);
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertEquals(0, compiler.run(null, null, null, "-proc:none", "-d", dir.toString(), src.toString()));
+
+        try (URLClassLoader cl = new URLClassLoader(new URL[] { dir.toUri().toURL() })) {
+            Class<?> cls = cl.loadClass("StringHelperLike");
+            Method readLeInt = cls.getMethod("readLeInt", byte[].class, int.class);
+            byte[] bytes = { 0x01, 0x02, 0x03, 0x04 };
+            assertEquals(0x04030201, readLeInt.invoke(null, bytes, 0));
+            assertTrue(cls.getField("MIXED").getLong(null) != 0L);
+        }
+    }
+
+    private Loader compileToZipLoader(String className, String source) throws IOException {
+        Path dir = tmp.newFolder().toPath();
+        Path src = dir.resolve(className + ".java");
+        Files.writeString(src, source, StandardCharsets.UTF_8);
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        int rc = compiler.run(null, null, null, "-proc:none", "-g", "-d", dir.toString(), src.toString());
+        if (rc != 0) {
+            throw new AssertionError("javac failed with exit code " + rc);
+        }
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(baos);
+                Stream<Path> files = Files.walk(dir)) {
+            for (Path p : files.filter(f -> f.toString().endsWith(".class")).toList()) {
+                String entry = dir.relativize(p).toString().replace('\\', '/');
+                zos.putNextEntry(new ZipEntry(entry));
+                Files.copy(p, zos);
+                zos.closeEntry();
+            }
+        }
+        return new ZipLoader(new ByteArrayInputStream(baos.toByteArray()));
+    }
+}
