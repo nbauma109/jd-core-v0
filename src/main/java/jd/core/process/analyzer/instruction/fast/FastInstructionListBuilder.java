@@ -3118,7 +3118,9 @@ public final class FastInstructionListBuilder {
         LocalVariable lv = method.getLocalVariables().searchLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
 
         if (lv != null && ii.getOffset() == lv.getStartPc()) {
-            if (afterLoopOffset > 0 && lv.getStartPc() + lv.getLength() > afterLoopOffset) {
+            if (lv.getDeclaredEndPc() == -1
+                    && afterLoopOffset > 0
+                    && lv.getStartPc() + lv.getLength() > afterLoopOffset) {
                 int nextStoreOffset = findFirstStoreOffsetAtOrAfter(method.getCode(), afterLoopOffset, ii.getIndex());
                 if (nextStoreOffset != -1 && nextStoreOffset < lv.getStartPc() + lv.getLength()) {
                     lv.startAt(nextStoreOffset);
@@ -3571,7 +3573,7 @@ public final class FastInstructionListBuilder {
             Instruction values = insi.getObjectref();
 
             // Remove iterator local variable
-            removeLocalVariable(method, (StoreInstruction) beforeWhileLoop, breakOffset);
+            removeLocalVariable(method, (StoreInstruction) beforeWhileLoop, -1);
 
             variable.setLineNumber(values.getLineNumber());
 
