@@ -2556,7 +2556,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         ConstantCP cmr = constants.getConstantMethodref(insi.getIndex());
         ConstantNameAndType cnat =
             constants.getConstantNameAndType(cmr.getNameAndTypeIndex());
-        String polyCast = signaturePolymorphicCastSignature(insi, cmr, cnat);
+        String polyCast = signaturePolymorphicCastSignature(this.constants, insi.getOpcode(), cmr, cnat);
         if (polyCast != null
                 && this.firstOffset <= this.previousOffset
                 && insi.getOffset() <= this.lastOffset) {
@@ -4213,17 +4213,17 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         }
     }
 
-    private String signaturePolymorphicCastSignature(
-            InvokeNoStaticInstruction insi, ConstantCP cmr, ConstantNameAndType cnat)
+    private static String signaturePolymorphicCastSignature(
+            ConstantPool constants, int opcode, ConstantCP cmr, ConstantNameAndType cnat)
     {
-        if (insi.getOpcode() != Const.INVOKEVIRTUAL) {
+        if (opcode != Const.INVOKEVIRTUAL) {
             return null;
         }
-        String owner = this.constants.getConstantClassName(cmr.getClassIndex());
+        String owner = constants.getConstantClassName(cmr.getClassIndex());
         if (!"java/lang/invoke/VarHandle".equals(owner) && !"java/lang/invoke/MethodHandle".equals(owner)) {
             return null;
         }
-        String descriptor = this.constants.getConstantUtf8(cnat.getSignatureIndex());
+        String descriptor = constants.getConstantUtf8(cnat.getSignatureIndex());
         String returnSig = SignatureUtil.getMethodReturnedSignature(descriptor);
         if (returnSig != null && returnSig.length() == 1 && !"V".equals(returnSig)) {
             return returnSig;

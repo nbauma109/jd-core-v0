@@ -2,6 +2,7 @@ package jd.core.test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -133,6 +134,47 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
             assertEquals(0x04030201, readLeInt.invoke(null, bytes, 0));
             assertNotEquals(0L, cls.getField("MIXED").getLong(null));
         }
+    }
+
+    @Test
+    public void testSignaturePolymorphicCastSignatureBranches() throws Exception {
+        Loader loader = compileToZipLoader("PolyHost", "public class PolyHost {}");
+        jd.core.model.classfile.ClassFile cf =
+                jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, "PolyHost");
+        jd.core.model.classfile.ConstantPool cp = cf.getConstantPool();
+
+        int vhClass = cp.addConstantClass(cp.addConstantUtf8("java/lang/invoke/VarHandle"));
+        int mhClass = cp.addConstantClass(cp.addConstantUtf8("java/lang/invoke/MethodHandle"));
+        int strClass = cp.addConstantClass(cp.addConstantUtf8("java/lang/String"));
+        int nameIdx = cp.addConstantUtf8("get");
+        int intDesc = cp.addConstantUtf8("()I");
+        int voidDesc = cp.addConstantUtf8("()V");
+        int objDesc = cp.addConstantUtf8("()Ljava/lang/Object;");
+        int malformedDesc = cp.addConstantUtf8("()");
+
+        Method helper = jd.core.process.writer.visitor.SourceWriterVisitor.class
+                .getDeclaredMethod("signaturePolymorphicCastSignature",
+                        jd.core.model.classfile.ConstantPool.class,
+                        int.class,
+                        org.apache.bcel.classfile.ConstantCP.class,
+                        org.apache.bcel.classfile.ConstantNameAndType.class);
+        helper.setAccessible(true);
+
+        var intNat = new org.apache.bcel.classfile.ConstantNameAndType(nameIdx, intDesc);
+        var voidNat = new org.apache.bcel.classfile.ConstantNameAndType(nameIdx, voidDesc);
+        var objNat = new org.apache.bcel.classfile.ConstantNameAndType(nameIdx, objDesc);
+        var badNat = new org.apache.bcel.classfile.ConstantNameAndType(nameIdx, malformedDesc);
+        var vhRef = new org.apache.bcel.classfile.ConstantMethodref(vhClass, 0);
+        var mhRef = new org.apache.bcel.classfile.ConstantMethodref(mhClass, 0);
+        var strRef = new org.apache.bcel.classfile.ConstantMethodref(strClass, 0);
+
+        assertNull(helper.invoke(null, cp, org.apache.bcel.Const.INVOKESPECIAL, vhRef, intNat));
+        assertNull(helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, strRef, intNat));
+        assertNull(helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, vhRef, voidNat));
+        assertNull(helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, vhRef, objNat));
+        assertNull(helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, vhRef, badNat));
+        assertEquals("I", helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, vhRef, intNat));
+        assertEquals("I", helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, mhRef, intNat));
     }
 
     private Loader compileToZipLoader(String className, String source) throws IOException {
