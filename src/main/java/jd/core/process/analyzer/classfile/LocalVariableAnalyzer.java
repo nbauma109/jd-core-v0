@@ -1471,7 +1471,8 @@ public final class LocalVariableAnalyzer
                 String signatureLV =
                         lv.getSignature(constants);
 
-                if (SignatureUtil.isPrimitiveSignature(signatureLV))
+                if (SignatureUtil.isPrimitiveSignature(signatureLV)
+                        || areIncompatibleReferenceSignatures(signatureLV, signatureInstruction))
                 {
                     // Creation de variables
                     localVariables.add(new LocalVariable(
@@ -1486,6 +1487,29 @@ public final class LocalVariableAnalyzer
                 }
             }
         }
+    }
+
+    /**
+     * Without debug information, a JVM slot can be reused for an unrelated reference type.
+     * Split when one signature is an array and the other is a concrete non-array class
+     * (excluding {@code Object}, {@code Cloneable}, and {@code Serializable}, which arrays implement).
+     */
+    private static boolean areIncompatibleReferenceSignatures(String existing, String assigned)
+    {
+        if (existing == null || assigned == null || existing.equals(assigned)) {
+            return false;
+        }
+        if (isArraySupertype(existing) || isArraySupertype(assigned)) {
+            return false;
+        }
+        return existing.startsWith("[") != assigned.startsWith("[");
+    }
+
+    private static boolean isArraySupertype(String signature)
+    {
+        return StringConstants.INTERNAL_OBJECT_SIGNATURE.equals(signature)
+                || "Ljava/lang/Cloneable;".equals(signature)
+                || "Ljava/io/Serializable;".equals(signature);
     }
 
     /**

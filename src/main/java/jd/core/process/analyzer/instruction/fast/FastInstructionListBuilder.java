@@ -3113,13 +3113,53 @@ public final class FastInstructionListBuilder {
         }
     }
 
-    private static void removeLocalVariable(Method method, IndexInstruction ii)
+    private static void removeLocalVariable(Method method, IndexInstruction ii, int afterLoopOffset)
     {
         LocalVariable lv = method.getLocalVariables().searchLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
 
         if (lv != null && ii.getOffset() == lv.getStartPc()) {
-            method.getLocalVariables().removeLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
+            if (afterLoopOffset > 0 && lv.getStartPc() + lv.getLength() > afterLoopOffset) {
+                int nextStoreOffset = findFirstStoreOffsetAtOrAfter(method.getCode(), afterLoopOffset, ii.getIndex());
+                if (nextStoreOffset != -1 && nextStoreOffset < lv.getStartPc() + lv.getLength()) {
+                    lv.startAt(nextStoreOffset);
+                } else {
+                    method.getLocalVariables().removeLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
+                }
+            } else {
+                method.getLocalVariables().removeLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
+            }
         }
+    }
+
+    private static int findFirstStoreOffsetAtOrAfter(byte[] code, int fromOffset, int varIndex)
+    {
+        if (code == null || fromOffset >= code.length) {
+            return -1;
+        }
+        int off = fromOffset;
+        while (off < code.length) {
+            if (storeIndexAt(code, off) == varIndex) {
+                return off;
+            }
+            int next = jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil.nextInstructionOffset(code, off);
+            if (next <= off) {
+                break;
+            }
+            off = next;
+        }
+        return -1;
+    }
+
+    private static int storeIndexAt(byte[] code, int off)
+    {
+        int op = code[off] & 0xFF;
+        if (op == Const.ISTORE || op == Const.ASTORE || op == Const.LSTORE || op == Const.FSTORE || op == Const.DSTORE) {
+            return off + 1 < code.length ? code[off + 1] & 0xFF : -1;
+        }
+        if (op >= Const.ISTORE_0 && op <= Const.DSTORE_3) {
+            return (op - Const.ISTORE_0) & 3;
+        }
+        return -1;
     }
 
     /*
@@ -3531,7 +3571,7 @@ public final class FastInstructionListBuilder {
             Instruction values = insi.getObjectref();
 
             // Remove iterator local variable
-            removeLocalVariable(method, (StoreInstruction) beforeWhileLoop);
+            removeLocalVariable(method, (StoreInstruction) beforeWhileLoop, breakOffset);
 
             variable.setLineNumber(values.getLineNumber());
 
@@ -3566,11 +3606,11 @@ public final class FastInstructionListBuilder {
             Instruction values = ai.getValue2();
 
             // Remove length local variable
-            removeLocalVariable(method, beforeBeforeWhileLoop);
+            removeLocalVariable(method, beforeBeforeWhileLoop, breakOffset);
             // Remove index local variable
-            removeLocalVariable(method, (StoreInstruction) beforeWhileLoop);
+            removeLocalVariable(method, (StoreInstruction) beforeWhileLoop, breakOffset);
             // Remove array tmp local variable
-            removeLocalVariable(method, (ALoad) ai.getValue1());
+            removeLocalVariable(method, (ALoad) ai.getValue1(), breakOffset);
 
             list.set(beforeWhileLoopIndex, new FastForEach(FastConstants.FOREACH, forLoopOffset, variable.getLineNumber(),
                     branch, variable, values, subList));
@@ -3593,11 +3633,11 @@ public final class FastInstructionListBuilder {
             Instruction values = beforeBeforeBeforeWhileLoop.getValueref();
 
             // Remove length local variable
-            removeLocalVariable(method, beforeBeforeWhileLoop);
+            removeLocalVariable(method, beforeBeforeWhileLoop, breakOffset);
             // Remove index local variable
-            removeLocalVariable(method, (StoreInstruction) beforeWhileLoop);
+            removeLocalVariable(method, (StoreInstruction) beforeWhileLoop, breakOffset);
             // Remove array tmp local variable
-            removeLocalVariable(method, beforeBeforeBeforeWhileLoop);
+            removeLocalVariable(method, beforeBeforeBeforeWhileLoop, breakOffset);
 
             list.set(beforeWhileLoopIndex, new FastForEach(FastConstants.FOREACH, forLoopOffset, variable.getLineNumber(),
                     branch, variable, values, subList));
@@ -3615,11 +3655,11 @@ public final class FastInstructionListBuilder {
             Instruction values = siTmpArray.getValueref();
 
             // Remove length local variable
-            removeLocalVariable(method, (StoreInstruction) beforeWhileLoop);
+            removeLocalVariable(method, (StoreInstruction) beforeWhileLoop, breakOffset);
             // Remove index local variable
-            removeLocalVariable(method, siIndex);
+            removeLocalVariable(method, siIndex, breakOffset);
             // Remove array tmp local variable
-            removeLocalVariable(method, siTmpArray);
+            removeLocalVariable(method, siTmpArray, breakOffset);
 
             list.set(beforeWhileLoopIndex, new FastForEach(FastConstants.FOREACH, forLoopOffset, variable.getLineNumber(),
                     branch, variable, values, subList));
@@ -3636,7 +3676,7 @@ public final class FastInstructionListBuilder {
                 Instruction values = insi.getObjectref();
 
                 // Remove iterator local variable
-                removeLocalVariable(method, (StoreInstruction) beforeWhileLoop);
+                removeLocalVariable(method, (StoreInstruction) beforeWhileLoop, breakOffset);
 
                 variable.setLineNumber(values.getLineNumber());
 
