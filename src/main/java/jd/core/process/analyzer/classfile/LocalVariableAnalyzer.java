@@ -641,27 +641,38 @@ public final class LocalVariableAnalyzer
         return signature.substring(1, end);
     }
 
+    private static boolean isMonitorVariable(ConstantPool constants, LocalVariable lv)
+    {
+        return lv.getNameIndex() > 0 && lv.getNameIndex() == lv.getSignatureIndex()
+                && StringConstants.INTERNAL_OBJECT_SIGNATURE.equals(constants.getConstantUtf8(lv.getSignatureIndex()));
+    }
+
     private static void updateRangeOfPreviousVariable(ClassFile classFile, LocalVariables localVariables, IndexInstruction ii)
     {
         // Mise à jour de la longueur de la portée de la
         // variable possedant le même index et precedemment
         // definie.
         LocalVariable lv = localVariables.searchLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
-        if (lv != null && ii instanceof AStore store && isStoreOfAnotherVariable(classFile, localVariables, lv, store)) {
+        if (lv == null) {
+            return;
+        }
+        ConstantPool constants = classFile.getConstantPool();
+        boolean monitor = isMonitorVariable(constants, lv);
+        if (ii instanceof AStore store
+                && (monitor || isStoreOfAnotherVariable(classFile, localVariables, lv, store))) {
             // The slot is used again, for a variable which has no entry in the table (the iterator of an enhanced for):
-            // it is not the variable of the table, which has gone out of scope
-            ConstantPool constants = classFile.getConstantPool();
+            // it is not the variable of the table or a synthetic monitor, which has gone out of scope
             String signature = store.getValueref().getReturnedSignature(classFile, localVariables);
             localVariables.add(new LocalVariable(
                     ii.getOffset(), 1, -1, signature == null ? UNDEFINED_TYPE : constants.addConstantUtf8(signature), ii.getIndex()));
-        } else if (lv != null && ii.getOpcode() == Const.ISTORE && isAfterDeclaredRange(lv, ii)) {
+        } else if (ii.getOpcode() == Const.ISTORE && (monitor || isAfterDeclaredRange(lv, ii))) {
             // The same for the integers: the counters of an enhanced for over an array
             localVariables.add(new LocalVariable(
                     ii.getOffset(), 1, -1, NUMBER_TYPE, ii.getIndex(),
                     ByteCodeConstants.TBF_INT_INT|ByteCodeConstants.TBF_INT_SHORT|
                     ByteCodeConstants.TBF_INT_BYTE|ByteCodeConstants.TBF_INT_CHAR|
                     ByteCodeConstants.TBF_INT_BOOLEAN));
-        } else if (lv != null) {
+        } else {
             lv.updateRange(ii.getOffset());
         }
     }
@@ -1432,7 +1443,7 @@ public final class LocalVariableAnalyzer
                 store.getValueref().getOpcode() == ByteCodeConstants.EXCEPTIONLOAD ||
                 store.getValueref().getOpcode() == ByteCodeConstants.RETURNADDRESSLOAD;
 
-        if (lv == null || lv.isExceptionOrReturnAddress() ||
+        if (lv == null || lv.isExceptionOrReturnAddress() || isMonitorVariable(constants, lv) ||
                 isExceptionOrReturnAddress && lv.getStartPc() + lv.getLength() < offset)
         {
             localVariables.add(new LocalVariable(
