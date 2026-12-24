@@ -101,6 +101,26 @@ public class CompoundAssignmentEvalOrderTest extends AbstractTestCase {
         }
     }
 
+    @Test
+    public void testIIncFactoryFollowedByILoad() throws Exception {
+        java.lang.reflect.Method helper =
+                jd.core.process.analyzer.instruction.bytecode.factory.IIncFactory.class
+                        .getDeclaredMethod("isFollowedByILoad", byte[].class, int.class, int.class);
+        helper.setAccessible(true);
+
+        // Out of bounds
+        assertEquals(Boolean.FALSE, helper.invoke(null, new byte[] { 0 }, 1, 1));
+        // Short ILOAD_1 (matching) and ILOAD_2 (non-matching)
+        assertEquals(Boolean.TRUE, helper.invoke(null, new byte[] { (byte) org.apache.bcel.Const.ILOAD_1 }, 0, 1));
+        assertEquals(Boolean.FALSE, helper.invoke(null, new byte[] { (byte) org.apache.bcel.Const.ILOAD_2 }, 0, 1));
+        // Generic ILOAD <index> (matching, non-matching, truncated)
+        assertEquals(Boolean.TRUE, helper.invoke(null, new byte[] { (byte) org.apache.bcel.Const.ILOAD, 5 }, 0, 5));
+        assertEquals(Boolean.FALSE, helper.invoke(null, new byte[] { (byte) org.apache.bcel.Const.ILOAD, 6 }, 0, 5));
+        assertEquals(Boolean.FALSE, helper.invoke(null, new byte[] { (byte) org.apache.bcel.Const.ILOAD }, 0, 5));
+        // Unrelated opcode
+        assertEquals(Boolean.FALSE, helper.invoke(null, new byte[] { (byte) org.apache.bcel.Const.NOP }, 0, 1));
+    }
+
     private Loader compileToZipLoader(String className, String source) throws IOException {
         Path dir = tmp.newFolder().toPath();
         Path src = dir.resolve(className + ".java");
