@@ -39,7 +39,7 @@ public class IIncFactory implements InstructionFactory
             int lineNumber, boolean[] jumps)
     {
         final int opcode = code[offset] & 255;
-        final int index = code[offset+1];
+        final int index = code[offset+1] & 255;
         final int count = code[offset+2];
         Instruction instruction;
 
@@ -67,7 +67,7 @@ public class IIncFactory implements InstructionFactory
                 listForAnalyze.add(instruction);
             }
             else if (count == -1 || count == 1
-                    || isFollowedByILoad(code, offset + 1 + Const.getNoOfOperands(opcode), index))
+                    || isFollowedByUnjumpedILoad(code, jumps, offset + 1 + Const.getNoOfOperands(opcode), index))
             {
                 // Place a temporary IInc instruction on stack to build a
                 // pre-inc or compound-assignment instruction. See ILoadFactory.
@@ -85,9 +85,9 @@ public class IIncFactory implements InstructionFactory
         return Const.getNoOfOperands(opcode);
     }
 
-    private static boolean isFollowedByILoad(byte[] code, int nextOffset, int index)
+    private static boolean isFollowedByUnjumpedILoad(byte[] code, boolean[] jumps, int nextOffset, int index)
     {
-        if (nextOffset >= code.length) {
+        if (nextOffset >= code.length || jumps[nextOffset]) {
             return false;
         }
         int nextOp = code[nextOffset] & 255;
