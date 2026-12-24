@@ -201,7 +201,7 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
         assertEquals("v2", diffSigB.getName(cp));
         assertEquals("v3", bothC.getName(cp));
 
-        // Chained FastFor initializer: for (int a = 0, i = 1; ...) where the second variable conflicts.
+        // Chained FastFor initializer where the second variable conflicts with outerK.
         jd.core.model.classfile.LocalVariable outerK =
                 new jd.core.model.classfile.LocalVariable(0, 50, cp.addConstantUtf8("k"), sigIdx, 24);
         outerK.rememberDeclaredRange();
