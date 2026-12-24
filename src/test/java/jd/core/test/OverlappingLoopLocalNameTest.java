@@ -125,6 +125,67 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
 
         assertEquals("i", outer.getName(cp));
         assertEquals("i2", loopVar.getName(cp));
+
+        // Cover remaining branches: same slot, missing declaredEndPc, previous == current,
+        // both same- and diff-signature conflicts, and FastFor without FastDeclaration init.
+        jd.core.model.classfile.LocalVariable sameSlot =
+                new jd.core.model.classfile.LocalVariable(40, 5, nameIdx, sigIdx, 15);
+        sameSlot.rememberDeclaredRange();
+        jd.core.model.classfile.LocalVariable synthetic =
+                new jd.core.model.classfile.LocalVariable(45, 5, nameIdx, sigIdx, 17);
+        jd.core.model.classfile.LocalVariable outerNoRange =
+                new jd.core.model.classfile.LocalVariable(0, 5, nameIdx, sigIdx, 18);
+        int strSigIdx = cp.addConstantUtf8("Ljava/lang/String;");
+        jd.core.model.classfile.LocalVariable diffSig =
+                new jd.core.model.classfile.LocalVariable(50, 5, nameIdx, strSigIdx, 19);
+        jd.core.model.classfile.LocalVariable bothConflict =
+                new jd.core.model.classfile.LocalVariable(55, 5, nameIdx, sigIdx, 20);
+        bothConflict.rememberDeclaredRange();
+
+        jd.core.model.classfile.LocalVariables lvs2 = new jd.core.model.classfile.LocalVariables();
+        lvs2.add(outer);
+        lvs2.add(sameSlot);
+        lvs2.add(synthetic);
+        lvs2.add(outerNoRange);
+        lvs2.add(diffSig);
+        lvs2.add(bothConflict);
+
+        jd.core.model.instruction.fast.instruction.FastFor loopNoDecl =
+                new jd.core.model.instruction.fast.instruction.FastFor(
+                        jd.core.model.instruction.fast.FastConstants.FOR, 60, 3, 65, null, null, null, java.util.List.of());
+        rename.invoke(null, cp, lvs2, java.util.List.of(
+                new jd.core.model.instruction.fast.instruction.FastDeclaration(0, 1, outer, null),
+                new jd.core.model.instruction.fast.instruction.FastDeclaration(0, 1, outer, null),
+                new jd.core.model.instruction.fast.instruction.FastDeclaration(40, 2, sameSlot, null),
+                new jd.core.model.instruction.fast.instruction.FastDeclaration(45, 2, synthetic, null),
+                loopNoDecl));
+        assertEquals("i", sameSlot.getName(cp));
+        assertEquals("i", synthetic.getName(cp));
+
+        rename.invoke(null, cp, lvs2, java.util.List.of(
+                new jd.core.model.instruction.fast.instruction.FastDeclaration(0, 1, outerNoRange, null),
+                new jd.core.model.instruction.fast.instruction.FastDeclaration(45, 2, synthetic, null)));
+        assertEquals("i", synthetic.getName(cp));
+
+        // Reset name for diffSig/bothConflict check
+        jd.core.model.classfile.LocalVariable sameSigA =
+                new jd.core.model.classfile.LocalVariable(0, 50, cp.addConstantUtf8("v"), sigIdx, 21);
+        sameSigA.rememberDeclaredRange();
+        jd.core.model.classfile.LocalVariable diffSigB =
+                new jd.core.model.classfile.LocalVariable(10, 50, cp.addConstantUtf8("v"), strSigIdx, 22);
+        jd.core.model.classfile.LocalVariable bothC =
+                new jd.core.model.classfile.LocalVariable(20, 50, cp.addConstantUtf8("v"), sigIdx, 23);
+        bothC.rememberDeclaredRange();
+        jd.core.model.classfile.LocalVariables lvs3 = new jd.core.model.classfile.LocalVariables();
+        lvs3.add(sameSigA);
+        lvs3.add(diffSigB);
+        lvs3.add(bothC);
+        rename.invoke(null, cp, lvs3, java.util.List.of(
+                new jd.core.model.instruction.fast.instruction.FastDeclaration(0, 1, sameSigA, null),
+                new jd.core.model.instruction.fast.instruction.FastDeclaration(10, 2, diffSigB, null),
+                new jd.core.model.instruction.fast.instruction.FastDeclaration(20, 3, bothC, null)));
+        assertEquals("v2", diffSigB.getName(cp));
+        assertEquals("v3", bothC.getName(cp));
     }
 
     private Loader compileToZipLoader(String className, String source) throws IOException {
