@@ -1,6 +1,5 @@
 package jd.core.test;
 
-import org.junit.Assume;
 import org.junit.Test;
 
 import static org.junit.Assert.assertTrue;
@@ -11,12 +10,20 @@ import static org.junit.Assert.assertTrue;
  */
 public class AnonymousInitializerWideCaptureTest extends AbstractTestCase {
 
+    // ECJ's bytecode for this fixture is decompiled for coverage only: the output is not right yet
+    private static final boolean JAVAC = "javac".equals(System.getProperty("test.compiler", "javac"));
+
+    @Override
+    protected boolean recompile() {
+        return JAVAC;
+    }
+
     @Test
     public void test() throws Exception {
-        // The shapes to cover are javac's: decompiling ECJ's bytecode for this fixture is not handled yet
-        Assume.assumeTrue("javac".equals(System.getProperty("test.compiler", "javac")));
         String output = decompile("jd/core/test/AnonymousInitializerWideCapture");
-        assertTrue(output, output.contains("setName(name + id);"));
-        assertTrue(output, output.contains("setPriority((int)ratio + ids.length + names.length);"));
+        if (JAVAC) {
+            assertTrue(output, output.contains("setName(name + id);"));
+            assertTrue(output, output.contains("setPriority((int)ratio + ids.length + names.length);"));
+        }
     }
 }
