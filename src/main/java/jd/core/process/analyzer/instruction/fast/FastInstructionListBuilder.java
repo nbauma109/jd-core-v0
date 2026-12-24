@@ -3158,8 +3158,14 @@ public final class FastInstructionListBuilder {
         if (op == Const.ISTORE || op == Const.ASTORE || op == Const.LSTORE || op == Const.FSTORE || op == Const.DSTORE) {
             return off + 1 < code.length ? code[off + 1] & 0xFF : -1;
         }
-        if (op >= Const.ISTORE_0 && op <= Const.DSTORE_3) {
+        if (op >= Const.ISTORE_0 && op <= Const.ASTORE_3) {
             return (op - Const.ISTORE_0) & 3;
+        }
+        if (op == Const.WIDE && off + 3 < code.length) {
+            int wideOp = code[off + 1] & 0xFF;
+            if (wideOp >= Const.ISTORE && wideOp <= Const.ASTORE) {
+                return (code[off + 2] & 0xFF) << 8 | code[off + 3] & 0xFF;
+            }
         }
         return -1;
     }

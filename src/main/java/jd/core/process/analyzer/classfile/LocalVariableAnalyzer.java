@@ -1499,7 +1499,9 @@ public final class LocalVariableAnalyzer
         if (existing == null || assigned == null || existing.equals(assigned)) {
             return false;
         }
-        if (isArraySupertype(existing) || isArraySupertype(assigned)) {
+        // A type variable may stand for an array
+        if (isArraySupertype(existing) || isArraySupertype(assigned)
+                || existing.startsWith("T") || assigned.startsWith("T")) {
             return false;
         }
         return existing.startsWith("[") != assigned.startsWith("[");

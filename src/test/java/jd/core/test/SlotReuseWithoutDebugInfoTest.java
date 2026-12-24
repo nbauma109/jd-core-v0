@@ -20,6 +20,7 @@ import java.util.zip.ZipOutputStream;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 
+import org.apache.bcel.Const;
 import org.jd.core.v1.api.loader.Loader;
 import org.jd.core.v1.util.ZipLoader;
 import org.junit.Rule;
@@ -115,8 +116,23 @@ public class SlotReuseWithoutDebugInfoTest extends AbstractTestCase {
         assertFalse((Boolean) helper.invoke(null, "Ljava/lang/Cloneable;", "[Ljava/lang/String;"));
         assertFalse((Boolean) helper.invoke(null, "[I", "Ljava/io/Serializable;"));
         assertFalse((Boolean) helper.invoke(null, "Ljava/lang/String;", "Ljava/lang/StringBuilder;"));
+        assertFalse((Boolean) helper.invoke(null, "TT;", "[I"));
+        assertFalse((Boolean) helper.invoke(null, "[I", "TT;"));
         assertTrue((Boolean) helper.invoke(null, "[Lorg/h2/expression/Expression;", "Lorg/h2/result/Row;"));
         assertTrue((Boolean) helper.invoke(null, "Ljava/util/BitSet;", "[Lorg/h2/value/TypeInfo;"));
+    }
+
+    @Test
+    public void testStoreIndexOfCompactAndWideStores() throws Exception {
+        Method helper = jd.core.process.analyzer.instruction.fast.FastInstructionListBuilder.class
+                .getDeclaredMethod("storeIndexAt", byte[].class, int.class);
+        helper.setAccessible(true);
+
+        assertEquals(1, helper.invoke(null, new byte[] { Const.ASTORE_1 }, 0));
+        assertEquals(3, helper.invoke(null, new byte[] { Const.ASTORE_3 }, 0));
+        assertEquals(258, helper.invoke(null, new byte[] { (byte) Const.WIDE, Const.ASTORE, 1, 2 }, 0));
+        assertEquals(-1, helper.invoke(null, new byte[] { (byte) Const.WIDE, Const.ALOAD, 1, 2 }, 0));
+        assertEquals(-1, helper.invoke(null, new byte[] { (byte) Const.WIDE, Const.ASTORE }, 0));
     }
 
     private Loader compileWithoutDebugInfo(String className, String source) throws IOException {
