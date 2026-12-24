@@ -241,14 +241,6 @@ public final class FastInstructionListBuilder {
 
     private static void renameConflictingDeclarations(
             ConstantPool constants, LocalVariables localVariables,
-            List<Instruction> instructions)
-    {
-        renameConflictingDeclarations(
-                constants, localVariables, instructions, new ArrayList<>(), Set.of());
-    }
-
-    private static void renameConflictingDeclarations(
-            ConstantPool constants, LocalVariables localVariables,
             List<Instruction> instructions, Set<String> reservedNames)
     {
         renameConflictingDeclarations(
