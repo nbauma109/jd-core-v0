@@ -1,6 +1,7 @@
 package jd.core.test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -8,6 +9,8 @@ import static org.junit.Assert.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -22,6 +25,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 
 import org.jd.core.v1.api.loader.Loader;
+import org.eclipse.jdt.core.compiler.batch.BatchCompiler;
 import org.jd.core.v1.util.ZipLoader;
 import org.junit.Rule;
 import org.junit.Test;
@@ -109,6 +113,10 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
                         VH_LE_INT.set(data, i, v);
                     }
 
+                    public static void compareAndSetLeInt(byte[] data, int i, int v) {
+                        VH_LE_INT.compareAndSet(data, i, 0, v);
+                    }
+
                     public static Object getBoxed(byte[] data, int i) {
                         return VH_LE_INT.get(data, i);
                     }
@@ -119,6 +127,10 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
         String out = decompile("StringHelperLike", loader);
         assertTrue(out, out.contains("(int)VH_LE_INT.get(data, i)"));
         assertTrue(out, out.contains("(int)MH_ABS.invokeExact(v)"));
+
+        // A cast is not a statement
+        assertTrue(out, out.contains("VH_LE_INT.compareAndSet(data, i, 0, v);"));
+        assertFalse(out, out.contains("(boolean)VH_LE_INT"));
 
         // Recompile and verify runtime semantics.
         Path dir = tmp.newFolder().toPath();
@@ -177,7 +189,9 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
         assertNull(helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, vhRef, emptyNat));
         assertNull(helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, vhRef, badNat));
         assertEquals("I", helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, vhRef, intNat));
-        assertEquals("I", helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, mhRef, intNat));
+        var invokeNat = new org.apache.bcel.classfile.ConstantNameAndType(cp.addConstantUtf8("invokeExact"), intDesc);
+        assertEquals("I", helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, mhRef, invokeNat));
+        assertNull(helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, mhRef, intNat));
 
         // Exercise writeInvokeNoStaticInstruction offset guards when polyCast is non-null.
         jd.core.process.writer.visitor.SourceWriterVisitor visitor =
@@ -222,6 +236,30 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
         writeInvoke.invoke(visitor, vhCall);
     }
 
+    /** ECJ drops an unused local: the result of the call is popped from the stack. */
+    @Test
+    public void testDiscardedPolymorphicResultKeepsItsReturnType() throws Exception {
+        String source = """
+                import java.lang.invoke.MethodHandle;
+
+                public class Discarded {
+                    public static void call(MethodHandle handle) throws Throwable {
+                        int unused = (int) handle.invokeExact();
+                    }
+                }
+                """;
+        Path dir = tmp.newFolder().toPath();
+        Path src = dir.resolve("Discarded.java");
+        Files.writeString(src, source, StandardCharsets.UTF_8);
+        StringWriter errors = new StringWriter();
+        assertTrue(errors.toString(), BatchCompiler.compile(
+                new String[] {"-17", "-proc:none", "-nowarn", "-d", dir.toString(), src.toString()},
+                new PrintWriter(errors), new PrintWriter(errors), null));
+
+        String out = decompile("Discarded", zip(dir));
+        assertTrue(out, out.contains("Integer.valueOf((int)paramMethodHandle.invokeExact());"));
+    }
+
     private Loader compileToZipLoader(String className, String source) throws IOException {
         Path dir = tmp.newFolder().toPath();
         Path src = dir.resolve(className + ".java");
@@ -231,6 +269,10 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
         if (rc != 0) {
             throw new AssertionError("javac failed with exit code " + rc);
         }
+        return zip(dir);
+    }
+
+    private Loader zip(Path dir) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (ZipOutputStream zos = new ZipOutputStream(baos);
                 Stream<Path> files = Files.walk(dir)) {

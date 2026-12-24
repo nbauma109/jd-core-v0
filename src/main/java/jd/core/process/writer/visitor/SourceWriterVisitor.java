@@ -735,7 +735,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             }
             break;
         case Const.POP:
-            lineNumber = visit(((Pop)instruction).getObjectref());
+            lineNumber = writeDiscardedValue(((Pop)instruction).getObjectref());
             break;
         case Const.PUTFIELD:
             {
@@ -2570,6 +2570,28 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return lineNumber;
     }
 
+    /**
+     * A cast is not a statement: a discarded signature-polymorphic result is boxed, which keeps the cast giving the
+     * return type of the call site.
+     */
+    private int writeDiscardedValue(Instruction value)
+    {
+        String castSignature = null;
+        if (value instanceof InvokeNoStaticInstruction insi) {
+            ConstantCP cmr = this.constants.getConstantMethodref(insi.getIndex());
+            castSignature = signaturePolymorphicCastSignature(this.constants, insi.getOpcode(), cmr,
+                    this.constants.getConstantNameAndType(cmr.getNameAndTypeIndex()));
+        }
+        if (castSignature == null || this.firstOffset > this.previousOffset || value.getOffset() > this.lastOffset) {
+            return visit(value);
+        }
+        this.printer.print(value.getLineNumber(), PRIMITIVE_WRAPPERS.get(castSignature));
+        this.printer.print(value.getLineNumber(), ".valueOf(");
+        int lineNumber = visit(value);
+        this.printer.print(lineNumber, ')');
+        return lineNumber;
+    }
+
     private int writeInvokeNoStaticInstruction(InvokeNoStaticInstruction insi)
     {
         ConstantCP cmr = constants.getConstantMethodref(insi.getIndex());
@@ -4239,7 +4261,8 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             return null;
         }
         String owner = constants.getConstantClassName(cmr.getClassIndex());
-        if (!"java/lang/invoke/VarHandle".equals(owner) && !"java/lang/invoke/MethodHandle".equals(owner)) {
+        String name = constants.getConstantUtf8(cnat.getNameIndex());
+        if (!isPolymorphicReturn(owner, name)) {
             return null;
         }
         String descriptor = constants.getConstantUtf8(cnat.getSignatureIndex());
@@ -4249,6 +4272,22 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         }
         return null;
     }
+
+    /**
+     * The other methods of these classes, such as compareAndSet or isAccessModeSupported, declare their return type:
+     * their result needs no cast.
+     */
+    private static boolean isPolymorphicReturn(String owner, String name)
+    {
+        if ("java/lang/invoke/VarHandle".equals(owner)) {
+            return name.startsWith("get") || name.startsWith("compareAndExchange");
+        }
+        return "java/lang/invoke/MethodHandle".equals(owner)
+                && ("invoke".equals(name) || "invokeExact".equals(name));
+    }
+
+    private static final Map<String, String> PRIMITIVE_WRAPPERS = Map.of("Z", "Boolean", "B", "Byte",
+            "C", "Character", "S", "Short", "I", "Integer", "J", "Long", "F", "Float", "D", "Double");
 
     private static boolean isReferenceSignature(String signature)
     {
