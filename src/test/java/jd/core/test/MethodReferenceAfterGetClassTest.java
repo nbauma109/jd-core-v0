@@ -88,6 +88,63 @@ public class MethodReferenceAfterGetClassTest extends AbstractTestCase {
         assertTrue(out, out.contains("System.out.println(s);"));
     }
 
+    @Test
+    public void testDiscardedGetClassPopBeforeInvokeDynamicIsRemoved() throws Exception {
+        String source = """
+                import java.util.function.Supplier;
+                public class DiscardedGetClassHost {
+                    public String call(String s) {
+                        s.getClass();
+                        Supplier<String> sup = s::toUpperCase;
+                        return sup.get();
+                    }
+                }
+                """;
+        Loader loader = compileToZipLoader("DiscardedGetClassHost", source);
+        jd.core.model.classfile.ClassFile cf =
+                jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, "DiscardedGetClassHost");
+        jd.core.model.classfile.ConstantPool cp = cf.getConstantPool();
+        int getClassIdx = -1;
+        int indyIdx = -1;
+        for (int i = 1; i < cp.size(); i++) {
+            var c = cp.get(i);
+            if (c instanceof org.apache.bcel.classfile.ConstantMethodref cmr) {
+                var nat = cp.getConstantNameAndType(cmr.getNameAndTypeIndex());
+                if ("getClass".equals(cp.getConstantUtf8(nat.getNameIndex()))
+                        && "()Ljava/lang/Class;".equals(cp.getConstantUtf8(nat.getSignatureIndex()))) {
+                    getClassIdx = i;
+                }
+            } else if (c instanceof org.apache.bcel.classfile.ConstantInvokeDynamic) {
+                indyIdx = i;
+            }
+        }
+        assertTrue(getClassIdx > 0 && indyIdx > 0);
+        jd.core.model.classfile.Method m = cf.getMethods()[1];
+        jd.core.model.instruction.bytecode.instruction.Invokevirtual getClassCall =
+                new jd.core.model.instruction.bytecode.instruction.Invokevirtual(
+                        org.apache.bcel.Const.INVOKEVIRTUAL, 0, 1, getClassIdx,
+                        new jd.core.model.instruction.bytecode.instruction.ALoad(org.apache.bcel.Const.ALOAD, 0, 1, 1),
+                        java.util.List.of());
+        jd.core.model.instruction.bytecode.instruction.Pop pop =
+                new jd.core.model.instruction.bytecode.instruction.Pop(org.apache.bcel.Const.POP, 3, 1, getClassCall);
+        java.util.List<jd.core.model.instruction.bytecode.instruction.Instruction> list = new java.util.ArrayList<>();
+        list.add(pop);
+        java.util.List<jd.core.model.instruction.bytecode.instruction.Instruction> listForAnalyze = new java.util.ArrayList<>();
+        listForAnalyze.add(getClassCall);
+        java.util.Deque<jd.core.model.instruction.bytecode.instruction.Instruction> stack = new java.util.ArrayDeque<>();
+        stack.push(new jd.core.model.instruction.bytecode.instruction.ALoad(org.apache.bcel.Const.ALOAD, 0, 1, 1));
+        byte[] code = {
+                (byte) org.apache.bcel.Const.INVOKEDYNAMIC,
+                (byte) ((indyIdx >> 8) & 0xFF),
+                (byte) (indyIdx & 0xFF),
+                0, 0
+        };
+        new jd.core.process.analyzer.instruction.bytecode.factory.InvokeDynamicFactory()
+                .create(cf, m, list, listForAnalyze, stack, code, 0, 1, new boolean[code.length]);
+        assertTrue(list.isEmpty());
+        assertTrue(listForAnalyze.isEmpty());
+    }
+
     private Loader compileToZipLoader(String className, String source) throws IOException {
         Path dir = tmp.newFolder().toPath();
         Path src = dir.resolve(className + ".java");
