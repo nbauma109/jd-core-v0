@@ -1,5 +1,6 @@
 package jd.core.test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -143,6 +144,17 @@ public class MethodReferenceAfterGetClassTest extends AbstractTestCase {
                 .create(cf, m, list, listForAnalyze, stack, code, 0, 1, new boolean[code.length]);
         assertTrue(list.isEmpty());
         assertTrue(listForAnalyze.isEmpty());
+
+        // Pop of a different instruction must NOT strip getClass().
+        var otherCall = new jd.core.model.instruction.bytecode.instruction.ALoad(org.apache.bcel.Const.ALOAD, 0, 1, 2);
+        var unrelatedPop = new jd.core.model.instruction.bytecode.instruction.Pop(org.apache.bcel.Const.POP, 3, 1, otherCall);
+        list.add(unrelatedPop);
+        listForAnalyze.add(getClassCall);
+        stack.push(new jd.core.model.instruction.bytecode.instruction.ALoad(org.apache.bcel.Const.ALOAD, 0, 1, 1));
+        new jd.core.process.analyzer.instruction.bytecode.factory.InvokeDynamicFactory()
+                .create(cf, m, list, listForAnalyze, stack, code, 0, 1, new boolean[code.length]);
+        assertEquals(1, list.size());
+        assertEquals(1, listForAnalyze.size());
     }
 
     private Loader compileToZipLoader(String className, String source) throws IOException {
