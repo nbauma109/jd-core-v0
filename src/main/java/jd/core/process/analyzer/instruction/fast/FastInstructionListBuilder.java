@@ -3144,6 +3144,10 @@ public final class FastInstructionListBuilder {
                 return off;
             }
             int next = jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil.nextInstructionOffset(code, off);
+            // For a wide instruction, the offset of its last byte is returned
+            if ((code[off] & 0xFF) == Const.WIDE) {
+                next++;
+            }
             if (next <= off) {
                 break;
             }

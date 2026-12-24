@@ -150,6 +150,11 @@ public class SlotReuseWithoutDebugInfoTest extends AbstractTestCase {
         byte[] code = { Const.ASTORE_1, Const.ISTORE, 2, Const.LSTORE, 3, Const.FSTORE, 4,
                 Const.DSTORE, 5, (byte) Const.WIDE, (byte) Const.IINC, 0, 6, 0, 1, (byte) Const.RETURN };
 
+        // The increment of 426 ends with the value of TABLESWITCH, which must not be read as an opcode
+        byte[] wideIncrement = { (byte) Const.WIDE, (byte) Const.IINC, 0, 6, 1, (byte) Const.TABLESWITCH,
+                Const.ASTORE_1, (byte) Const.RETURN };
+
+        assertEquals(6, helper.invoke(null, wideIncrement, 0, 1));
         assertEquals(1, helper.invoke(null, code, 0, 2));
         assertEquals(7, helper.invoke(null, code, 0, 5));
         assertEquals(-1, helper.invoke(null, code, 0, 6));
