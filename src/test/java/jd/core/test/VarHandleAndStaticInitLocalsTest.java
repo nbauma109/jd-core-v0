@@ -150,7 +150,8 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
         int intDesc = cp.addConstantUtf8("()I");
         int voidDesc = cp.addConstantUtf8("()V");
         int objDesc = cp.addConstantUtf8("()Ljava/lang/Object;");
-        int malformedDesc = cp.addConstantUtf8("()");
+        int emptyRetDesc = cp.addConstantUtf8("()");
+        int malformedDesc = cp.addConstantUtf8("invalid");
 
         Method helper = jd.core.process.writer.visitor.SourceWriterVisitor.class
                 .getDeclaredMethod("signaturePolymorphicCastSignature",
@@ -163,6 +164,7 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
         var intNat = new org.apache.bcel.classfile.ConstantNameAndType(nameIdx, intDesc);
         var voidNat = new org.apache.bcel.classfile.ConstantNameAndType(nameIdx, voidDesc);
         var objNat = new org.apache.bcel.classfile.ConstantNameAndType(nameIdx, objDesc);
+        var emptyNat = new org.apache.bcel.classfile.ConstantNameAndType(nameIdx, emptyRetDesc);
         var badNat = new org.apache.bcel.classfile.ConstantNameAndType(nameIdx, malformedDesc);
         var vhRef = new org.apache.bcel.classfile.ConstantMethodref(vhClass, 0);
         var mhRef = new org.apache.bcel.classfile.ConstantMethodref(mhClass, 0);
@@ -172,9 +174,52 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
         assertNull(helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, strRef, intNat));
         assertNull(helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, vhRef, voidNat));
         assertNull(helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, vhRef, objNat));
+        assertNull(helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, vhRef, emptyNat));
         assertNull(helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, vhRef, badNat));
         assertEquals("I", helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, vhRef, intNat));
         assertEquals("I", helper.invoke(null, cp, org.apache.bcel.Const.INVOKEVIRTUAL, mhRef, intNat));
+
+        // Exercise writeInvokeNoStaticInstruction offset guards when polyCast is non-null.
+        jd.core.process.writer.visitor.SourceWriterVisitor visitor =
+                new jd.core.process.writer.visitor.SourceWriterVisitor(
+                        loader, new jd.core.printer.InstructionPrinter(new jd.core.printer.PlainTextPrinter()),
+                        new jd.core.model.reference.ReferenceMap(), java.util.Set.of());
+        java.lang.reflect.Field fClassFile = visitor.getClass().getDeclaredField("classFile");
+        fClassFile.setAccessible(true);
+        fClassFile.set(visitor, cf);
+        java.lang.reflect.Field fConstants = visitor.getClass().getDeclaredField("constants");
+        fConstants.setAccessible(true);
+        fConstants.set(visitor, cp);
+        java.lang.reflect.Field fLocalVars = visitor.getClass().getDeclaredField("localVariables");
+        fLocalVars.setAccessible(true);
+        fLocalVars.set(visitor, new jd.core.model.classfile.LocalVariables());
+        java.lang.reflect.Field fFirst = visitor.getClass().getDeclaredField("firstOffset");
+        fFirst.setAccessible(true);
+        java.lang.reflect.Field fPrev = visitor.getClass().getDeclaredField("previousOffset");
+        fPrev.setAccessible(true);
+        java.lang.reflect.Field fLast = visitor.getClass().getDeclaredField("lastOffset");
+        fLast.setAccessible(true);
+
+        int vhNatIdx = cp.addConstantNameAndType(nameIdx, intDesc);
+        int vhMrIdx = cp.addConstantMethodref(vhClass, vhNatIdx);
+        var vhCall = new jd.core.model.instruction.bytecode.instruction.Invokevirtual(
+                org.apache.bcel.Const.INVOKEVIRTUAL, 10, 1, vhMrIdx,
+                new jd.core.model.instruction.bytecode.instruction.AConstNull(org.apache.bcel.Const.ACONST_NULL, 9, 1),
+                java.util.List.of());
+        Method writeInvoke = visitor.getClass().getDeclaredMethod(
+                "writeInvokeNoStaticInstruction",
+                jd.core.model.instruction.bytecode.instruction.InvokeNoStaticInstruction.class);
+        writeInvoke.setAccessible(true);
+
+        fFirst.setInt(visitor, 20);
+        fPrev.setInt(visitor, 5);
+        fLast.setInt(visitor, 30);
+        writeInvoke.invoke(visitor, vhCall);
+
+        fFirst.setInt(visitor, 0);
+        fPrev.setInt(visitor, 5);
+        fLast.setInt(visitor, 5);
+        writeInvoke.invoke(visitor, vhCall);
     }
 
     private Loader compileToZipLoader(String className, String source) throws IOException {
