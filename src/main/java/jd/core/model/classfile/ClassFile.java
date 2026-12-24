@@ -513,7 +513,7 @@ public class ClassFile extends Base
             return false;
         }
         for (Field f : this.fields) {
-            if (f.getSignature(this.constants) != null) {
+            if (f.getAttributeSignature() != null) {
                 return true;
             }
         }
@@ -526,7 +526,7 @@ public class ClassFile extends Base
             return false;
         }
         for (Method m : this.methods) {
-            if (m.getSignature(this.constants) != null
+            if (m.getAttributeSignature() != null
                     || (m.getLocalVariables() != null && m.getLocalVariables().hasGenericSignatures())) {
                 return true;
             }

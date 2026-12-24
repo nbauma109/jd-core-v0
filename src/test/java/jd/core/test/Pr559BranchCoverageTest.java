@@ -511,6 +511,371 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
                 List.of(argType, argAction), 1, 1, "-TT;"));
     }
 
+    private static Object invokeHelper(Class<?> owner, Object target, String name,
+            Class<?>[] types, Object... args) throws Exception {
+        Method method = owner.getDeclaredMethod(name, types);
+        method.setAccessible(true);
+        return method.invoke(target, args);
+    }
+
+    private static void setHelperField(Class<?> owner, Object target, String name, Object value) throws Exception {
+        Field field = owner.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
+    }
+
+    private static jd.core.model.classfile.Method namedMethod(ClassFile cf, String name) {
+        for (jd.core.model.classfile.Method m : cf.getMethods()) {
+            if (name.equals(m.getName(cf.getConstantPool()))) {
+                return m;
+            }
+        }
+        throw new AssertionError("Missing method " + name);
+    }
+
+    @Test
+    public void testLocalClassGenericCaptureAndFieldReads() throws Exception {
+        Loader loader = compileToZipLoader("CaptureHost", """
+                import java.util.List;
+                public interface CaptureHost<T> {
+                    default <U, V> Object generic() {
+                        class Local { U field; V method() { return null; } }
+                        return new Local();
+                    }
+                    static Object plain() {
+                        class Local { int field; int method() { return field; } }
+                        return new Local();
+                    }
+                    static <U> Object independent() {
+                        class Independent { int method() { return 1; } }
+                        return new Independent();
+                    }
+                    class Holder {
+                        int x;
+                        int read(Holder other, Foreign foreign) { return x + other.x + foreign.x; }
+                        void localSignature() { List<String> list = null; System.out.println(list); }
+                    }
+                    class Foreign { int x; }
+                }
+                """);
+        ClassFile host = ClassFileDeserializer.deserialize(loader, "CaptureHost");
+        ClassFile generic = ClassFileDeserializer.deserialize(loader, "CaptureHost$1Local");
+        ClassFile plain = ClassFileDeserializer.deserialize(loader, "CaptureHost$2Local");
+        ClassFile independent = ClassFileDeserializer.deserialize(loader, "CaptureHost$1Independent");
+        ClassFile holder = ClassFileDeserializer.deserialize(loader, "CaptureHost$Holder");
+        generic.setOuterClass(host);
+        plain.setOuterClass(host);
+        independent.setOuterClass(host);
+        Class<?> cf = ClassFile.class;
+        Class<?>[] none = {};
+        assertTrue((boolean) invokeHelper(cf, generic, "referencesEnclosingMethodTypeParameter", none));
+        assertFalse((boolean) invokeHelper(cf, independent, "referencesEnclosingMethodTypeParameter", none));
+        assertFalse((boolean) invokeHelper(cf, holder, "referencesEnclosingMethodTypeParameter", none));
+        assertFalse((boolean) invokeHelper(cf, plain, "hasAnyFieldGenericSignature", none));
+        assertFalse((boolean) invokeHelper(cf, plain, "hasAnyMethodGenericSignature", none));
+        assertTrue((boolean) invokeHelper(cf, generic, "hasAnyMethodGenericSignature", none));
+        assertTrue((boolean) invokeHelper(cf, holder, "hasAnyMethodGenericSignature", none));
+        // The JVM descriptor alone is not a generic signature: this local type can be promoted.
+        assertTrue(independent.isLocalNamedStaticType());
+        assertFalse(generic.isLocalNamedStaticType());
+        assertTrue((boolean) invokeHelper(cf, independent, "isNonCapturingLocalClass", none));
+        assertFalse((boolean) invokeHelper(cf, generic, "isNonCapturingLocalClass", none));
+        assertFalse((boolean) invokeHelper(cf, host, "isNonCapturingLocalClass", none));
+        plain.setInnerClassFiles(List.of(holder));
+        assertFalse((boolean) invokeHelper(cf, plain, "isNonCapturingLocalClass", none));
+        assertFalse((boolean) invokeHelper(cf, plain, "referencesEnclosingMethodTypeParameter", none));
+
+        int own = findFieldRefIndex(holder, "CaptureHost$Holder", "x", "I");
+        int foreign = findFieldRefIndex(holder, "CaptureHost$Foreign", "x", "I");
+        assertTrue(own > 0 && foreign > 0);
+        Class<?>[] reads = {byte[].class, Set.class};
+        for (int index : new int[] {0, holder.getConstantPool().size(), holder.getThisClassIndex(), foreign}) {
+            assertFalse((boolean) invokeHelper(cf, holder, "readsAnySyntheticField", reads,
+                    fieldRead(index), Set.of("x:I")));
+        }
+        assertFalse((boolean) invokeHelper(cf, holder, "readsAnySyntheticField", reads,
+                fieldRead(own), Set.of("other:I")));
+        assertTrue((boolean) invokeHelper(cf, holder, "readsAnySyntheticField", reads,
+                fieldRead(own), Set.of("x:I")));
+        assertTrue((boolean) invokeHelper(cf, null, "usesCapturedConstructorParam",
+                new Class<?>[] {byte[].class}, new byte[] {(byte) Const.ALOAD_1}));
+    }
+
+    private static byte[] fieldRead(int index) {
+        return new byte[] {(byte) Const.GETFIELD, (byte) (index >>> 8), (byte) index};
+    }
+
+    @Test
+    public void testGenericWriterFallbacks() throws Exception {
+        Loader loader = compileToZipLoader("WriterHost", """
+                import java.util.*;
+                public class WriterHost<T> {
+                    static List raw;
+                    static List<String> typed;
+                    static String text;
+                    public static class Nested {}
+                    public <U,V> void generic(Object arg) {
+                        class Local { U field; }
+                        new Local();
+                    }
+                    public void plain(Object arg) {}
+                    public void set(T value) {}
+                }
+                class Dollar$Plain {}
+                class Dollar$WithNested { static class Nested {} }
+                """);
+        ClassFile host = ClassFileDeserializer.deserialize(loader, "WriterHost");
+        ClassFile local = ClassFileDeserializer.deserialize(loader, "WriterHost$1Local");
+        local.setOuterClass(host);
+        ClassFile nested = host.getInnerClassFiles().stream()
+                .filter(c -> "WriterHost$Nested".equals(c.getThisClassName())).findFirst().orElseThrow();
+        nested.setOuterClass(host);
+        var visitor = newVisitorFor(host);
+        Class<?> sw = visitor.getClass();
+        Class<?>[] string = {String.class};
+        assertEquals("Ljava/util/Map;", invokeHelper(sw, visitor, "eraseIfUndeclaredTypeVariable", string,
+                "Ljava/util/Map<Ljava/lang/String;Ljava/util/List<+TX;>;>;"));
+        assertEquals("Ljava/util/Map<Ljava/lang/String;-TT;>;", invokeHelper(sw, visitor,
+                "eraseIfUndeclaredTypeVariable", string, "Ljava/util/Map<Ljava/lang/String;-TT;>;"));
+        assertFalse((boolean) invokeHelper(sw, visitor, "isShadowedByMethodTypeParameter", string, "T"));
+        assertTrue((boolean) invokeHelper(sw, visitor, "isTypeVariableDeclaredInEnclosingMethod",
+                new Class<?>[] {ClassFile.class, String.class}, local, "V"));
+        assertFalse((boolean) invokeHelper(sw, visitor, "isTypeVariableDeclaredInEnclosingMethod",
+                new Class<?>[] {ClassFile.class, String.class}, local, "X"));
+        setHelperField(sw, visitor, "classFile", nested);
+        assertFalse((boolean) invokeHelper(sw, visitor, "isTypeVariableInEnclosingTypes",
+                new Class<?>[] {String.class, boolean.class}, "T", true));
+        assertEquals(List.of(), invokeHelper(sw, visitor, "superTypeArgumentSignatures", string, "java/lang/Object"));
+        setHelperField(sw, visitor, "classFile", host);
+        setHelperField(sw, visitor, "currentMethod", namedMethod(host, "generic"));
+        assertTrue((boolean) invokeHelper(sw, visitor, "isShadowedByMethodTypeParameter", string, "U"));
+        assertFalse((boolean) invokeHelper(sw, visitor, "isShadowedByMethodTypeParameter", string, "T"));
+        Class<?>[] instruction = {Instruction.class};
+        assertEquals("Ljava/lang/Object;", invokeHelper(sw, visitor, "argumentGenericSignature", instruction,
+                new ALoad(Const.ALOAD, 0, 1, 1)));
+        assertNull(invokeHelper(sw, visitor, "argumentGenericSignature", instruction,
+                new ALoad(Const.ALOAD, 0, 1, 9)));
+        setHelperField(sw, visitor, "currentMethod", namedMethod(host, "plain"));
+        assertFalse((boolean) invokeHelper(sw, visitor, "isShadowedByMethodTypeParameter", string, "U"));
+        assertEquals("Ljava/lang/Object;", invokeHelper(sw, visitor, "argumentGenericSignature", instruction,
+                new ALoad(Const.ALOAD, 0, 1, 1)));
+        assertTrue((boolean) invokeHelper(sw, visitor, "isDeclaredObjectArgument", instruction,
+                new ALoad(Const.ALOAD, 0, 1, 1)));
+
+        Class<?> ref = Class.forName(sw.getName() + "$MethodReference");
+        var constructor = ref.getDeclaredConstructor(String.class, String.class, String.class);
+        constructor.setAccessible(true);
+        Object setter = constructor.newInstance("WriterHost", "set", "(Ljava/lang/Object;)V");
+        assertNull(invokeHelper(sw, visitor, "uncheckedObjectArgumentCastFor",
+                new Class<?>[] {Instruction.class, ref, int.class}, new ALoad(Const.ALOAD, 0, 1, 1), setter, 1));
+        assertNull(invokeHelper(sw, visitor, "substitutedReceiverTypeArgument",
+                new Class<?>[] {ref, String.class}, setter, "T"));
+
+        var typeMaker = new org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker(loader);
+        List<org.jd.core.v1.model.javasyntax.type.TypeParameter> params = new ArrayList<>();
+        typeMaker.makeTypeTypes("WriterHost").getTypeParameters().forEach(params::add);
+        Class<?>[] match = {List.class, List.class, String.class, boolean.class};
+        assertNull(invokeHelper(sw, visitor, "matchReceiverTypeArg", match, params, List.of(), "T", false));
+        assertEquals("TT;", invokeHelper(sw, visitor, "matchReceiverTypeArg", match, params, List.of("-TT;"), "T", true));
+        assertNull(invokeHelper(sw, visitor, "matchReceiverTypeArg", match, params, List.of("Ljava/lang/String;"), "T", false));
+        assertNull(invokeHelper(sw, visitor, "matchReceiverTypeArg", match, params, List.of("TX;"), "T", false));
+        assertEquals(List.of(), invokeHelper(sw, null, "extractTopLevelTypeArgs",
+                new Class<?>[] {String.class, String.class}, "Ljava/lang/Object;", "Ljava/util/Map<"));
+        assertEquals(List.of("Ljava/util/List<TT;>;", "*"), invokeHelper(sw, null, "extractTopLevelTypeArgs",
+                new Class<?>[] {String.class, String.class}, "Ljava/util/Map<Ljava/util/List<TT;>;*>;", "Ljava/util/Map<"));
+
+        Class<?> cw = jd.core.process.writer.ClassFileWriter.class;
+        var writerCtor = cw.getDeclaredConstructor(Loader.class, jd.core.printer.Printer.class,
+                jd.core.model.reference.ReferenceMap.class, List.class);
+        writerCtor.setAccessible(true);
+        Object writer = writerCtor.newInstance(loader, null, new jd.core.model.reference.ReferenceMap(), List.of());
+        Class<?>[] nestedTypes = {ClassFile.class, String.class};
+        assertFalse((boolean) invokeHelper(cw, writer, "isProtectedNestedClass", nestedTypes, host, "Dollar$Plain"));
+        assertFalse((boolean) invokeHelper(cw, writer, "isProtectedNestedClass", nestedTypes, host, "Dollar$WithNested"));
+        Class<?>[] fieldTypes = {ClassFile.class, String.class, String.class, String.class};
+        assertEquals("Ljava/util/List<Ljava/lang/String;>;", invokeHelper(cw, writer, "getStaticFieldSignature",
+                fieldTypes, host, "WriterHost", "typed", "Ljava/util/List;"));
+        assertNull(invokeHelper(cw, writer, "getStaticFieldSignature", fieldTypes, host, "WriterHost", "typed", "I"));
+        assertNull(invokeHelper(cw, writer, "getStaticFieldSignature", fieldTypes, host, "missing/Type", "x", "I"));
+    }
+
+    @Test
+    public void testSingleSubJumpAtBoundary() throws Exception {
+        BranchInstruction a = branch(Const.IFEQ, 0, 1, 10);
+        BranchInstruction b = branch(Const.IFEQ, 2, 1, 8);
+        BranchInstruction c = branch(Const.IFNE, 4, 1, 18);
+        BranchInstruction d = branch(Const.IFEQ, 10, 1, 14);
+        List<Instruction> branches = new ArrayList<>(List.of(a, b, c, d));
+        assertEquals(3, invokeHelper(ComparisonInstructionAnalyzer.class, null, "extractSubJumpBlock",
+                new Class<?>[] {List.class, int.class, int.class, boolean.class}, branches, 2, 10, true));
+        assertEquals(List.of(a, b, c, d), branches);
+        branches = new ArrayList<>(List.of(a, b, c));
+        assertEquals(3, invokeHelper(ComparisonInstructionAnalyzer.class, null, "extractSubJumpBlock",
+                new Class<?>[] {List.class, int.class, int.class, boolean.class}, branches, 2, 10, true));
+        assertEquals(List.of(a, b, c), branches);
+        branches = new ArrayList<>(List.of(a, c, d));
+        assertEquals(1, invokeHelper(ComparisonInstructionAnalyzer.class, null, "extractSubJumpBlock",
+                new Class<?>[] {List.class, int.class, int.class, boolean.class}, branches, 1, 10, true));
+        assertEquals(2, branches.size());
+        assertEquals(d, branches.get(1));
+    }
+
+    @Test
+    public void testCastAndRawForEachGuards() throws Exception {
+        ClassFile host = compileSingleClass("CastHost", """
+                import java.util.*;
+                public class CastHost<T> {
+                    List<String> field;
+                    static List raw;
+                    static String text;
+                    static List<String> typed;
+                    static Object read() { return raw; }
+                    static Object readText() { return text; }
+                    static Object readTyped() { return typed; }
+                    void write(List<String> value, Other other) { field = value; other.field = value; }
+                    void loop(String value) {}
+                    Class<?> literal() { return String.class; }
+                    String string() { return "literal"; }
+                    static class Other { List<String> field; }
+                }
+                """);
+        var cp = host.getConstantPool();
+        var visitor = newVisitorFor(host);
+        Class<?> sw = visitor.getClass();
+        var maker = new org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker(host.getLoader());
+        Class<?> objectType = org.jd.core.v1.model.javasyntax.type.ObjectType.class;
+        Class<?>[] castTypes = {Instruction.class, objectType};
+        int stringClass = cp.addConstantClass(cp.addConstantUtf8("java/lang/String"));
+        var literal = new jd.core.model.instruction.bytecode.instruction.Ldc(Const.LDC, 0, 1, stringClass);
+        var classOfT = maker.makeFromSignature("Ljava/lang/Class<TT;>;");
+        assertTrue((boolean) invokeHelper(sw, visitor, "isClassLiteralCastToGenericClass", castTypes, literal, classOfT));
+        assertFalse((boolean) invokeHelper(sw, visitor, "isClassLiteralCastToGenericClass", castTypes, literal,
+                maker.makeFromSignature("Ljava/util/List<TT;>;")));
+        assertFalse((boolean) invokeHelper(sw, visitor, "isClassLiteralCastToGenericClass", castTypes, literal,
+                maker.makeFromSignature("[Ljava/lang/Class<TT;>;")));
+        assertFalse((boolean) invokeHelper(sw, visitor, "isClassLiteralCastToGenericClass", castTypes, literal,
+                maker.makeFromSignature("Ljava/lang/Class<Ljava/lang/String;>;")));
+        int literalIndex = -1;
+        for (int i = 1; i < cp.size(); i++) {
+            if (cp.get(i) instanceof org.apache.bcel.classfile.ConstantString) {
+                literalIndex = i;
+                break;
+            }
+        }
+        assertTrue(literalIndex > 0);
+        var stringLiteral = new jd.core.model.instruction.bytecode.instruction.Ldc(Const.LDC, 0, 1, literalIndex);
+        assertFalse((boolean) invokeHelper(sw, visitor, "isClassLiteralCastToGenericClass", castTypes, stringLiteral, classOfT));
+        Class<?>[] wildcardTypes = {String.class, Instruction.class};
+        assertEquals("Ljava/lang/Class<TT;>;", invokeHelper(sw, visitor, "wildcardToConcreteCastSignature",
+                wildcardTypes, "Ljava/lang/Class<TT;>;", literal));
+        assertNull(invokeHelper(sw, visitor, "wildcardToConcreteCastSignature", wildcardTypes,
+                "Ljava/lang/Class<TT;>;", stringLiteral));
+        assertNull(invokeHelper(sw, visitor, "wildcardToConcreteCastSignature", wildcardTypes,
+                "Ljava/util/List<TT;>;", literal));
+        assertNull(invokeHelper(sw, visitor, "wildcardToConcreteCastSignature", wildcardTypes,
+                "[Ljava/lang/Class<TT;>;", literal));
+        assertNull(invokeHelper(sw, visitor, "wildcardToConcreteCastSignature", wildcardTypes,
+                "Ljava/lang/Class<Ljava/lang/String;>;", literal));
+
+        int own = findFieldRefIndex(host, "CastHost", "field", "Ljava/util/List;");
+        int other = findFieldRefIndex(host, "CastHost$Other", "field", "Ljava/util/List;");
+        assertTrue(own > 0 && other > 0);
+        var recv = new ALoad(Const.ALOAD, 0, 1, 0);
+        var arg = new ALoad(Const.ALOAD, 0, 1, 1);
+        var listOfT = maker.makeFromSignature("Ljava/util/List<TT;>;");
+        assertTrue((boolean) invokeHelper(sw, visitor, "needsUncheckedCast", castTypes,
+                new PutField(Const.PUTFIELD, 0, 1, own, recv, arg), listOfT));
+        assertFalse((boolean) invokeHelper(sw, visitor, "needsUncheckedCast", castTypes,
+                new PutField(Const.PUTFIELD, 0, 1, other, recv, arg), listOfT));
+        assertFalse((boolean) invokeHelper(sw, visitor, "needsUncheckedCast", castTypes,
+                new PutField(Const.PUTFIELD, 0, 1, own, recv, arg), maker.makeFromSignature("[Ljava/util/List<TT;>;")));
+
+        Class<?> layout = jd.core.process.layouter.JavaSourceLayouter.class;
+        var loop = namedMethod(host, "loop");
+        var locals = loop.getLocalVariables();
+        var unknown = new jd.core.model.instruction.bytecode.instruction.AConstNull(Const.ACONST_NULL, 0, 1);
+        var raw = new jd.core.model.instruction.bytecode.instruction.CheckCast(Const.CHECKCAST, 0, 1,
+                cp.addConstantClass(cp.addConstantUtf8("java/util/List")), arg);
+        var store = new jd.core.model.instruction.bytecode.instruction.AStore(Const.ASTORE, 0, 1, 1, unknown);
+        var ffe = new jd.core.model.instruction.fast.instruction.FastForEach(
+                jd.core.model.instruction.fast.FastConstants.FOREACH, 0, 1, 20, store, raw, List.of());
+        Class<?>[] eachTypes = {ClassFile.class, jd.core.model.classfile.Method.class, ffe.getClass()};
+        assertEquals("Ljava/lang/Iterable<Ljava/lang/String;>;", invokeHelper(layout, null,
+                "rawForEachCastSignature", eachTypes, host, loop, ffe));
+        ffe.setVariable(new jd.core.model.instruction.bytecode.instruction.AStore(Const.ASTORE, 0, 1, 99, unknown));
+        assertNull(invokeHelper(layout, null, "rawForEachCastSignature", eachTypes, host, loop, ffe));
+        ffe.setVariable(unknown);
+        assertNull(invokeHelper(layout, null, "rawForEachCastSignature", eachTypes, host, loop, ffe));
+        ffe.setVariable(new ALoad(Const.ALOAD, 0, 1, 99));
+        assertNull(invokeHelper(layout, null, "rawForEachCastSignature", eachTypes, host, loop, ffe));
+        ffe.setVariable(new IConst(Const.ICONST_1, 0, 1, 1));
+        assertNull(invokeHelper(layout, null, "rawForEachCastSignature", eachTypes, host, loop, ffe));
+        ffe.setVariable(store);
+        ffe.setValues(new jd.core.model.instruction.bytecode.instruction.CheckCast(Const.CHECKCAST, 0, 1, stringClass, arg));
+        assertNull(invokeHelper(layout, null, "rawForEachCastSignature", eachTypes, host, loop, ffe));
+        ffe.setValues(new jd.core.model.instruction.bytecode.instruction.CheckCast(Const.CHECKCAST, 0, 1,
+                cp.addConstantUtf8("Ljava/util/List<Ljava/lang/String;>;"), arg));
+        assertNull(invokeHelper(layout, null, "rawForEachCastSignature", eachTypes, host, loop, ffe));
+        ffe.setValues(new jd.core.model.instruction.bytecode.instruction.CheckCast(Const.CHECKCAST, 0, 1,
+                cp.addConstantUtf8("[Ljava/util/List;"), arg));
+        assertNull(invokeHelper(layout, null, "rawForEachCastSignature", eachTypes, host, loop, ffe));
+        ffe.setValues(raw);
+        loop.setLocalVariables(null);
+        try {
+            assertNull(invokeHelper(layout, null, "rawForEachCastSignature", eachTypes, host, loop, ffe));
+        } finally {
+            loop.setLocalVariables(locals);
+        }
+    }
+
+    @Test
+    public void testCastOfParameterizedFactoryResult() throws Exception {
+        ClassFile host = compileSingleClass("FactoryHost", """
+                import java.util.*;
+                public class FactoryHost<T> {
+                    interface Factory<R> { R get(); }
+                    void use(Factory<List<String>> factory, Factory<List> raw,
+                            Factory<List<String>[]> array, Factory<T> generic) {
+                        factory.get(); raw.get(); array.get(); generic.get();
+                    }
+                }
+                """);
+        var cp = host.getConstantPool();
+        var method = namedMethod(host, "use");
+        var locals = method.getLocalVariables();
+        var visitor = new jd.core.process.analyzer.classfile.visitor.ReplaceRedundantCastVisitor(host, locals, method);
+        Class<?> rv = visitor.getClass();
+        int callIndex = -1;
+        for (int i = 1; i < cp.size(); i++) {
+            if (cp.get(i) instanceof org.apache.bcel.classfile.ConstantInterfaceMethodref ref
+                    && "FactoryHost$Factory".equals(cp.getConstantClassName(ref.getClassIndex()))) {
+                callIndex = i;
+                break;
+            }
+        }
+        assertTrue(callIndex > 0);
+        int listClass = cp.addConstantClass(cp.addConstantUtf8("java/util/List"));
+        int stringClass = cp.addConstantClass(cp.addConstantUtf8("java/lang/String"));
+        Class<?>[] types = {jd.core.model.instruction.bytecode.instruction.CheckCast.class,
+                jd.core.model.instruction.bytecode.instruction.InvokeNoStaticInstruction.class};
+        for (int slot = 1; slot <= 4; slot++) {
+            var call = new jd.core.model.instruction.bytecode.instruction.Invokeinterface(
+                    Const.INVOKEINTERFACE, 0, 1, callIndex, new ALoad(Const.ALOAD, 0, 1, slot), List.of());
+            var cast = new jd.core.model.instruction.bytecode.instruction.CheckCast(Const.CHECKCAST, 0, 1, listClass, call);
+            assertEquals(slot == 1, invokeHelper(rv, visitor, "isRawCastOfParameterizedResult", types, cast, call));
+            if (slot == 1) {
+                var otherCast = new jd.core.model.instruction.bytecode.instruction.CheckCast(Const.CHECKCAST, 0, 1,
+                        stringClass, call);
+                assertFalse((boolean) invokeHelper(rv, visitor, "isRawCastOfParameterizedResult", types, otherCast, call));
+                var loop = new jd.core.model.instruction.fast.instruction.FastForEach(
+                        jd.core.model.instruction.fast.FastConstants.FOREACH, 0, 1, 20,
+                        new ALoad(Const.ALOAD, 0, 1, 5), cast, List.of());
+                assertEquals(call, invokeHelper(rv, visitor, "redundantAssertOrForEachCast",
+                        new Class<?>[] {Instruction.class, Instruction.class}, loop, cast));
+            }
+        }
+    }
+
     private ClassFile compileSingleClass(String name, String source) throws IOException {
         Loader loader = compileToZipLoader(name, source);
         return ClassFileDeserializer.deserialize(loader, name);
@@ -539,7 +904,7 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
         Path src = dir.resolve(className + ".java");
         Files.writeString(src, source, StandardCharsets.UTF_8);
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        int rc = compiler.run(null, null, null, "-g", "-d", dir.toString(), src.toString());
+        int rc = compiler.run(null, null, null, "-proc:none", "-g", "-d", dir.toString(), src.toString());
         if (rc != 0) {
             throw new AssertionError("javac failed with exit code " + rc);
         }
