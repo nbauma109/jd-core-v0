@@ -1062,6 +1062,60 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
         return -1;
     }
 
+    @Test
+    public void testSourceWriterVisitorRemainingHelpers() throws Exception {
+        ClassFile host = compileSwvHost();
+        var visitor = newVisitorFor(host);
+        Class<?> sw = visitor.getClass();
+
+        assertTrue((boolean) invokeHelper(sw, visitor, "isThisReference",
+                new Class<?>[] {Instruction.class}, new ALoad(Const.ALOAD, 0, 1, 0)));
+        assertFalse((boolean) invokeHelper(sw, visitor, "isThisReference",
+                new Class<?>[] {Instruction.class}, new ALoad(Const.ALOAD, 0, 1, 1)));
+        assertTrue((boolean) invokeHelper(sw, visitor, "isThisReference",
+                new Class<?>[] {Instruction.class}, new IConst(ByteCodeConstants.OUTERTHIS, 0, 1, 0)));
+        setHelperField(sw, visitor, "methodAccessFlags", Const.ACC_STATIC);
+        assertFalse((boolean) invokeHelper(sw, visitor, "isThisReference",
+                new Class<?>[] {Instruction.class}, new ALoad(Const.ALOAD, 0, 1, 0)));
+
+        setHelperField(sw, visitor, "currentCallReceiver", new ALoad(Const.ALOAD, 0, 1, 1));
+        assertNull(invokeHelper(sw, visitor, "resolveReceiverSignature",
+                new Class<?>[] {boolean[].class}, (Object) new boolean[1]));
+
+        assertFalse((boolean) invokeHelper(sw, visitor, "hasClassTypeParameters",
+                new Class<?>[] {String.class}, "java/lang/Object"));
+        assertTrue((boolean) invokeHelper(sw, visitor, "hasClassTypeParameters",
+                new Class<?>[] {String.class}, "SwvHost"));
+
+        ClassFile cfRef = compileSingleClass("OtherFieldRef",
+                "public class OtherFieldRef { int f() { return java.util.Collections.EMPTY_LIST.size(); } }");
+        int extIdx = findFieldRefIndex(cfRef, "java/util/Collections", "EMPTY_LIST", "Ljava/util/List;");
+        assertTrue(extIdx > 0);
+        var refVisitor = newVisitorFor(cfRef);
+        assertFalse((boolean) invokeHelper(sw, refVisitor, "isOwnFieldWithDifferentTypeArgs",
+                new Class<?>[] {int.class, org.jd.core.v1.model.javasyntax.type.ObjectType.class}, extIdx, null));
+
+        Class<?> baseArg = org.jd.core.v1.model.javasyntax.type.BaseTypeArgument.class;
+        var declared = new org.jd.core.v1.model.javasyntax.type.GenericType("T");
+        var undeclared = new org.jd.core.v1.model.javasyntax.type.GenericType("MISSING");
+        var listArgs = new org.jd.core.v1.model.javasyntax.type.TypeArguments();
+        listArgs.add(declared);
+        listArgs.add(undeclared);
+        assertFalse((boolean) invokeHelper(sw, visitor, "hasUndeclaredTypeVariable", new Class<?>[] {baseArg}, declared));
+        assertTrue((boolean) invokeHelper(sw, visitor, "hasUndeclaredTypeVariable", new Class<?>[] {baseArg},
+                new org.jd.core.v1.model.javasyntax.type.WildcardExtendsTypeArgument(undeclared)));
+        assertTrue((boolean) invokeHelper(sw, visitor, "hasUndeclaredTypeVariable", new Class<?>[] {baseArg},
+                new org.jd.core.v1.model.javasyntax.type.WildcardSuperTypeArgument(undeclared)));
+        assertTrue((boolean) invokeHelper(sw, visitor, "hasUndeclaredTypeVariable", new Class<?>[] {baseArg}, listArgs));
+
+        assertTrue((boolean) invokeHelper(sw, null, "hasTypeVariable", new Class<?>[] {baseArg}, declared));
+        assertTrue((boolean) invokeHelper(sw, null, "hasTypeVariable", new Class<?>[] {baseArg},
+                new org.jd.core.v1.model.javasyntax.type.WildcardExtendsTypeArgument(declared)));
+        assertTrue((boolean) invokeHelper(sw, null, "hasTypeVariable", new Class<?>[] {baseArg},
+                new org.jd.core.v1.model.javasyntax.type.WildcardSuperTypeArgument(declared)));
+        assertTrue((boolean) invokeHelper(sw, null, "hasTypeVariable", new Class<?>[] {baseArg}, listArgs));
+    }
+
     private Loader compileToZipLoader(String className, String source) throws IOException {
         Path dir = tmp.newFolder().toPath();
         Path src = dir.resolve(className + ".java");
