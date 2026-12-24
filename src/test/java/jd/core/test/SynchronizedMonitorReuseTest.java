@@ -13,10 +13,7 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -104,6 +101,34 @@ public class SynchronizedMonitorReuseTest extends AbstractTestCase {
             List<String> rolledBack = (List<String>) onCommit.invoke(instance, false);
             assertEquals(List.of("rollback:a"), rolledBack);
         }
+    }
+
+    @Test
+    public void testIsMonitorVariableHelper() throws Exception {
+        Loader loader = compileToZipLoader("MonitorHelperHost", "public class MonitorHelperHost {}");
+        jd.core.model.classfile.ClassFile cf =
+                jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, "MonitorHelperHost");
+        jd.core.model.classfile.ConstantPool cp = cf.getConstantPool();
+        int objSig = cp.addConstantUtf8("Ljava/lang/Object;");
+        int otherName = cp.addConstantUtf8("obj");
+        int strSig = cp.addConstantUtf8("Ljava/lang/String;");
+
+        java.lang.reflect.Method isMonitor =
+                jd.core.process.analyzer.classfile.LocalVariableAnalyzer.class
+                        .getDeclaredMethod("isMonitorVariable",
+                                jd.core.model.classfile.ConstantPool.class,
+                                jd.core.model.classfile.LocalVariable.class);
+        isMonitor.setAccessible(true);
+
+        var monitorLv = new jd.core.model.classfile.LocalVariable(0, 10, objSig, objSig, 3);
+        var namedObjLv = new jd.core.model.classfile.LocalVariable(0, 10, otherName, objSig, 3);
+        var unnamedLv = new jd.core.model.classfile.LocalVariable(0, 10, -1, objSig, 3);
+        var strSameIdxLv = new jd.core.model.classfile.LocalVariable(0, 10, strSig, strSig, 3);
+
+        assertTrue((boolean) isMonitor.invoke(null, cp, monitorLv));
+        assertFalse((boolean) isMonitor.invoke(null, cp, namedObjLv));
+        assertFalse((boolean) isMonitor.invoke(null, cp, unnamedLv));
+        assertFalse((boolean) isMonitor.invoke(null, cp, strSameIdxLv));
     }
 
     private Loader compileToZipLoader(String className, String source) throws IOException {
