@@ -63,6 +63,7 @@ import jd.core.model.instruction.bytecode.instruction.LambdaInstruction;
 import jd.core.model.instruction.bytecode.instruction.LoadInstruction;
 import jd.core.model.instruction.bytecode.instruction.PatternSwitchSelector;
 import jd.core.model.instruction.bytecode.instruction.MethodReference;
+import jd.core.model.instruction.bytecode.instruction.Pop;
 import jd.core.model.instruction.bytecode.instruction.StaticMethodReference;
 import jd.core.process.analyzer.classfile.ClassFileAnalyzer;
 import jd.core.process.writer.PatternSwitchLabelWriter;
@@ -79,11 +80,14 @@ public class InvokeDynamicFactory implements InstructionFactory
             int lineNumber, boolean[] jumps)
     {
         ConstantPool constants = classFile.getConstantPool();
-        // Remove previous 'getClass()' or cast if exists
-        if (! listForAnalyze.isEmpty()) {
+        // Remove previous 'getClass(); pop' null check if it was discarded by POP
+        if (!listForAnalyze.isEmpty() && !list.isEmpty()) {
             Instruction lastInstruction = listForAnalyze.get(listForAnalyze.size() - 1);
+            Instruction lastStatement = list.get(list.size() - 1);
 
-            if (lastInstruction instanceof Invokevirtual mie) {
+            if (lastInstruction instanceof Invokevirtual mie
+                    && lastStatement instanceof Pop pop
+                    && pop.getObjectref() == mie) {
                 ConstantCP mieRef = constants.getConstantMethodref(mie.getIndex());
                 ConstantNameAndType mieNameAndType = constants.getConstantNameAndType(mieRef.getNameAndTypeIndex());
                 String mieName = constants.getConstantUtf8(mieNameAndType.getNameIndex());
