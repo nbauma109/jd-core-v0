@@ -16,6 +16,10 @@
  ******************************************************************************/
 package jd.core.model.classfile.accessor;
 
-public record PutFieldAccessor(byte tag, String className, String fieldName, String fieldDescriptor) implements Accessor
+public record PutFieldAccessor(byte tag, String className, String fieldName, String fieldDescriptor, String operator) implements Accessor
 {
+    public PutFieldAccessor(byte tag, String className, String fieldName, String fieldDescriptor)
+    {
+        this(tag, className, fieldName, fieldDescriptor, null);
+    }
 }

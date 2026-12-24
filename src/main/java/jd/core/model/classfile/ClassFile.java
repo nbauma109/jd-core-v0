@@ -21,6 +21,9 @@ import org.apache.bcel.Const;
 import org.apache.bcel.classfile.Attribute;
 import org.apache.bcel.classfile.BootstrapMethods;
 import org.apache.bcel.classfile.ConstantClass;
+import org.apache.bcel.classfile.ConstantFieldref;
+import org.apache.bcel.classfile.ConstantMethodref;
+import org.apache.bcel.classfile.ConstantNameAndType;
 import org.apache.bcel.classfile.InnerClasses;
 import org.apache.bcel.classfile.MethodParameters;
 import org.apache.bcel.classfile.PermittedSubclasses;
@@ -36,6 +39,7 @@ import org.jd.core.v1.util.StringConstants;
 
 import jd.core.util.TypeNameUtil;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -344,8 +348,286 @@ public class ClassFile extends Base
         String simpleName = this.thisClassName.substring(
                 this.thisClassName.lastIndexOf(StringConstants.INTERNAL_INNER_SEPARATOR) + 1);
         return !simpleName.equals(TypeNameUtil.localTypeSimpleName(simpleName))
-                && ((getAccessFlags() & (Const.ACC_ENUM | Const.ACC_INTERFACE)) != 0 || isRecord())
+                && ((getAccessFlags() & (Const.ACC_ENUM | Const.ACC_INTERFACE)) != 0 || isRecord()
+                    || isNonCapturingLocalClass())
                 && isUniqueLocalTypeName(simpleName) && !referencesOtherLocalType() && !hidesTypeParameter(simpleName);
+    }
+
+    /**
+     * A named local class inside an interface default method (or any method) that does
+     * not read any synthetic captured field ({@code this$0} or {@code val$*}) can be
+     * promoted to a member type so Java 8 callers have a real type name instead of
+     * {@code Object x = new Object() { ... }}.
+     */
+    private boolean isNonCapturingLocalClass()
+    {
+        if (this.outerClass == null || (this.outerClass.getAccessFlags() & Const.ACC_INTERFACE) == 0) {
+            return false;
+        }
+        if (this.innerClassFiles != null && !this.innerClassFiles.isEmpty()) {
+            return false;
+        }
+        if (referencesTypeParameters(signatureVariables(signatureOf(this.outerClass)).declared())) {
+            return false;
+        }
+        if (referencesEnclosingMethodTypeParameter()) {
+            return false;
+        }
+        Set<String> syntheticFields = collectSyntheticFields();
+        return !readsSyntheticFieldsOrCapturedParam(syntheticFields);
+    }
+
+    private Set<String> collectSyntheticFields()
+    {
+        Set<String> syntheticFields = new HashSet<>();
+        if (this.fields != null) {
+            for (Field field : this.fields) {
+                if ((field.getAccessFlags() & Const.ACC_SYNTHETIC) != 0) {
+                    syntheticFields.add(this.constants.getConstantUtf8(field.getNameIndex())
+                            + ":" + this.constants.getConstantUtf8(field.getDescriptorIndex()));
+                }
+            }
+        }
+        return syntheticFields;
+    }
+
+    private boolean readsSyntheticFieldsOrCapturedParam(Set<String> syntheticFields)
+    {
+        if (this.methods == null) {
+            return false;
+        }
+        for (Method method : this.methods) {
+            byte[] code = method.getCode();
+            if (code == null) {
+                continue;
+            }
+            if ("<init>".equals(method.getName(this.constants)) && usesCapturedConstructorParam(code, this.constants)) {
+                return true;
+            }
+            if (readsAnySyntheticField(code, syntheticFields)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean readsAnySyntheticField(byte[] code, Set<String> syntheticFields)
+    {
+        if (syntheticFields.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i + 2 < code.length; i++) {
+            if ((code[i] & 0xFF) != Const.GETFIELD) {
+                continue;
+            }
+            int index = ((code[i + 1] & 0xFF) << 8) | (code[i + 2] & 0xFF);
+            if (index > 0 && index < this.constants.size()
+                    && this.constants.get(index) instanceof ConstantFieldref ref
+                    && ref.getClassIndex() == this.getThisClassIndex()) {
+                ConstantNameAndType nat = this.constants.getConstantNameAndType(ref.getNameAndTypeIndex());
+                String key = this.constants.getConstantUtf8(nat.getNameIndex())
+                        + ":" + this.constants.getConstantUtf8(nat.getSignatureIndex());
+                if (syntheticFields.contains(key)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns true when a local class constructor uses its synthetic outer-instance
+     * parameter ({@code aload_1}) for anything other than storing into its own
+     * synthetic {@code this$0} field (for example passing {@code I.this} to {@code super(...)}).
+     */
+    private static boolean usesCapturedConstructorParam(byte[] code, ConstantPool constants)
+    {
+        // javac 25 emits an explicit null check of the unused enclosing instance
+        // before super(). Both stack values are discarded; this is not a capture.
+        int start = hasDiscardedOuterNullCheck(code, constants) ? 7 : 0;
+        for (int i = start; i < code.length; i++) {
+            int op = code[i] & 0xFF;
+            if (op == Const.ALOAD_1 && (i + 1 >= code.length || (code[i + 1] & 0xFF) != Const.PUTFIELD)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasDiscardedOuterNullCheck(byte[] code, ConstantPool constants)
+    {
+        if (code.length < 7 || code[0] != (byte) Const.ALOAD_1 || code[1] != (byte) Const.DUP) {
+            return false;
+        }
+        if (code[2] != (byte) Const.INVOKESTATIC || code[5] != (byte) Const.POP || code[6] != (byte) Const.POP) {
+            return false;
+        }
+        int index = ((code[3] & 0xFF) << 8) | (code[4] & 0xFF);
+        if (index <= 0 || index >= constants.size() || !(constants.get(index) instanceof ConstantMethodref ref)) {
+            return false;
+        }
+        ConstantNameAndType nat = constants.getConstantNameAndType(ref.getNameAndTypeIndex());
+        return "java/util/Objects".equals(constants.getConstantClassName(ref.getClassIndex()))
+                && "requireNonNull".equals(constants.getConstantUtf8(nat.getNameIndex()))
+                && "(Ljava/lang/Object;)Ljava/lang/Object;".equals(constants.getConstantUtf8(nat.getSignatureIndex()));
+    }
+
+    /** Returns true when a local class signature uses a type variable of its enclosing method. */
+    private boolean referencesEnclosingMethodTypeParameter()
+    {
+        for (Attribute attr : getAttributes()) {
+            if (attr instanceof org.apache.bcel.classfile.EnclosingMethod em) {
+                if (em.getEnclosingMethodIndex() == 0) {
+                    return false;
+                }
+                ConstantNameAndType nat = this.constants.getConstantNameAndType(em.getEnclosingMethodIndex());
+                String methodName = this.constants.getConstantUtf8(nat.getNameIndex());
+                String methodDesc = this.constants.getConstantUtf8(nat.getSignatureIndex());
+                String enclosingSig = findEnclosingMethodSignature(this.outerClass, methodName, methodDesc);
+                if (enclosingSig == null || !enclosingSig.startsWith("<")) {
+                    return false;
+                }
+                return referencesTypeParameters(signatureVariables(enclosingSig).declared());
+            }
+        }
+        return false;
+    }
+
+    private static String findEnclosingMethodSignature(ClassFile outer, String name, String desc)
+    {
+        if (outer.getMethods() == null) {
+            return null;
+        }
+        ConstantPool cp = outer.getConstantPool();
+        for (Method m : outer.getMethods()) {
+            if (name.equals(m.getName(cp)) && desc.equals(m.getDescriptor(cp))) {
+                return m.getSignature(cp);
+            }
+        }
+        return null;
+    }
+
+    private static String signatureOf(Base member)
+    {
+        Signature signature = member.getAttributeSignature();
+        return signature == null ? "" : signature.getSignature();
+    }
+
+    private boolean referencesTypeParameters(Set<String> enclosingParameters)
+    {
+        if (enclosingParameters.isEmpty()) {
+            return false;
+        }
+        SignatureVariables classSignature = signatureVariables(signatureOf(this));
+        Set<String> visible = new HashSet<>(enclosingParameters);
+        visible.removeAll(classSignature.declared());
+        return !Collections.disjoint(visible, classSignature.referenced())
+                || referencesFieldTypeParameters(visible) || referencesMethodTypeParameters(visible);
+    }
+
+    private boolean referencesFieldTypeParameters(Set<String> visible)
+    {
+        if (this.fields != null) {
+            for (Field field : this.fields) {
+                if (!Collections.disjoint(visible, signatureVariables(signatureOf(field)).referenced())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean referencesMethodTypeParameters(Set<String> visible)
+    {
+        if (this.methods != null) {
+            for (Method method : this.methods) {
+                SignatureVariables methodSignature = signatureVariables(signatureOf(method));
+                Set<String> methodVisible = new HashSet<>(visible);
+                methodVisible.removeAll(methodSignature.declared());
+                if (!Collections.disjoint(methodVisible, methodSignature.referenced())
+                        || referencesLocalTypeParameters(method.getLocalVariables(), methodVisible)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean referencesLocalTypeParameters(LocalVariables variables, Set<String> visible)
+    {
+        if (variables != null && variables.hasGenericSignatures()) {
+            for (int i = 0; i < variables.size(); i++) {
+                LocalVariable variable = variables.getLocalVariableAt(i);
+                if (variable.getSignatureIndex() > 0
+                        && !Collections.disjoint(visible, signatureVariables(variable.getSignature(this.constants)).referenced())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private record SignatureVariables(Set<String> declared, Set<String> referenced) {}
+
+    private static SignatureVariables signatureVariables(String signature)
+    {
+        Set<String> declared = new HashSet<>();
+        Set<String> referenced = new HashSet<>();
+        int start = 0;
+        if (signature.startsWith("<")) {
+            char[] chars = signature.toCharArray();
+            start = 1;
+            while (chars[start] != '>') {
+                int colon = signature.indexOf(':', start);
+                declared.add(signature.substring(start, colon));
+                start = colon;
+                do {
+                    start++;
+                    // An absent class bound is followed by the colon of an interface bound.
+                    if (hasTypeBound(signature, start)) {
+                        int end = SignatureUtil.skipSignature(chars, chars.length, start);
+                        collectTypeVariables(signature.substring(start, end), referenced);
+                        start = end;
+                    }
+                } while (chars[start] == ':');
+            }
+            start++;
+        }
+        collectTypeVariables(signature.substring(start), referenced);
+        return new SignatureVariables(declared, referenced);
+    }
+
+    private static boolean hasTypeBound(String signature, int start)
+    {
+        int semicolon = signature.indexOf(';', start);
+        int colon = signature.indexOf(':', start);
+        // An empty bound may also be followed by the next formal parameter or the end of the header.
+        return semicolon != -1 && (colon == -1 || semicolon < colon)
+                && signature.charAt(start) != '>';
+    }
+
+    private static void collectTypeVariables(String signature, Set<String> referenced)
+    {
+        int i = 0;
+        while (i < signature.length()) {
+            char token = signature.charAt(i);
+            if (token == 'L' || token == '.') {
+                // A class-name segment such as Lpkg/TT; is not a type-variable token.
+                // Stop before type arguments so that generic and inner-class arguments are visited.
+                while (i + 1 < signature.length() && signature.charAt(i + 1) != ';'
+                        && signature.charAt(i + 1) != '<') {
+                    i++;
+                }
+            } else if (token == 'T') {
+                int end = signature.indexOf(';', i + 1);
+                if (end == -1) {
+                    return;
+                }
+                referenced.add(signature.substring(i + 1, end));
+                i = end;
+            }
+            i++;
+        }
     }
 
     /** A type variable of an enclosing class cannot be qualified: a member of the same name would take its place. */

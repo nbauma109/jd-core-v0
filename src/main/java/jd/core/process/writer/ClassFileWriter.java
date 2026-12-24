@@ -20,6 +20,8 @@ package jd.core.process.writer;
 import org.apache.bcel.Const;
 import org.apache.bcel.classfile.AnnotationEntry;
 import org.apache.bcel.classfile.Constant;
+import org.apache.bcel.classfile.ConstantFieldref;
+import org.apache.bcel.classfile.ConstantNameAndType;
 import org.apache.bcel.classfile.ElementValue;
 import org.apache.bcel.classfile.PermittedSubclasses;
 import org.apache.bcel.classfile.Signature;
@@ -88,6 +90,7 @@ import jd.core.model.reference.ReferenceMap;
 import jd.core.printer.InstructionPrinter;
 import jd.core.printer.Printer;
 import jd.core.process.layouter.ClassFileLayouter;
+import jd.core.process.deserializer.ClassFileDeserializer;
 import jd.core.process.writer.visitor.SourceWriterVisitor;
 import jd.core.util.SignatureUtil;
 import jd.core.util.StringUtil;
@@ -602,6 +605,47 @@ public final class ClassFileWriter
             slb.getMinimalLineCount(), slb.getLineCount(), slb.getMaximalLineCount());
     }
 
+    private boolean isProtectedNestedClass(ClassFile classFile, String refInternalName)
+    {
+        int dollar = refInternalName.lastIndexOf('$');
+        if (dollar == -1 || refInternalName.startsWith(classFile.getThisClassName() + '$')) {
+            return false;
+        }
+        ClassFile refClass = ClassFileDeserializer.deserialize(this.loader, refInternalName);
+        if (refClass == null) {
+            return false;
+        }
+        org.apache.bcel.classfile.InnerClasses innerClasses = refClass.getAttributeInnerClasses();
+        if (innerClasses == null) {
+            return false;
+        }
+        ConstantPool refCp = refClass.getConstantPool();
+        for (org.apache.bcel.classfile.InnerClass ic : innerClasses.getInnerClasses()) {
+            if (ic.getInnerClassIndex() != 0
+                    && refInternalName.equals(refCp.getConstantClassName(ic.getInnerClassIndex()))) {
+                return (ic.getInnerAccessFlags() & Const.ACC_PROTECTED) != 0;
+            }
+        }
+        return false;
+    }
+
+    private String getStaticFieldSignature(ClassFile classFile, String ownerInternalName, String fieldName, String fieldDesc)
+    {
+        ClassFile owner = classFile.getThisClassName().equals(ownerInternalName)
+                ? classFile : ClassFileDeserializer.deserialize(this.loader, ownerInternalName);
+        if (owner == null) {
+            return null;
+        }
+        ConstantPool ownerCp = owner.getConstantPool();
+        for (Field f : owner.getFields()) {
+            if (fieldName.equals(ownerCp.getConstantUtf8(f.getNameIndex()))
+                    && fieldDesc.equals(ownerCp.getConstantUtf8(f.getDescriptorIndex()))) {
+                return f.getSignature(ownerCp);
+            }
+        }
+        return null;
+    }
+
     private void writeImports(ImportsLayoutBlock ilb)
     {
         Collection<Reference> collection = this.referenceMap.values();
@@ -629,7 +673,8 @@ public final class ClassFileWriter
                 // No import for same package classes except type argument inner classes
                 if (StringConstants.INTERNAL_JAVA_LANG_PACKAGE_NAME.equals(internalReferencePackageName)
                 || internalReferencePackageName.equals(internalPackageName)
-                        && !typeArgumentInnerClasses.contains(refInternalName))
+                        && !typeArgumentInnerClasses.contains(refInternalName)
+                || isProtectedNestedClass(classFile, refInternalName))
                 {
                     continue;
                 }
@@ -1735,6 +1780,30 @@ public final class ClassFileWriter
             lb.getMinimalLineCount(), lb.getLineCount(), lb.getMaximalLineCount());
     }
 
+    private void writeFieldInitializerWildcardCast(
+            ClassFile classFile, Field field, ConstantPool constants, String descriptor)
+    {
+        String fieldSig = field.getSignature(constants);
+        if (fieldSig == null || fieldSig.indexOf('<') == -1
+                || !(field.getValueAndMethod().value() instanceof jd.core.model.instruction.bytecode.instruction.GetStatic getStatic)) {
+            return;
+        }
+        ConstantFieldref cfr = constants.getConstantFieldref(getStatic.getIndex());
+        ConstantNameAndType cnat = constants.getConstantNameAndType(cfr.getNameAndTypeIndex());
+        String valInternal = constants.getConstantClassName(cfr.getClassIndex());
+        String valName = constants.getConstantUtf8(cnat.getNameIndex());
+        String valDesc = constants.getConstantUtf8(cnat.getSignatureIndex());
+        if (!SignatureUtil.getInternalName(descriptor).equals(SignatureUtil.getInternalName(valDesc))) {
+            return;
+        }
+        String valSig = getStaticFieldSignature(classFile, valInternal, valName, valDesc);
+        if (valSig != null && valSig.indexOf('<') != -1 && !fieldSig.equals(valSig)) {
+            this.printer.print('(');
+            SignatureWriter.writeSignature(this.loader, this.printer, this.referenceMap, classFile, fieldSig);
+            this.printer.print(')');
+        }
+    }
+
     private void writeField(FieldNameLayoutBlock flb)
     {
         ClassFile classFile = flb.getClassFile();
@@ -1776,6 +1845,7 @@ public final class ClassFileWriter
         {
             this.visitor.setCurrentField(classFile, field);
             this.printer.print(" = ");
+            writeFieldInitializerWildcardCast(classFile, field, constants, descriptor);
             // La valeur du champ sera affichee par le bloc
             // 'InstructionsLayoutBlock' suivant.
         }
@@ -2026,6 +2096,13 @@ public final class ClassFileWriter
         this.instructionPrinter.setLastLineNumber(ilb.getInstructionLineNumberLimit());
         this.visitor.init(ilb.getClassFile(), ilb.getMethod(), ilb.getFirstOffset(), ilb.getLastOffset());
         this.instructionPrinter.startOfInstruction();
+        if (ilb.getCastSignature() != null) {
+            this.instructionPrinter.print(ilb.getFirstLineNumber(), '(');
+            SignatureWriter.writeSignature(
+                    this.loader, this.instructionPrinter, this.referenceMap,
+                    ilb.getClassFile(), ilb.getCastSignature());
+            this.instructionPrinter.print(ilb.getFirstLineNumber(), ')');
+        }
         this.visitor.visit(ilb.getInstruction());
         this.instructionPrinter.endOfInstruction();
         this.instructionPrinter.release();

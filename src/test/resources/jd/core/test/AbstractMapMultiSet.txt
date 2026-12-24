@@ -94,7 +94,7 @@
 /*     */       }
 /*  95 */       int count = this.last.getCount();
 /*  96 */       this.decorated.remove();
-/*  97 */       this.parent.size = count;
+/*  97 */       this.parent.size -= count;
 /*  98 */       this.parent.modCount++;
 /*  99 */       this.last = null;
 /* 100 */       this.canRemove = false;
@@ -270,7 +270,7 @@
 /*     */       }
 /* 271 */       int count = this.parent.getCount(this.lastElement);
 /* 272 */       super.remove();
-/* 273 */       this.parent.size = count;
+/* 273 */       this.parent.size -= count;
 /* 274 */       this.parent.modCount++;
 /* 275 */       this.lastElement = null;
 /* 276 */       this.canRemove = false;
