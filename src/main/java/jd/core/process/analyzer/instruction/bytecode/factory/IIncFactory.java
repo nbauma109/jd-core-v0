@@ -55,7 +55,8 @@ public class IIncFactory implements InstructionFactory
             instruction = stack.peek();
 
             if (instruction.getOpcode() == Const.ILOAD &&
-                ((ILoad)instruction).getIndex() == index)
+                ((ILoad)instruction).getIndex() == index &&
+                (count == -1 || count == 1))
             {
                 // Replace IInc instruction by a post-inc instruction
                 stack.pop();
@@ -65,10 +66,11 @@ public class IIncFactory implements InstructionFactory
                 stack.push(instruction);
                 listForAnalyze.add(instruction);
             }
-            else if (count == -1 || count == 1)
+            else if (count == -1 || count == 1
+                    || isFollowedByILoad(code, offset + 1 + Const.getNoOfOperands(opcode), index))
             {
                 // Place a temporary IInc instruction on stack to build a
-                // pre-inc instruction. See ILoadFactory.
+                // pre-inc or compound-assignment instruction. See ILoadFactory.
                 stack.push(new IInc(opcode, offset, lineNumber, index, count));
             }
             else
@@ -81,5 +83,18 @@ public class IIncFactory implements InstructionFactory
         }
 
         return Const.getNoOfOperands(opcode);
+    }
+
+    private static boolean isFollowedByILoad(byte[] code, int nextOffset, int index)
+    {
+        if (nextOffset >= code.length) {
+            return false;
+        }
+        int nextOp = code[nextOffset] & 255;
+        if (nextOp == Const.ILOAD && nextOffset + 1 < code.length) {
+            return (code[nextOffset + 1] & 255) == index;
+        }
+        return nextOp >= Const.ILOAD_0 && nextOp <= Const.ILOAD_3
+                && (nextOp - Const.ILOAD_0) == index;
     }
 }

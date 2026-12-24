@@ -1996,10 +1996,30 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             ii.getOffset() <= this.lastOffset)
         {
             int count = ii.getCount();
-            Validate.inclusiveBetween(-1, 1, count, "PreInc with value=" + count);
-
-            this.printer.print(lineNumber, count == -1 ? "--" : "++");
-            lineNumber = visit(ii.getValue());
+            switch (count)
+            {
+            case -1:
+                this.printer.print(lineNumber, "--");
+                lineNumber = visit(ii.getValue());
+                break;
+            case 1:
+                this.printer.print(lineNumber, "++");
+                lineNumber = visit(ii.getValue());
+                break;
+            default:
+                lineNumber = visit(ii.getValue());
+                if (count >= 0)
+                {
+                    this.printer.print(lineNumber, " += ");
+                    this.printer.printNumeric(lineNumber, String.valueOf(count));
+                }
+                else
+                {
+                    this.printer.print(lineNumber, " -= ");
+                    this.printer.printNumeric(lineNumber, String.valueOf(-count));
+                }
+                break;
+            }
         }
 
         return lineNumber;
