@@ -1443,7 +1443,7 @@ public final class LocalVariableAnalyzer
                 store.getValueref().getOpcode() == ByteCodeConstants.EXCEPTIONLOAD ||
                 store.getValueref().getOpcode() == ByteCodeConstants.RETURNADDRESSLOAD;
 
-        if (lv == null || lv.isExceptionOrReturnAddress() ||
+        if (lv == null || lv.isExceptionOrReturnAddress() || isMonitorVariable(constants, lv) ||
                 isExceptionOrReturnAddress && lv.getStartPc() + lv.getLength() < offset)
         {
             localVariables.add(new LocalVariable(

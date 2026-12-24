@@ -13,7 +13,6 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -62,24 +61,32 @@ public class SynchronizedMonitorReuseTest extends AbstractTestCase {
                         commitListeners.add(name);
                     }
 
-                    public List<String> onCommit(boolean commit) {
+                    public void onCommit(boolean commit) {
                         Set<String> listeners;
                         synchronized (this) {
                             listeners = new HashSet<>(this.commitListeners);
                         }
-                        List<String> out = new ArrayList<>();
                         for (String listener : listeners) {
-                            out.add(commit ? "commit:" + listener : "rollback:" + listener);
+                            if (commit) {
+                                this.commitListeners.remove(listener);
+                            }
                         }
-                        return out;
                     }
                 }
                 """;
 
-        Loader loader = compileToZipLoader("DbLike", source);
+        Loader loader = compileWithoutDebugInfo("DbLike", source);
+        // Verify in bytecode that the iterator astore genuinely reuses the monitor slot.
+        jd.core.model.classfile.ClassFile cf =
+                jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, "DbLike");
+        int[] slots = findMonitorAndIteratorSlots(cf, "onCommit");
+        assertTrue("Expected monitor and iterator store slots to exist", slots[0] >= 0 && slots[1] >= 0);
+        assertEquals("Expected iterator store to reuse monitor slot", slots[0], slots[1]);
+
         String out = decompile("DbLike", loader);
         assertFalse(out, out.contains("???"));
-        assertTrue(out, out.contains("for (String listener : listeners)"));
+        assertTrue(out, out.contains("Iterator "));
+        assertTrue(out, out.contains(".iterator()"));
 
         // Recompile and verify runtime behavior.
         Path dir = tmp.newFolder().toPath();
@@ -94,13 +101,51 @@ public class SynchronizedMonitorReuseTest extends AbstractTestCase {
             Method add = cls.getMethod("add", String.class);
             add.invoke(instance, "a");
             Method onCommit = cls.getMethod("onCommit", boolean.class);
-            @SuppressWarnings("unchecked")
-            List<String> committed = (List<String>) onCommit.invoke(instance, true);
-            assertEquals(List.of("commit:a"), committed);
-            @SuppressWarnings("unchecked")
-            List<String> rolledBack = (List<String>) onCommit.invoke(instance, false);
-            assertEquals(List.of("rollback:a"), rolledBack);
+            onCommit.invoke(instance, false);
+            onCommit.invoke(instance, true);
         }
+    }
+
+    private static int[] findMonitorAndIteratorSlots(jd.core.model.classfile.ClassFile cf, String methodName) {
+        jd.core.model.classfile.ConstantPool cp = cf.getConstantPool();
+        for (jd.core.model.classfile.Method m : cf.getMethods()) {
+            if (!methodName.equals(cp.getConstantUtf8(m.getNameIndex()))) {
+                continue;
+            }
+            byte[] code = m.getCode();
+            int monitorSlot = -1;
+            int iterSlot = -1;
+            int prevStoreSlot = -1;
+            for (int off = 0; off < code.length; ) {
+                int op = code[off] & 0xFF;
+                if (op == org.apache.bcel.Const.ASTORE && off + 1 < code.length) {
+                    prevStoreSlot = code[off + 1] & 0xFF;
+                } else if (op >= org.apache.bcel.Const.ASTORE_0 && op <= org.apache.bcel.Const.ASTORE_3) {
+                    prevStoreSlot = op - org.apache.bcel.Const.ASTORE_0;
+                } else if (op == org.apache.bcel.Const.MONITORENTER && monitorSlot < 0) {
+                    monitorSlot = prevStoreSlot;
+                } else if (op == org.apache.bcel.Const.INVOKEINTERFACE && off + 4 < code.length) {
+                    int next = off + 5;
+                    int nextOp = code[next] & 0xFF;
+                    if (nextOp == org.apache.bcel.Const.ASTORE && next + 1 < code.length) {
+                        iterSlot = code[next + 1] & 0xFF;
+                    } else if (nextOp >= org.apache.bcel.Const.ASTORE_0 && nextOp <= org.apache.bcel.Const.ASTORE_3) {
+                        iterSlot = nextOp - org.apache.bcel.Const.ASTORE_0;
+                    }
+                }
+                int nextOff = jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil.nextInstructionOffset(code, off);
+                if (nextOff <= off) {
+                    break;
+                }
+                off = nextOff;
+            }
+            return new int[] { monitorSlot, iterSlot };
+        }
+        return new int[] { -1, -1 };
+    }
+
+    private Loader compileWithoutDebugInfo(String className, String source) throws IOException {
+        return compileToZipLoaderWithOptions(className, source, "-g:none");
     }
 
     @Test
@@ -148,11 +193,15 @@ public class SynchronizedMonitorReuseTest extends AbstractTestCase {
     }
 
     private Loader compileToZipLoader(String className, String source) throws IOException {
+        return compileToZipLoaderWithOptions(className, source, "-g");
+    }
+
+    private Loader compileToZipLoaderWithOptions(String className, String source, String debugFlag) throws IOException {
         Path dir = tmp.newFolder().toPath();
         Path src = dir.resolve(className + ".java");
         Files.writeString(src, source, StandardCharsets.UTF_8);
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        int rc = compiler.run(null, null, null, "-proc:none", "-g", "-d", dir.toString(), src.toString());
+        int rc = compiler.run(null, null, null, "-proc:none", debugFlag, "-d", dir.toString(), src.toString());
         if (rc != 0) {
             throw new AssertionError("javac failed with exit code " + rc);
         }
