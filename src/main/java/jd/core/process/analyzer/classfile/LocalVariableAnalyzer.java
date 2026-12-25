@@ -1485,9 +1485,14 @@ public final class LocalVariableAnalyzer
 
                 boolean incompatible = areIncompatibleReferenceSignatures(signatureLV, signatureInstruction);
 
-                if (SignatureUtil.isPrimitiveSignature(signatureLV)
-                        || incompatible && !LocalSlotUsageUtil.sharesAReadWithAnotherStore(
-                                method.getCode(), method.getCodeExceptions(), offset, index))
+                // An array which accepts the new one may also belong to a variable which has reused the slot since
+                boolean covariant = !incompatible && isCovariantArray(signatureLV, signatureInstruction);
+                boolean shared = (incompatible || covariant) && LocalSlotUsageUtil.sharesAReadWithVariable(
+                        method.getCode(), method.getCodeExceptions(), lv.getStartPc(), offset, index);
+                boolean reused = incompatible && !shared || covariant && !shared && !LocalSlotUsageUtil.isReadAfter(
+                        method.getCode(), method.getCodeExceptions(), lv.getStartPc(), offset, index);
+
+                if (SignatureUtil.isPrimitiveSignature(signatureLV) || reused)
                 {
                     // Creation de variables
                     localVariables.add(new LocalVariable(
@@ -1539,6 +1544,16 @@ public final class LocalVariableAnalyzer
         }
         // Arrays of primitives are not assignable to arrays of anything else: int[] and String[] are two variables
         return existing.startsWith("[") && (isPrimitiveArray(existing) || isPrimitiveArray(assigned));
+    }
+
+    /** An array of Object, Cloneable or Serializable receiving an array of another type. */
+    private static boolean isCovariantArray(String existing, String assigned)
+    {
+        if (assigned == null || existing.equals(assigned) || !existing.startsWith("[")) {
+            return false;
+        }
+        return isArraySupertype(existing.substring(existing.lastIndexOf('[') + 1))
+                && assigned.startsWith("[");
     }
 
     /** The most precise type which accepts two incompatible signatures: Object, or an array of Object. */

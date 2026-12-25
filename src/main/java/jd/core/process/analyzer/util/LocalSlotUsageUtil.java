@@ -56,21 +56,40 @@ public final class LocalSlotUsageUtil {
     }
 
     /**
+     * Only the stores from the start of a variable to the new store define this variable: earlier ones belong to
+     * variables which reused the slot before it.
+     *
      * @return true if a read of the reference held by the slot is reached both by the store at the given offset and by
-     *         another store: the two stores then assign the same variable, instead of reusing its slot
+     *         a store of the variable: the two stores then assign the same variable, instead of reusing its slot
      */
-    public static boolean sharesAReadWithAnotherStore(byte[] code, CodeException[] handlers, int storeOffset,
-            int slot) {
+    public static boolean sharesAReadWithVariable(byte[] code, CodeException[] handlers, int variableStart,
+            int storeOffset, int slot) {
         InstructionList instructions = new InstructionList(code);
         BitSet reads = readsReachedFrom(instructions.findHandle(storeOffset), instructions, handlers, slot);
+        return reads.intersects(readsOfVariable(instructions, handlers, variableStart, storeOffset, slot));
+    }
+
+    /**
+     * @return true if a value of the variable is still read by an instruction following the store at the given offset,
+     *         such as in another branch
+     */
+    public static boolean isReadAfter(byte[] code, CodeException[] handlers, int variableStart, int storeOffset,
+            int slot) {
+        InstructionList instructions = new InstructionList(code);
+        return readsOfVariable(instructions, handlers, variableStart, storeOffset, slot).nextSetBit(storeOffset) >= 0;
+    }
+
+    private static BitSet readsOfVariable(InstructionList instructions, CodeException[] handlers, int variableStart,
+            int storeOffset, int slot) {
+        BitSet reads = new BitSet();
         for (InstructionHandle handle : instructions) {
-            if (handle.getPosition() != storeOffset && handle.getInstruction() instanceof ASTORE store
-                    && store.getIndex() == slot
-                    && reads.intersects(readsReachedFrom(handle, instructions, handlers, slot))) {
-                return true;
+            int offset = handle.getPosition();
+            if (offset >= variableStart && offset < storeOffset && handle.getInstruction() instanceof ASTORE store
+                    && store.getIndex() == slot) {
+                reads.or(readsReachedFrom(handle, instructions, handlers, slot));
             }
         }
-        return false;
+        return reads;
     }
 
     private static BitSet readsReachedFrom(InstructionHandle store, InstructionList instructions,

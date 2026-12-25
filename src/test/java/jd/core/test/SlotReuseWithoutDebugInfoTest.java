@@ -240,6 +240,73 @@ public class SlotReuseWithoutDebugInfoTest extends AbstractTestCase {
     }
 
     @Test
+    public void testSlotReusedAfterAnArrayKeepsSeparateVariables() throws Exception {
+        String source = """
+                public class ExpiredSlots {
+                    public static int strings(boolean flag, int size) {
+                        int total = 0;
+                        {
+                            int[] old = new int[size];
+                            total += old.length;
+                        }
+                        {
+                            String next = "abc";
+                            if (flag) {
+                                next = "defg";
+                            }
+                            total += next.length();
+                        }
+                        return total;
+                    }
+
+                    public static int dimensions(Object[] input, int size) {
+                        int total = 0;
+                        {
+                            Object[] first = input;
+                            total += first.length;
+                        }
+                        {
+                            int[][] second = new int[size][size];
+                            total += second[0][0] + second.length;
+                        }
+                        return total;
+                    }
+
+                    public static int otherBranch(Object[] input, boolean flag) {
+                        Object[] values = input;
+                        if (flag) {
+                            values = new int[1][1];
+                            return values.length;
+                        }
+                        return values.length;
+                    }
+                }
+                """;
+
+        Loader loader = compileWithoutDebugInfo("ExpiredSlots", source);
+        String out = decompile("ExpiredSlots", loader);
+
+        Path dir = tmp.newFolder().toPath();
+        Path src = dir.resolve("ExpiredSlots.java");
+        Files.writeString(src, out, StandardCharsets.UTF_8);
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertEquals("Recompile failed:\n" + out, 0,
+                compiler.run(null, null, null, "-proc:none", "-d", dir.toString(), src.toString()));
+
+        try (URLClassLoader cl = new URLClassLoader(new URL[] { dir.toUri().toURL() })) {
+            Class<?> cls = cl.loadClass("ExpiredSlots");
+            Method strings = cls.getMethod("strings", boolean.class, int.class);
+            assertEquals(out, 5, strings.invoke(null, false, 2));
+            assertEquals(out, 6, strings.invoke(null, true, 2));
+            Method dimensions = cls.getMethod("dimensions", Object[].class, int.class);
+            assertEquals(out, 5, dimensions.invoke(null, new Object[3], 2));
+            Method otherBranch = cls.getMethod("otherBranch", Object[].class, boolean.class);
+            assertEquals(out, 3, otherBranch.invoke(null, new Object[3], false));
+            assertEquals(out, 1, otherBranch.invoke(null, new Object[3], true));
+        }
+    }
+
+    @Test
     public void testAreIncompatibleReferenceSignaturesHelper() throws Exception {
         Method helper = jd.core.process.analyzer.classfile.LocalVariableAnalyzer.class
                 .getDeclaredMethod("areIncompatibleReferenceSignatures", String.class, String.class);
