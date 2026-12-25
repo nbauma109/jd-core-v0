@@ -151,6 +151,39 @@ public class SlotReuseWithoutDebugInfoTest extends AbstractTestCase {
     }
 
     @Test
+    public void testObjectArrayReassignedWithNestedPrimitiveArrayInLoop() throws Exception {
+        String source = """
+                public class CovariantArrayLoop {
+                    public static int total(Object[] input) {
+                        // Arguments are never split, so the loop reassigns a local copy
+                        Object[] values = input;
+                        int total = 0;
+                        for (int i = 0; i < 2; i++) {
+                            total += values.length;
+                            values = new int[1][1];
+                        }
+                        return total;
+                    }
+                }
+                """;
+
+        Loader loader = compileWithoutDebugInfo("CovariantArrayLoop", source);
+        String out = decompile("CovariantArrayLoop", loader);
+
+        Path dir = tmp.newFolder().toPath();
+        Path src = dir.resolve("CovariantArrayLoop.java");
+        Files.writeString(src, out, StandardCharsets.UTF_8);
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertEquals("Recompile failed:\n" + out, 0,
+                compiler.run(null, null, null, "-proc:none", "-d", dir.toString(), src.toString()));
+
+        try (URLClassLoader cl = new URLClassLoader(new URL[] { dir.toUri().toURL() })) {
+            Method total = cl.loadClass("CovariantArrayLoop").getMethod("total", Object[].class);
+            assertEquals(out, 4, total.invoke(null, (Object) new Object[3]));
+        }
+    }
+
+    @Test
     public void testAreIncompatibleReferenceSignaturesHelper() throws Exception {
         Method helper = jd.core.process.analyzer.classfile.LocalVariableAnalyzer.class
                 .getDeclaredMethod("areIncompatibleReferenceSignatures", String.class, String.class);
@@ -170,6 +203,10 @@ public class SlotReuseWithoutDebugInfoTest extends AbstractTestCase {
         assertTrue((Boolean) helper.invoke(null, "[Ljava/lang/String;", "[I"));
         assertTrue((Boolean) helper.invoke(null, "[I", "[J"));
         assertFalse((Boolean) helper.invoke(null, "[Ljava/lang/Object;", "[Ljava/lang/String;"));
+        assertFalse((Boolean) helper.invoke(null, "[Ljava/lang/Object;", "[[I"));
+        assertFalse((Boolean) helper.invoke(null, "[[Ljava/lang/Cloneable;", "[[[J"));
+        assertTrue((Boolean) helper.invoke(null, "[Ljava/lang/Object;", "[I"));
+        assertTrue((Boolean) helper.invoke(null, "[[I", "[Ljava/lang/Object;"));
     }
 
     @Test

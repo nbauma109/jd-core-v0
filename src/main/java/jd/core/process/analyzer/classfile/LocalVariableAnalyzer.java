@@ -1518,6 +1518,16 @@ public final class LocalVariableAnalyzer
         if (existing.startsWith("[") != assigned.startsWith("[")) {
             return true;
         }
+        // Compare the component types found at the depth both signatures share
+        int depth = 0;
+        while (existing.charAt(depth) == '[' && assigned.charAt(depth) == '[') {
+            depth++;
+        }
+        // Object[] accepts int[][]: its components may be any reference
+        if (isArraySupertype(existing.substring(depth))
+                && !SignatureUtil.isPrimitiveSignature(assigned.substring(depth))) {
+            return false;
+        }
         // Arrays of primitives are not assignable to arrays of anything else: int[] and String[] are two variables
         return existing.startsWith("[") && (isPrimitiveArray(existing) || isPrimitiveArray(assigned));
     }
