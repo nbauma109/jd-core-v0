@@ -69,11 +69,11 @@ public class AnonymousInitializerCapture {
     public Thread createWithSuperArgumentAndCapture(ThreadGroup group, long id, int priority) {
         return new Thread(group, "worker") {
             {
-                join(describe(), 0);
+                join(describe());
                 setPriority(priority + (int) id);
             }
 
-            private void join(String text, int unused) {
+            private void join(String text) {
                 setName(text);
             }
         };

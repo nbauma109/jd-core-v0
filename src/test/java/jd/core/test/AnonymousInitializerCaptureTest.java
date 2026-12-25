@@ -20,7 +20,7 @@ public class AnonymousInitializerCaptureTest extends AbstractTestCase {
         assertTrue(output, output.contains("setPriority(size);"));
         assertTrue(output, output.contains("setName(AnonymousInitializerCapture.this.describe());"));
         assertTrue(output, output.contains("setPriority(AnonymousInitializerCapture.this.rank);"));
-        assertTrue(output, output.contains("join(AnonymousInitializerCapture.this.describe(), 0);"));
+        assertTrue(output, output.contains("join(AnonymousInitializerCapture.this.describe());"));
         assertTrue(output, output.contains("setName(first);"));
         assertTrue(output, output.contains("setName(\"\" + second);"));
     }
