@@ -84,7 +84,7 @@ import jd.core.util.SignatureUtil;
 public final class CheckCastAndConvertInstructionVisitor
 {
     /** 'TT;' alone, as a type argument or as the component of an array */
-    private static final Pattern TYPE_VARIABLE = Pattern.compile("(?:^|[<;*+\\-\\[])T([^;<>:]+);");
+    private static final Pattern TYPE_VARIABLE = Pattern.compile("(?<![^<;*+\\-\\[])T([^;<>:]+);");
 
     private CheckCastAndConvertInstructionVisitor() {
     }
@@ -293,7 +293,7 @@ public final class CheckCastAndConvertInstructionVisitor
                 ConstantFieldref cfr = classFile.getConstantPool().getConstantFieldref(putField.getIndex());
                 ConstantNameAndType cnat = classFile.getConstantPool().getConstantNameAndType(cfr.getNameAndTypeIndex());
                 Field field = classFile.getField(cnat.getNameIndex(), cnat.getSignatureIndex());
-                if (field != null && !isOutOfScope(classFile, method, field.getSignatureIndex())) {
+                if (field != null && !isOutOfScope(classFile, method, putField, field.getSignatureIndex())) {
                     addOrUpdateCast(localVariables, classFile, putField, field.getSignatureIndex());
                 }
                 visit(classFile, method, putField.getObjectref());
@@ -588,12 +588,18 @@ public final class CheckCastAndConvertInstructionVisitor
     }
 
     /** The type of the field has a type variable of the class, which a static method can not name in a cast. */
-    private static boolean isOutOfScope(ClassFile classFile, Method method, int fieldSignatureIndex)
+    private static boolean isOutOfScope(ClassFile classFile, Method method, PutField putField, int fieldSignatureIndex)
     {
-        if ((method.getAccessFlags() & Const.ACC_STATIC) == 0
-                // a lambda which does not use 'this' is compiled to a static method
-                || (method.getAccessFlags() & Const.ACC_SYNTHETIC) != 0) {
+        if ((method.getAccessFlags() & Const.ACC_STATIC) == 0) {
             return false;
+        }
+        // A lambda of an instance method which does not use 'this' is static too: it can name the variables of
+        // the class if its receiver is given them
+        if ((method.getAccessFlags() & Const.ACC_SYNTHETIC) != 0) {
+            String receiver = putField.getObjectref().getReturnedSignature(classFile, method.getLocalVariables());
+            if (receiver != null && receiver.indexOf('<') != -1) {
+                return false;
+            }
         }
         Signature signature = method.getAttributeSignature();
         List<String> declared = signature == null ? List.of() : typeParameterNames(signature.getSignature());

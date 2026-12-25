@@ -4,8 +4,11 @@ import java.util.List;
 import java.util.Map;
 
 /** javac emits no checkcast for these casts, as the erasure does not change. */
-public class WildcardListCast<E> {
+public class WildcardListCast<E, F> {
+    private Map<E, F> pairs;
+
     private List<E> elements;
+    private Map<String, E> index;
 
     @SuppressWarnings("unchecked")
     static <T> List<T> narrow(List<?> list) {
@@ -52,12 +55,39 @@ public class WildcardListCast<E> {
         return (Map<K, String>) (Map<?, ?>) map;
     }
 
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    static <U> void putRawMap(WildcardListCast box, Map<String, ?> map) {
+        box.index = map;
+    }
+
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    static <E> void putRawPairs(WildcardListCast box, Map<E, ?> map) {
+        box.pairs = map;
+    }
+
+    Map<E, F> pairs() {
+        return this.pairs;
+    }
+
+    static List<?> wildcards() {
+        return null;
+    }
+
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    static Runnable putRawLater(WildcardListCast box) {
+        return () -> box.elements = wildcards();
+    }
+
+    Map<String, E> index() {
+        return this.index;
+    }
+
     class Inner<A, B> {
     }
 
     @SuppressWarnings("unchecked")
-    static <K> WildcardListCast<String>.Inner<K, ?> bridgedInner(WildcardListCast<String>.Inner<?, String> inner) {
-        return (WildcardListCast<String>.Inner<K, ?>) inner;
+    static <K> WildcardListCast<String, String>.Inner<K, ?> bridgedInner(WildcardListCast<String, String>.Inner<?, String> inner) {
+        return (WildcardListCast<String, String>.Inner<K, ?>) inner;
     }
 
     List<E> elements() {
