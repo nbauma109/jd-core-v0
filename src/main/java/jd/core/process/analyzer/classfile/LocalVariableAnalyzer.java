@@ -68,6 +68,7 @@ import jd.core.model.instruction.bytecode.instruction.TernaryOperator;
 import jd.core.process.analyzer.classfile.visitor.SearchInstructionByTypeVisitor;
 import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
 import jd.core.process.analyzer.util.InstructionUtil;
+import jd.core.process.analyzer.util.LocalSlotUsageUtil;
 import jd.core.process.analyzer.variable.VariableNameGenerator;
 import jd.core.util.SignatureUtil;
 import jd.core.util.UtilConstants;
@@ -214,7 +215,7 @@ public final class LocalVariableAnalyzer
             String returnedSignature = getReturnedSignature(classFile, method);
 
             analyzeMethodCode(
-                    classFile, localVariables, listForAnalyze,
+                    classFile, method, localVariables, listForAnalyze,
                     returnedSignature);
 
             // Upgrade byte type to char type
@@ -766,7 +767,7 @@ public final class LocalVariableAnalyzer
      *  - Sinon, si le type est compatible
      */
     private static void analyzeMethodCode(
-            ClassFile classFile,
+            ClassFile classFile, Method method,
             LocalVariables localVariables, List<Instruction> listForAnalyze, String returnedSignature)
     {
         ConstantPool constants = classFile.getConstantPool();
@@ -784,7 +785,7 @@ public final class LocalVariableAnalyzer
              || instruction.getOpcode() == Const.ALOAD
              || instruction.getOpcode() == Const.IINC) {
                 subAnalyzeMethodCode(
-                        classFile, localVariables, listForAnalyze,
+                        classFile, method, localVariables, listForAnalyze,
                         ((IndexInstruction)instruction).getIndex(), i,
                         returnedSignature);
             }
@@ -885,7 +886,7 @@ public final class LocalVariableAnalyzer
 
     /** Analyse du type de la variable locale No varIndex. */
     private static void subAnalyzeMethodCode(
-            ClassFile classFile, LocalVariables localVariables,
+            ClassFile classFile, Method method, LocalVariables localVariables,
             List<Instruction> listForAnalyze,
             int varIndex, int startIndex, String returnedSignature)
     {
@@ -935,7 +936,7 @@ public final class LocalVariableAnalyzer
                 break;
             case Const.ASTORE:
                 if (((IndexInstruction)instruction).getIndex() == varIndex) {
-                    analyzeAStore(classFile, localVariables, instruction);
+                    analyzeAStore(classFile, method, localVariables, instruction);
                 }
                 break;
             case ByteCodeConstants.PREINC,
@@ -1425,7 +1426,7 @@ public final class LocalVariableAnalyzer
     }
 
     private static void analyzeAStore(
-            ClassFile classFile, LocalVariables localVariables,
+            ClassFile classFile, Method method, LocalVariables localVariables,
             Instruction instruction)
     {
         StoreInstruction store = (StoreInstruction)instruction;
@@ -1482,12 +1483,20 @@ public final class LocalVariableAnalyzer
                 String signatureLV =
                         lv.getSignature(constants);
 
+                boolean incompatible = areIncompatibleReferenceSignatures(signatureLV, signatureInstruction);
+
                 if (SignatureUtil.isPrimitiveSignature(signatureLV)
-                        || areIncompatibleReferenceSignatures(signatureLV, signatureInstruction))
+                        || incompatible && !LocalSlotUsageUtil.sharesAReadWithAnotherStore(
+                                method.getCode(), method.getCodeExceptions(), offset, index))
                 {
                     // Creation de variables
                     localVariables.add(new LocalVariable(
                             offset, 1, -1, signatureInstructionIndex, index));
+                } else if (incompatible) {
+                    // One variable receives both types: it is declared with a type which accepts them
+                    lv.setSignatureIndex(constants.addConstantUtf8(
+                            commonSupertype(signatureLV, signatureInstruction)));
+                    lv.updateRange(offset);
                 } else {
                     if (signatureInstructionIndex != UNDEFINED_TYPE)
                     {
@@ -1530,6 +1539,21 @@ public final class LocalVariableAnalyzer
         }
         // Arrays of primitives are not assignable to arrays of anything else: int[] and String[] are two variables
         return existing.startsWith("[") && (isPrimitiveArray(existing) || isPrimitiveArray(assigned));
+    }
+
+    /** The most precise type which accepts two incompatible signatures: Object, or an array of Object. */
+    private static String commonSupertype(String first, String second)
+    {
+        int depth = 0;
+        while (first.charAt(depth) == '[' && second.charAt(depth) == '[') {
+            depth++;
+        }
+        // Primitive components have no common supertype: the arrays holding them do
+        if (SignatureUtil.isPrimitiveSignature(first.substring(depth))
+                || SignatureUtil.isPrimitiveSignature(second.substring(depth))) {
+            depth--;
+        }
+        return "[".repeat(depth) + StringConstants.INTERNAL_OBJECT_SIGNATURE;
     }
 
     private static boolean isPrimitiveArray(String signature)

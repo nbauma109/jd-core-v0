@@ -184,6 +184,62 @@ public class SlotReuseWithoutDebugInfoTest extends AbstractTestCase {
     }
 
     @Test
+    public void testPrimitiveArraysAssignedToOneVariableAcrossBranches() throws Exception {
+        String source = """
+                public class JoinedArrays {
+                    public static int conditional(boolean flag) {
+                        Object[] values = new int[1][1];
+                        if (flag) {
+                            values = new long[2][1];
+                        }
+                        return values.length;
+                    }
+
+                    public static int either(boolean flag) {
+                        Object[] values;
+                        if (flag) {
+                            values = new int[3][1];
+                        } else {
+                            values = new long[4][1];
+                        }
+                        return values.length;
+                    }
+
+                    public static String unrelated(boolean flag) {
+                        Object value = new int[1];
+                        if (flag) {
+                            value = new long[1];
+                        }
+                        return value.getClass().getSimpleName();
+                    }
+                }
+                """;
+
+        Loader loader = compileWithoutDebugInfo("JoinedArrays", source);
+        String out = decompile("JoinedArrays", loader);
+
+        Path dir = tmp.newFolder().toPath();
+        Path src = dir.resolve("JoinedArrays.java");
+        Files.writeString(src, out, StandardCharsets.UTF_8);
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertEquals("Recompile failed:\n" + out, 0,
+                compiler.run(null, null, null, "-proc:none", "-d", dir.toString(), src.toString()));
+
+        try (URLClassLoader cl = new URLClassLoader(new URL[] { dir.toUri().toURL() })) {
+            Class<?> cls = cl.loadClass("JoinedArrays");
+            Method conditional = cls.getMethod("conditional", boolean.class);
+            assertEquals(out, 1, conditional.invoke(null, false));
+            assertEquals(out, 2, conditional.invoke(null, true));
+            Method either = cls.getMethod("either", boolean.class);
+            assertEquals(out, 3, either.invoke(null, true));
+            assertEquals(out, 4, either.invoke(null, false));
+            Method unrelated = cls.getMethod("unrelated", boolean.class);
+            assertEquals(out, "int[]", unrelated.invoke(null, false));
+            assertEquals(out, "long[]", unrelated.invoke(null, true));
+        }
+    }
+
+    @Test
     public void testAreIncompatibleReferenceSignaturesHelper() throws Exception {
         Method helper = jd.core.process.analyzer.classfile.LocalVariableAnalyzer.class
                 .getDeclaredMethod("areIncompatibleReferenceSignatures", String.class, String.class);
