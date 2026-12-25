@@ -144,6 +144,21 @@ public class SyntheticReconstructionTest {
     }
 
     @Test
+    public void anonymousInitializerIsKeptWhenSuperConstructorTakesArguments() throws Exception {
+        assertRoundTrip("""
+                public class SyntheticOuter {
+                    private int value = 7;
+                    public java.util.function.IntSupplier reader(final int captured) {
+                        java.util.concurrent.atomic.AtomicInteger total = new java.util.concurrent.atomic.AtomicInteger(1) {
+                            { addAndGet(value + captured + 2); }
+                        };
+                        return () -> total.get();
+                    }
+                }
+                """, 17);
+    }
+
+    @Test
     public void enumConstantBodyUsesTopLevelSwitchMap() throws Exception {
         assertRoundTrip("""
                 public class SyntheticOuter {
