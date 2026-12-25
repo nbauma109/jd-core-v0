@@ -542,8 +542,7 @@ public final class CheckCastAndConvertInstructionVisitor
                                     && !isDirectCastLegal(typeArgsLeft, typeArgsRight)) {
                                 // (Map<K, String>) (Map<?, ?>) map
                                 int unbounded = classFile.getConstantPool().addConstantUtf8(
-                                        "[".repeat(otLeft.getDimension()) + 'L' + otLeft.getInternalName() + '<'
-                                        + "*".repeat(count) + ">;");
+                                        unboundedSignature(signature, count));
                                 value = new CheckCast(Const.CHECKCAST, valuerefAttribute.getOffset(),
                                         valuerefAttribute.getLineNumber(), unbounded, valueref);
                             }
@@ -569,6 +568,20 @@ public final class CheckCastAndConvertInstructionVisitor
             }
         }
         return true;
+    }
+
+    /** 'La/Outer<TT;>.Inner<TK;TV;>;' gives 'La/Outer<TT;>.Inner<**>;': the enclosing type keeps its arguments */
+    private static String unboundedSignature(String signature, int count)
+    {
+        int index = signature.length() - 2;
+        for (int depth = 0; depth > 0 || index == signature.length() - 2; index--) {
+            if (signature.charAt(index) == '>') {
+                depth++;
+            } else if (signature.charAt(index) == '<') {
+                depth--;
+            }
+        }
+        return signature.substring(0, index + 1) + '<' + "*".repeat(count) + ">;";
     }
 
     /** The type of the field has a type variable of the class, which a static method can not name in a cast. */

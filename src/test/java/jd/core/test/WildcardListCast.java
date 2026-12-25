@@ -52,6 +52,14 @@ public class WildcardListCast<E> {
         return (Map<K, String>) (Map<?, ?>) map;
     }
 
+    class Inner<A, B> {
+    }
+
+    @SuppressWarnings("unchecked")
+    static <K> WildcardListCast<String>.Inner<K, ?> bridgedInner(WildcardListCast<String>.Inner<?, String> inner) {
+        return (WildcardListCast<String>.Inner<K, ?>) inner;
+    }
+
     List<E> elements() {
         return this.elements;
     }
