@@ -33,6 +33,25 @@ public class WildcardListCast<E> {
         this.elements = (List<E>) list;
     }
 
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    static void putRaw(WildcardListCast box, List<?> list) {
+        box.elements = list;
+    }
+
+    static Map<?, Integer> source() {
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    static <K> Map<K, String> bridged() {
+        return (Map<K, String>) (Map<?, ?>) source();
+    }
+
+    @SuppressWarnings("unchecked")
+    static <K> Map<K, String> bridgedValue(Map<?, Integer> map) {
+        return (Map<K, String>) (Map<?, ?>) map;
+    }
+
     List<E> elements() {
         return this.elements;
     }
