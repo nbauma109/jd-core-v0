@@ -134,9 +134,9 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
                         jd.core.model.classfile.ConstantPool.class,
                         jd.core.model.classfile.LocalVariables.class,
                         java.util.List.class,
-                        java.util.Set.class);
+                        java.util.function.Supplier.class);
         rename.setAccessible(true);
-        rename.invoke(null, cp, lvs, java.util.List.of(outerDecl, loop), java.util.Set.of());
+        rename.invoke(null, cp, lvs, java.util.List.of(outerDecl, loop), (java.util.function.Supplier<java.util.Set<String>>) java.util.Set::of);
 
         assertEquals("i", outer.getName(cp));
         assertEquals("i2", loopVar.getName(cp));
@@ -173,13 +173,13 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
                 new jd.core.model.instruction.fast.instruction.FastDeclaration(0, 1, outer, null),
                 new jd.core.model.instruction.fast.instruction.FastDeclaration(40, 2, sameSlot, null),
                 new jd.core.model.instruction.fast.instruction.FastDeclaration(45, 2, synthetic, null),
-                loopNoDecl), java.util.Set.of());
+                loopNoDecl), (java.util.function.Supplier<java.util.Set<String>>) java.util.Set::of);
         assertEquals("i", sameSlot.getName(cp));
         assertEquals("i", synthetic.getName(cp));
 
         rename.invoke(null, cp, lvs2, java.util.List.of(
                 new jd.core.model.instruction.fast.instruction.FastDeclaration(0, 1, outerNoRange, null),
-                new jd.core.model.instruction.fast.instruction.FastDeclaration(45, 2, synthetic, null)), java.util.Set.of());
+                new jd.core.model.instruction.fast.instruction.FastDeclaration(45, 2, synthetic, null)), (java.util.function.Supplier<java.util.Set<String>>) java.util.Set::of);
         assertEquals("i", synthetic.getName(cp));
 
         // Reset name for diffSig/bothConflict check
@@ -198,7 +198,7 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
         rename.invoke(null, cp, lvs3, java.util.List.of(
                 new jd.core.model.instruction.fast.instruction.FastDeclaration(0, 1, sameSigA, null),
                 new jd.core.model.instruction.fast.instruction.FastDeclaration(10, 2, diffSigB, null),
-                new jd.core.model.instruction.fast.instruction.FastDeclaration(20, 3, bothC, null)), java.util.Set.of());
+                new jd.core.model.instruction.fast.instruction.FastDeclaration(20, 3, bothC, null)), (java.util.function.Supplier<java.util.Set<String>>) java.util.Set::of);
         assertEquals("v2", diffSigB.getName(cp));
         assertEquals("v3", bothC.getName(cp));
 
@@ -233,7 +233,7 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
                         null, null, java.util.List.of());
         rename.invoke(null, cp, lvs4, java.util.List.of(
                 new jd.core.model.instruction.fast.instruction.FastDeclaration(0, 1, outerK, null),
-                chainedLoop), java.util.Set.of());
+                chainedLoop), (java.util.function.Supplier<java.util.Set<String>>) java.util.Set::of);
         assertEquals("k", outerK.getName(cp));
         assertEquals("a", initA.getName(cp));
         assertEquals("k2", initK.getName(cp));
@@ -253,12 +253,12 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
                         jd.core.model.classfile.ConstantPool.class,
                         jd.core.model.classfile.LocalVariables.class,
                         java.util.List.class,
-                        java.util.Set.class);
+                        java.util.function.Supplier.class);
         renameWithReserved.setAccessible(true);
         renameWithReserved.invoke(null, cp, lvs5, java.util.List.of(
                 new jd.core.model.instruction.fast.instruction.FastDeclaration(0, 1, outerR, null),
                 new jd.core.model.instruction.fast.instruction.FastDeclaration(10, 1, loopR, null)),
-                java.util.Set.of("r2"));
+                (java.util.function.Supplier<java.util.Set<String>>) () -> java.util.Set.of("r2"));
         assertEquals("r", outerR.getName(cp));
         assertEquals("r3", loopR.getName(cp));
 
@@ -271,6 +271,43 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
         assertEquals("r", capturedField.getOuterMethodLocalVariableName());
         capturedField.setOuterMethodLocalVariable(loopR, cp);
         assertEquals("r3", capturedField.getOuterMethodLocalVariableName());
+    }
+
+    /** A renamed local must not be hidden by, nor hide, any name declared around it or inside it. */
+    @Test
+    public void testNewNamesAvoidEveryNameDeclaredInTheSourceFile() throws Exception {
+        Loader loader = compileToZipLoader("Names", """
+                public class Names {
+                    static int i3 = Integer.parseInt("3");
+
+                    Runnable run(int i4) {
+                        return () -> System.out.println(i3);
+                    }
+
+                    Object anonymous() {
+                        return new Object() {
+                            int field;
+
+                            @Override
+                            public int hashCode() {
+                                int i2 = field + 7;
+                                return i2;
+                            }
+                        };
+                    }
+                }
+                """);
+        jd.core.model.classfile.ClassFile cf = jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, "Names");
+        jd.core.process.analyzer.classfile.ClassFileAnalyzer.analyze(new jd.core.model.reference.ReferenceMap(), cf);
+        Method collect = jd.core.process.analyzer.instruction.fast.FastInstructionListBuilder.class
+                .getDeclaredMethod("collectDeclaredNames", jd.core.model.classfile.ClassFile.class);
+        collect.setAccessible(true);
+
+        java.util.Set<?> names = (java.util.Set<?>) collect.invoke(null, cf);
+
+        assertTrue(names.toString(), names.containsAll(java.util.Set.of("i2", "i3", "i4", "field")));
+        // An anonymous class asks for the names of the whole source file
+        assertEquals(names, collect.invoke(null, cf.getInnerClassFiles().get(0)));
     }
 
     private Loader compileToZipLoader(String className, String source) throws IOException {

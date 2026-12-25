@@ -40,6 +40,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.function.IntPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -219,8 +220,7 @@ public final class FastInstructionListBuilder {
 
         manageRedeclaredVariables(list);
         renameConflictingDeclarations(
-                classFile.getConstantPool(), localVariables, list,
-                collectNestedLambdaLocalNames(classFile.getConstantPool(), method));
+                classFile.getConstantPool(), localVariables, list, () -> collectDeclaredNames(classFile));
         initializeImmediatelyReturnedDeclarations(classFile.getConstantPool(), list);
         removeUnreachableReturnAfterInfiniteLoop(list);
         SwitchExpressionReconstructor.reconstruct(classFile, method, list);
@@ -241,7 +241,7 @@ public final class FastInstructionListBuilder {
 
     private static void renameConflictingDeclarations(
             ConstantPool constants, LocalVariables localVariables,
-            List<Instruction> instructions, Set<String> reservedNames)
+            List<Instruction> instructions, Supplier<Set<String>> reservedNames)
     {
         renameConflictingDeclarations(
                 constants, localVariables, instructions, new ArrayList<>(), reservedNames);
@@ -250,7 +250,7 @@ public final class FastInstructionListBuilder {
     private static void renameConflictingDeclarations(
             ConstantPool constants, LocalVariables localVariables,
             List<Instruction> instructions, List<LocalVariable> outerDeclarations,
-            Set<String> reservedNames)
+            Supplier<Set<String>> reservedNames)
     {
         if (instructions == null) {
             return;
@@ -277,7 +277,7 @@ public final class FastInstructionListBuilder {
     private static List<LocalVariable> renameForInitDeclarations(
             ConstantPool constants, LocalVariables localVariables,
             FastDeclaration declaration, List<LocalVariable> visibleDeclarations,
-            Set<String> reservedNames)
+            Supplier<Set<String>> reservedNames)
     {
         List<LocalVariable> blockDeclarations = new ArrayList<>(visibleDeclarations);
         LocalVariable first = declaration.getLv();
@@ -301,7 +301,7 @@ public final class FastInstructionListBuilder {
     private static void renameDeclarationIfConflicting(
             ConstantPool constants, LocalVariables localVariables,
             LocalVariable current, List<LocalVariable> visibleDeclarations,
-            Set<String> reservedNames)
+            Supplier<Set<String>> reservedNames)
     {
         String name = current.getName(constants);
         String signature = constants.getConstantUtf8(current.getSignatureIndex());
@@ -344,8 +344,9 @@ public final class FastInstructionListBuilder {
 
     private static int createUniqueNameIndex(
             ConstantPool constants, LocalVariables localVariables, String name,
-            Set<String> reservedNames)
+            Supplier<Set<String>> reservedNames)
     {
+        Set<String> reserved = reservedNames.get();
         int suffix = 2;
         int nameIndex;
         String candidate;
@@ -353,36 +354,46 @@ public final class FastInstructionListBuilder {
             candidate = name + suffix++;
             nameIndex = constants.addConstantUtf8(candidate);
         } while (localVariables.containsLocalVariableWithNameIndex(nameIndex)
-                || reservedNames.contains(candidate));
+                || reserved.contains(candidate));
         return nameIndex;
     }
 
-    private static Set<String> collectNestedLambdaLocalNames(ConstantPool constants, Method method) {
+    /**
+     * @return the names of the fields and local variables declared by the whole source file. A new name taken among them
+     * could hide, or be hidden by, a declaration in an enclosing method, in a lambda or in an anonymous class.
+     */
+    private static Set<String> collectDeclaredNames(ClassFile classFile) {
+        ClassFile root = classFile;
+        while (root.getOuterClass() != null) {
+            root = root.getOuterClass();
+        }
         Set<String> names = new HashSet<>();
-        collectNestedLambdaLocalNames(constants, method, names);
+        collectDeclaredNames(root, names);
         return names;
     }
 
-    private static void collectNestedLambdaLocalNames(
-            ConstantPool constants, Method method, Set<String> names) {
-        if (method == null || method.getLambdas() == null) {
-            return;
-        }
-        for (LambdaInstruction lambda : method.getLambdas()) {
-            Method lambdaMethod = lambda.getMethod();
-            if (lambdaMethod == null) {
-                continue;
+    private static void collectDeclaredNames(ClassFile classFile, Set<String> names) {
+        ConstantPool constants = classFile.getConstantPool();
+        if (classFile.getFields() != null) {
+            for (Field field : classFile.getFields()) {
+                names.add(constants.getConstantUtf8(field.getNameIndex()));
             }
-            LocalVariables lambdaLvs = lambdaMethod.getLocalVariables();
-            if (lambdaLvs != null) {
-                for (int i = 0; i < lambdaLvs.size(); i++) {
-                    LocalVariable lv = lambdaLvs.getLocalVariableAt(i);
-                    if (lv.getNameIndex() >= 0) {
-                        names.add(constants.getConstantUtf8(lv.getNameIndex()));
+        }
+        for (Method method : classFile.getMethods()) {
+            LocalVariables localVariables = method.getLocalVariables();
+            if (localVariables != null) {
+                for (int i = 0; i < localVariables.size(); i++) {
+                    int nameIndex = localVariables.getLocalVariableAt(i).getNameIndex();
+                    if (nameIndex >= 0) {
+                        names.add(constants.getConstantUtf8(nameIndex));
                     }
                 }
             }
-            collectNestedLambdaLocalNames(constants, lambdaMethod, names);
+        }
+        if (classFile.getInnerClassFiles() != null) {
+            for (ClassFile innerClassFile : classFile.getInnerClassFiles()) {
+                collectDeclaredNames(innerClassFile, names);
+            }
         }
     }
 
