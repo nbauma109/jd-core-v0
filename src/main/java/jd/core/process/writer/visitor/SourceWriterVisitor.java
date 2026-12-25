@@ -2585,7 +2585,8 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (castSignature == null || this.firstOffset > this.previousOffset || value.getOffset() > this.lastOffset) {
             return visit(value);
         }
-        this.printer.print(value.getLineNumber(), PRIMITIVE_WRAPPERS.get(castSignature));
+        // Qualified: a class of the source may be named like the wrapper
+        this.printer.print(value.getLineNumber(), "java.lang." + PRIMITIVE_WRAPPERS.get(castSignature));
         this.printer.print(value.getLineNumber(), ".valueOf(");
         int lineNumber = visit(value);
         this.printer.print(lineNumber, ')');
@@ -2598,9 +2599,11 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         ConstantNameAndType cnat =
             constants.getConstantNameAndType(cmr.getNameAndTypeIndex());
         String polyCast = signaturePolymorphicCastSignature(this.constants, insi.getOpcode(), cmr, cnat);
+        // The cast opens the call: it is written where the next token is, not where the call ends, which the
+        // body of an anonymous class given as argument leaves in a later part of the source
         if (polyCast != null
                 && this.firstOffset <= this.previousOffset
-                && insi.getOffset() <= this.lastOffset) {
+                && this.previousOffset + 1 <= this.lastOffset) {
             this.printer.print(insi.getLineNumber(), '(');
             SignatureWriter.writeSignature(
                     this.loader, this.printer, this.referenceMap, this.classFile, polyCast);

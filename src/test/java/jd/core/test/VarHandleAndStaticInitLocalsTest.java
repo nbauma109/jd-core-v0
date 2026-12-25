@@ -149,6 +149,39 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
     }
 
     @Test
+    public void testCastsSurviveAnonymousClassArgumentsAndShadowedWrapperNames() throws Exception {
+        String source = """
+                import java.lang.invoke.MethodHandle;
+
+                public class AnonymousArgument {
+                    public static int run(MethodHandle handle) throws Throwable {
+                        return (int) handle.invoke((Object) new Object() {
+                            @Override
+                            public String toString() {
+                                return "7";
+                            }
+                        });
+                    }
+
+                    public static void discard(MethodHandle handle) throws Throwable {
+                        handle.invoke((Object) "x");
+                    }
+                }
+                """;
+        Loader loader = compileToZipLoader("AnonymousArgument", source);
+        String out = decompile("AnonymousArgument", loader);
+        assertTrue(out, out.contains("(int)handle.invoke("));
+        assertEquals(out, 1, out.split("\\(int\\)", -1).length - 1);
+
+        Path dir = tmp.newFolder().toPath();
+        Path src = dir.resolve("AnonymousArgument.java");
+        Files.writeString(src, out, StandardCharsets.UTF_8);
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertEquals("Recompile failed:\n" + out, 0,
+                compiler.run(null, null, null, "-proc:none", "-d", dir.toString(), src.toString()));
+    }
+
+    @Test
     public void testSignaturePolymorphicCastSignatureBranches() throws Exception {
         Loader loader = compileToZipLoader("PolyHost", "public class PolyHost {}");
         jd.core.model.classfile.ClassFile cf =
