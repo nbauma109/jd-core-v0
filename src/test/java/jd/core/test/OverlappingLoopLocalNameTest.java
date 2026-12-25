@@ -19,6 +19,10 @@ import java.util.zip.ZipOutputStream;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 
+import org.apache.bcel.classfile.ClassParser;
+import org.apache.bcel.classfile.Constant;
+import org.apache.bcel.classfile.ConstantUtf8;
+import org.apache.bcel.classfile.JavaClass;
 import org.jd.core.v1.api.loader.Loader;
 import org.jd.core.v1.util.ZipLoader;
 import org.junit.Rule;
@@ -273,6 +277,54 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
         assertEquals("r3", capturedField.getOuterMethodLocalVariableName());
     }
 
+    /**
+     * Source code cannot declare the overlap itself, so the loop local is given the name of the earlier local in the
+     * compiled class, as ECJ does for two distinct slots.
+     */
+    @Test
+    public void testLoopLocalNamedLikeAnEarlierLocalIsRenamed() throws Exception {
+        Path classes = compile("SameName", """
+                public class SameName {
+                    public static int sum(int[] values, boolean flag) {
+                        int total = 0;
+                        if (flag) {
+                            int i = values.length - 1;
+                            do {
+                                total += values[i];
+                                i--;
+                            } while (i >= 0);
+                            for (int j = 0; j < values.length; j++) {
+                                total += values[j];
+                            }
+                        }
+                        return total;
+                    }
+                }
+                """);
+        Path classFile = classes.resolve("SameName.class");
+        JavaClass javaClass = new ClassParser(classFile.toString()).parse();
+        Constant[] constants = javaClass.getConstantPool().getConstantPool();
+        for (int i = 0; i < constants.length; i++) {
+            if (constants[i] instanceof ConstantUtf8 utf8 && "j".equals(utf8.getBytes())) {
+                constants[i] = new ConstantUtf8("i");
+            }
+        }
+        javaClass.dump(classFile.toFile());
+
+        String out = decompile("SameName", zipLoader(classes));
+
+        assertTrue(out, out.contains("for (int i2 = 0"));
+        Path dir = tmp.newFolder().toPath();
+        Path src = dir.resolve("SameName.java");
+        Files.writeString(src, out, StandardCharsets.UTF_8);
+        assertEquals(out, 0, ToolProvider.getSystemJavaCompiler()
+                .run(null, null, null, "-proc:none", "-d", dir.toString(), src.toString()));
+        try (URLClassLoader cl = new URLClassLoader(new URL[] { dir.toUri().toURL() })) {
+            Method sum = cl.loadClass("SameName").getMethod("sum", int[].class, boolean.class);
+            assertEquals(12, sum.invoke(null, new int[] { 1, 2, 3 }, true));
+        }
+    }
+
     /** A renamed local must not be hidden by, nor hide, any name declared around it or inside it. */
     @Test
     public void testNewNamesAvoidEveryNameDeclaredInTheSourceFile() throws Exception {
@@ -311,6 +363,10 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
     }
 
     private Loader compileToZipLoader(String className, String source) throws IOException {
+        return zipLoader(compile(className, source));
+    }
+
+    private Path compile(String className, String source) throws IOException {
         Path dir = tmp.newFolder().toPath();
         Path src = dir.resolve(className + ".java");
         Files.writeString(src, source, StandardCharsets.UTF_8);
@@ -319,6 +375,10 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
         if (rc != 0) {
             throw new AssertionError("javac failed with exit code " + rc);
         }
+        return dir;
+    }
+
+    private Loader zipLoader(Path dir) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (ZipOutputStream zos = new ZipOutputStream(baos);
                 Stream<Path> files = Files.walk(dir)) {
