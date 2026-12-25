@@ -111,6 +111,16 @@ public class WildcardListCast<E, F> {
         return list;
     }
 
+    interface Values<A> {
+    }
+
+    static class Rows<R> implements Values<R[]> {
+    }
+
+    static Values<?> widenRows(Rows<?> rows) {
+        return rows;
+    }
+
     static List<?> wildcards() {
         return null;
     }

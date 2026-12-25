@@ -590,8 +590,8 @@ public final class CheckCastAndConvertInstructionVisitor
         int index = parameters.isEmpty() ? 0 : endOfTypeParameters(declaration);
         while (index < declaration.length()) {
             int end = endOfType(declaration, index);
-            String inherited = asSupertype(classFile,
-                    substitute(declaration.substring(index, end), parameters, arguments), internalName);
+            String substituted = substitute(declaration.substring(index, end), parameters, arguments);
+            String inherited = substituted == null ? null : asSupertype(classFile, substituted, internalName);
             if (inherited != null) {
                 return inherited;
             }
@@ -616,15 +616,22 @@ public final class CheckCastAndConvertInstructionVisitor
         return index;
     }
 
-    /** 'Ljava/util/List<TE;>;' with E = '*' gives 'Ljava/util/List<*>;' */
+    /**
+     * 'Ljava/util/List<TE;>;' with E = '*' gives 'Ljava/util/List<*>;'.
+     *
+     * @return null if a wildcard would take a place which is not a type argument, as in 'Values<[TE;>'
+     */
     private static String substitute(String supertype, List<String> parameters, List<String> arguments)
     {
         Matcher variable = TYPE_VARIABLE.matcher(supertype);
         StringBuilder result = new StringBuilder();
         while (variable.find()) {
             int position = parameters.indexOf(variable.group(1));
-            variable.appendReplacement(result, Matcher.quoteReplacement(
-                    position >= 0 && position < arguments.size() ? arguments.get(position) : variable.group()));
+            String argument = position >= 0 && position < arguments.size() ? arguments.get(position) : variable.group();
+            if ("*+-".indexOf(argument.charAt(0)) != -1 && "<;*".indexOf(supertype.charAt(variable.start() - 1)) == -1) {
+                return null;
+            }
+            variable.appendReplacement(result, Matcher.quoteReplacement(argument));
         }
         return variable.appendTail(result).toString();
     }
