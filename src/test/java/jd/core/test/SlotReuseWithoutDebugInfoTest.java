@@ -111,6 +111,46 @@ public class SlotReuseWithoutDebugInfoTest extends AbstractTestCase {
     }
 
     @Test
+    public void testEnhancedForArraySlotReusedForAnotherArrayType() throws Exception {
+        String source = """
+                public class ArraySlotReuse {
+                    public static int total(String[] names, boolean flag) {
+                        int total = 0;
+                        for (String n : names) {
+                            total += n.length();
+                        }
+                        if (flag) {
+                            int[] counts = new int[names.length];
+                            for (int c : counts) {
+                                total += c;
+                            }
+                            counts[0] = 1;
+                            total += counts[0];
+                        }
+                        return total;
+                    }
+                }
+                """;
+
+        Loader loader = compileWithoutDebugInfo("ArraySlotReuse", source);
+        String out = decompile("ArraySlotReuse", loader);
+        assertFalse("Unexpected ??? placeholder in:\n" + out, out.contains("???"));
+
+        Path dir = tmp.newFolder().toPath();
+        Path src = dir.resolve("ArraySlotReuse.java");
+        Files.writeString(src, out, StandardCharsets.UTF_8);
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertEquals("Recompile failed:\n" + out, 0,
+                compiler.run(null, null, null, "-proc:none", "-d", dir.toString(), src.toString()));
+
+        try (URLClassLoader cl = new URLClassLoader(new URL[] { dir.toUri().toURL() })) {
+            Method total = cl.loadClass("ArraySlotReuse").getMethod("total", String[].class, boolean.class);
+            assertEquals(3, total.invoke(null, new String[] { "ab", "c" }, false));
+            assertEquals(4, total.invoke(null, new String[] { "ab", "c" }, true));
+        }
+    }
+
+    @Test
     public void testAreIncompatibleReferenceSignaturesHelper() throws Exception {
         Method helper = jd.core.process.analyzer.classfile.LocalVariableAnalyzer.class
                 .getDeclaredMethod("areIncompatibleReferenceSignatures", String.class, String.class);
@@ -127,6 +167,9 @@ public class SlotReuseWithoutDebugInfoTest extends AbstractTestCase {
         assertFalse((Boolean) helper.invoke(null, "[I", "TT;"));
         assertTrue((Boolean) helper.invoke(null, "[Lorg/h2/expression/Expression;", "Lorg/h2/result/Row;"));
         assertTrue((Boolean) helper.invoke(null, "Ljava/util/BitSet;", "[Lorg/h2/value/TypeInfo;"));
+        assertTrue((Boolean) helper.invoke(null, "[Ljava/lang/String;", "[I"));
+        assertTrue((Boolean) helper.invoke(null, "[I", "[J"));
+        assertFalse((Boolean) helper.invoke(null, "[Ljava/lang/Object;", "[Ljava/lang/String;"));
     }
 
     @Test

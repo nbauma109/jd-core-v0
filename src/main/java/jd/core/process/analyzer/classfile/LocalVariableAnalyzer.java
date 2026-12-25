@@ -1515,7 +1515,16 @@ public final class LocalVariableAnalyzer
                 || existing.startsWith("T") || assigned.startsWith("T")) {
             return false;
         }
-        return existing.startsWith("[") != assigned.startsWith("[");
+        if (existing.startsWith("[") != assigned.startsWith("[")) {
+            return true;
+        }
+        // Arrays of primitives are not assignable to arrays of anything else: int[] and String[] are two variables
+        return existing.startsWith("[") && (isPrimitiveArray(existing) || isPrimitiveArray(assigned));
+    }
+
+    private static boolean isPrimitiveArray(String signature)
+    {
+        return signature.charAt(signature.length() - 1) != ';';
     }
 
     private static boolean isArraySupertype(String signature)
