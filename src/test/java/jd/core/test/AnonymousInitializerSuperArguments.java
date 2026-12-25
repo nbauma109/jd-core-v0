@@ -17,6 +17,14 @@ public class AnonymousInitializerSuperArguments {
         };
     }
 
+    public Thread createWithWideParameter(ThreadGroup group, long stackSize) {
+        return new Thread(group, null, "wide", stackSize) {
+            {
+                setDaemon(false);
+            }
+        };
+    }
+
     public enum Level {
         LOW(1) {
             {

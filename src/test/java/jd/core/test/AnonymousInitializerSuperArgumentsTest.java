@@ -15,6 +15,8 @@ public class AnonymousInitializerSuperArgumentsTest extends AbstractTestCase {
         assertTrue(output, output.contains("setPriority(1);") || output.contains("setPriority(MIN_PRIORITY);"));
         assertTrue(output, output.contains("new Thread(group, name)"));
         assertTrue(output, output.contains("setDaemon(true);"));
+        assertTrue(output, output.contains("new Thread(group, null, \"wide\", stackSize)"));
+        assertTrue(output, output.contains("setDaemon(false);"));
         assertTrue(output, output.contains("Thread.yield();"));
         assertFalse(output, output.contains("super("));
     }
