@@ -2495,8 +2495,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             {
                 String internalClassName =
                     this.constants.getConstantClassName(cfr.getClassIndex());
-                String fieldName = field.getConstantPool().getConstantUtf8(
-                    field.getOuterMethodLocalVariableNameIndex());
+                String fieldName = field.getOuterMethodLocalVariableName();
                 if (this.keywordSet.contains(fieldName)) {
                     fieldName = StringConstants.JD_FIELD_PREFIX + fieldName;
                 }
