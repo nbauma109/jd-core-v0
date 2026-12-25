@@ -735,7 +735,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             }
             break;
         case Const.POP:
-            lineNumber = visit(((Pop)instruction).getObjectref());
+            lineNumber = writeDiscardedValue(((Pop)instruction).getObjectref());
             break;
         case Const.PUTFIELD:
             {
@@ -2569,11 +2569,45 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return lineNumber;
     }
 
+    /**
+     * A cast is not a statement: a discarded signature-polymorphic result is boxed, which keeps the cast giving the
+     * return type of the call site.
+     */
+    private int writeDiscardedValue(Instruction value)
+    {
+        String castSignature = null;
+        if (value instanceof InvokeNoStaticInstruction insi) {
+            ConstantCP cmr = this.constants.getConstantMethodref(insi.getIndex());
+            castSignature = signaturePolymorphicCastSignature(this.constants, insi.getOpcode(), cmr,
+                    this.constants.getConstantNameAndType(cmr.getNameAndTypeIndex()));
+        }
+        if (castSignature == null || this.firstOffset > this.previousOffset || value.getOffset() > this.lastOffset) {
+            return visit(value);
+        }
+        // Qualified: a class of the source may be named like the wrapper
+        this.printer.print(value.getLineNumber(), "java.lang." + PRIMITIVE_WRAPPERS.get(castSignature));
+        this.printer.print(value.getLineNumber(), ".valueOf(");
+        int lineNumber = visit(value);
+        this.printer.print(lineNumber, ')');
+        return lineNumber;
+    }
+
     private int writeInvokeNoStaticInstruction(InvokeNoStaticInstruction insi)
     {
         ConstantCP cmr = constants.getConstantMethodref(insi.getIndex());
         ConstantNameAndType cnat =
             constants.getConstantNameAndType(cmr.getNameAndTypeIndex());
+        String polyCast = signaturePolymorphicCastSignature(this.constants, insi.getOpcode(), cmr, cnat);
+        // The cast opens the call: it is written where the next token is, not where the call ends, which the
+        // body of an anonymous class given as argument leaves in a later part of the source
+        if (polyCast != null
+                && this.firstOffset <= this.previousOffset
+                && this.previousOffset + 1 <= this.lastOffset) {
+            this.printer.print(insi.getLineNumber(), '(');
+            SignatureWriter.writeSignature(
+                    this.loader, this.printer, this.referenceMap, this.classFile, polyCast);
+            this.printer.print(insi.getLineNumber(), ')');
+        }
         boolean thisInvoke = false;
 
         if (insi.getObjectref().getOpcode() == Const.ALOAD &&
@@ -4221,6 +4255,41 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             this(internalClassName, methodName, descriptor, 0, true);
         }
     }
+
+    private static String signaturePolymorphicCastSignature(
+            ConstantPool constants, int opcode, ConstantCP cmr, ConstantNameAndType cnat)
+    {
+        if (opcode != Const.INVOKEVIRTUAL) {
+            return null;
+        }
+        String owner = constants.getConstantClassName(cmr.getClassIndex());
+        String name = constants.getConstantUtf8(cnat.getNameIndex());
+        if (!isPolymorphicReturn(owner, name)) {
+            return null;
+        }
+        String descriptor = constants.getConstantUtf8(cnat.getSignatureIndex());
+        String returnSig = SignatureUtil.getMethodReturnedSignature(descriptor);
+        if (returnSig != null && returnSig.length() == 1 && !"V".equals(returnSig)) {
+            return returnSig;
+        }
+        return null;
+    }
+
+    /**
+     * The other methods of these classes, such as compareAndSet or isAccessModeSupported, declare their return type:
+     * their result needs no cast.
+     */
+    private static boolean isPolymorphicReturn(String owner, String name)
+    {
+        if ("java/lang/invoke/VarHandle".equals(owner)) {
+            return name.startsWith("get") || name.startsWith("compareAndExchange");
+        }
+        return "java/lang/invoke/MethodHandle".equals(owner)
+                && ("invoke".equals(name) || "invokeExact".equals(name));
+    }
+
+    private static final Map<String, String> PRIMITIVE_WRAPPERS = Map.of("Z", "Boolean", "B", "Byte",
+            "C", "Character", "S", "Short", "I", "Integer", "J", "Long", "F", "Float", "D", "Double");
 
     private static boolean isReferenceSignature(String signature)
     {

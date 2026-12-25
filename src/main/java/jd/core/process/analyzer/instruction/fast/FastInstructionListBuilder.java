@@ -2107,7 +2107,8 @@ public final class FastInstructionListBuilder {
                     if (isUndeclared(lv)
                             && beforeListOffset < lv.getStartPc()
                             && (lv.getStartPc() + lv.getLength() - 1 <= lastOffset
-                            || method.getNameIndex() == classFile.getConstantPool().getClassConstructorIndex())) {
+                            || (beforeListOffset == -1
+                                    && method.getNameIndex() == classFile.getConstantPool().getClassConstructorIndex()))) {
                         FastDeclaration fastDeclaration = new FastDeclaration(si.getOffset(), si.getLineNumber(), lv, si);
                         insertNewDeclaration(localVariables, list, i, fastDeclaration, addDeclarations, outerDeclarations);
                         updateNewAndInitArrayInstruction(classFile, si, lv);
