@@ -10,7 +10,7 @@ import static org.junit.Assert.assertTrue;
  */
 public class AnonymousInitializerWideCaptureTest extends AbstractTestCase {
 
-    // ECJ's bytecode for this fixture is decompiled for coverage only: the output is not right yet
+    // ECJ's output for this fixture is not recompiled: it is not right yet
     private static final boolean JAVAC = "javac".equals(System.getProperty("test.compiler", "javac"));
 
     @Override
@@ -21,6 +21,8 @@ public class AnonymousInitializerWideCaptureTest extends AbstractTestCase {
     @Test
     public void test() throws Exception {
         String output = decompile("jd/core/test/AnonymousInitializerWideCapture");
+        assertTrue(output, output.contains("return new Thread()"));
+        // ECJ's captured variables are not recognized yet, so the initializer is missing from its output
         if (JAVAC) {
             assertTrue(output, output.contains("setName(name + id);"));
             assertTrue(output, output.contains("setPriority((int)ratio + ids.length + names.length);"));
