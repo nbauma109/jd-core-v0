@@ -728,8 +728,11 @@ public final class ClassFileLayouter {
     private static boolean hasInstanceInitializerCode(ClassFile classFile, Method method)
     {
         ConstantPool constants = classFile.getConstantPool();
-        List<Instruction> list = method.getFastNodes();
-        if (method.getCode() == null || method.containsError() || list == null || list.isEmpty()) {
+        if (method.getCode() == null || method.containsError() || method.getFastNodes() == null) {
+            return false;
+        }
+        List<Instruction> list = instanceInitializerStatements(constants, method.getFastNodes());
+        if (list.isEmpty()) {
             return false;
         }
         // The type parameters of the constructor are declared by the constructor only
@@ -753,6 +756,16 @@ public final class ClassFileLayouter {
             }
         }
         return true;
+    }
+
+    // The arguments of the super constructor call are written by the "new" instruction
+    private static List<Instruction> instanceInitializerStatements(ConstantPool constants, List<Instruction> list)
+    {
+        if (!list.isEmpty() && list.get(0) instanceof InvokeNoStaticInstruction call
+                && call.getOpcode() == Const.INVOKESPECIAL && isConstructorCall(constants, call)) {
+            return list.subList(1, list.size());
+        }
+        return list;
     }
 
     private static boolean canMoveToInitializer(ConstantPool constants, Instruction instruction, int parameterSlots)
@@ -1001,7 +1014,9 @@ public final class ClassFileLayouter {
                 // DEBUG //
                 else
                 {
-                    List<Instruction> list = method.getFastNodes();
+                    List<Instruction> list = instanceInitializer
+                        ? instanceInitializerStatements(constants, method.getFastNodes())
+                        : method.getFastNodes();
 
                     MethodBodyBlockStartLayoutBlock mbbslb =
                         new MethodBodyBlockStartLayoutBlock();
