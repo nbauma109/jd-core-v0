@@ -3718,6 +3718,13 @@ public final class FastInstructionListBuilder {
             StoreInstruction beforeBeforeWhileLoop = (StoreInstruction) list.remove(beforeWhileLoopIndex);
             AssignmentInstruction ai = (AssignmentInstruction) ((ArrayLength) beforeBeforeWhileLoop.getValueref()).getArrayref();
             Instruction values = ai.getValue2();
+            if (values instanceof CheckCast cc) {
+                // ECJ casts to the erasure of the array, which does not yield type variable elements
+                String lvSignature = variable.getReturnedSignature(classFile, localVariables);
+                if (lvSignature.startsWith("T")) {
+                    cc.setIndex(classFile.getConstantPool().addConstantUtf8("[" + lvSignature));
+                }
+            }
 
             // Remove length local variable
             removeLocalVariable(method, beforeBeforeWhileLoop, afterLoopOffset);
