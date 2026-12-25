@@ -69,6 +69,23 @@ public class WildcardListCast<E, F> {
         return this.pairs;
     }
 
+    private Map<String, Integer> counts;
+
+    @SuppressWarnings("unchecked")
+    static <K> int storeBridged(Map<?, Integer> map) {
+        Map<K, String> typed = (Map<K, String>) (Map<?, ?>) map;
+        return typed.size();
+    }
+
+    @SuppressWarnings("unchecked")
+    void putBridged(Map<?, String> map) {
+        this.counts = (Map<String, Integer>) (Map<?, ?>) map;
+    }
+
+    Map<String, Integer> counts() {
+        return this.counts;
+    }
+
     static List<?> wildcards() {
         return null;
     }

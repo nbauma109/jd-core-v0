@@ -151,9 +151,8 @@ public final class CheckCastAndConvertInstructionVisitor
         case Const.CHECKCAST:
             {
                 CheckCast cc = (CheckCast)instruction;
-                if (cc.getObjectref().getOpcode() == Const.CHECKCAST)
+                if (cc.getObjectref() instanceof CheckCast inner && !inner.isBridge())
                 {
-                    CheckCast inner = (CheckCast)cc.getObjectref();
                     // The lambda which is cast to a functional interface and to Serializable is a serializable lambda
                     if (inner.getObjectref().getOpcode() == Const.INVOKEDYNAMIC
                         && "java/io/Serializable".equals(classFile.getConstantPool().getConstantClassName(inner.getIndex())))
@@ -520,8 +519,7 @@ public final class CheckCastAndConvertInstructionVisitor
                         // The bounds of the variable are unknown: (List<T>) (List<?>) numbers()
                         int unbounded = classFile.getConstantPool().addConstantUtf8(
                                 "[".repeat(otLeft.getDimension()) + 'L' + otLeft.getInternalName() + "<*>;");
-                        value = new CheckCast(Const.CHECKCAST, valuerefAttribute.getOffset(),
-                                valuerefAttribute.getLineNumber(), unbounded, valueref);
+                        value = newBridgeCast(valuerefAttribute, unbounded, valueref);
                     }
                     valuerefAttribute.setValueref(new CheckCast(
                             Const.CHECKCAST, valuerefAttribute.getOffset(),
@@ -543,8 +541,7 @@ public final class CheckCastAndConvertInstructionVisitor
                                 // (Map<K, String>) (Map<?, ?>) map
                                 int unbounded = classFile.getConstantPool().addConstantUtf8(
                                         unboundedSignature(signature, count));
-                                value = new CheckCast(Const.CHECKCAST, valuerefAttribute.getOffset(),
-                                        valuerefAttribute.getLineNumber(), unbounded, valueref);
+                                value = newBridgeCast(valuerefAttribute, unbounded, valueref);
                             }
                             valuerefAttribute.setValueref(new CheckCast(
                                     Const.CHECKCAST, valuerefAttribute.getOffset(),
@@ -555,6 +552,14 @@ public final class CheckCastAndConvertInstructionVisitor
                 }
             }
         }
+    }
+
+    private static CheckCast newBridgeCast(ValuerefAttribute valuerefAttribute, int unbounded, Instruction value)
+    {
+        CheckCast bridge = new CheckCast(Const.CHECKCAST, valuerefAttribute.getOffset(),
+                valuerefAttribute.getLineNumber(), unbounded, value);
+        bridge.setBridge();
+        return bridge;
     }
 
     /** Every type argument of the value is the one of the target, or may be it because it is unbounded. */
