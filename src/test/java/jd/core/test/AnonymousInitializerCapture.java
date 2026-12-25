@@ -36,4 +36,33 @@ public class AnonymousInitializerCapture {
             }
         };
     }
+
+    public Runnable createFromMethod(String label, int size) {
+        return new Runnable() {
+            @Override
+            public void run() {
+                new Thread() {
+                    {
+                        setName(label);
+                        setPriority(size);
+                    }
+                }.start();
+            }
+        };
+    }
+
+    public Thread createUsingEnclosingInstance() {
+        return new Thread() {
+            {
+                setName(describe());
+                setPriority(rank);
+            }
+        };
+    }
+
+    private int rank;
+
+    private String describe() {
+        return "enclosing";
+    }
 }

@@ -132,7 +132,7 @@ public class NewInstructionReconstructorBase
                 constants.getConstantUtf8(nameAndType.getNameIndex()),
                 constants.getConstantUtf8(nameAndType.getSignatureIndex()));
 
-        if (constructor == null || constructor.getFastNodes() == null || constructor.getLocalVariables() == null) {
+        if (constructor == null || constructor.getFastNodes() == null) {
             return;
         }
 
@@ -182,25 +182,18 @@ public class NewInstructionReconstructorBase
     private static String capturedVariableName(ClassFile classFile, Method method, Instruction arg)
     {
         ConstantPool constants = classFile.getConstantPool();
-        Instruction value = arg instanceof CheckCast checkCast ? checkCast.getObjectref() : arg;
 
-        if (value instanceof LoadInstruction load) {
+        if (arg instanceof LoadInstruction load) {
             LocalVariable lv = method.getLocalVariables()
                     .getLocalVariableWithIndexAndOffset(load.getIndex(), load.getOffset());
-            if (lv == null) {
-                return null;
-            }
             lv.setFinalFlag(true);
             return constants.getConstantUtf8(lv.getNameIndex());
         }
         // Variable already captured by the class creating the instance
-        if (value instanceof GetField getField) {
+        if (arg instanceof GetField getField) {
             ConstantFieldref fieldref = constants.getConstantFieldref(getField.getIndex());
             ConstantNameAndType nameAndType = constants.getConstantNameAndType(fieldref.getNameAndTypeIndex());
-            String fieldName = constants.getConstantUtf8(nameAndType.getNameIndex());
-            if (fieldName.startsWith("val$")) {
-                return fieldName.substring("val$".length());
-            }
+            return constants.getConstantUtf8(nameAndType.getNameIndex()).replaceFirst("^val\\$", "");
         }
         return null;
     }

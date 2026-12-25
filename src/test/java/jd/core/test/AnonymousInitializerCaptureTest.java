@@ -16,5 +16,9 @@ public class AnonymousInitializerCaptureTest extends AbstractTestCase {
         assertTrue(output, output.contains("setPriority(priority + (int)id);"));
         assertTrue(output, output.contains("setDefaultAssertionStatus(name.isEmpty());"));
         assertTrue(output, output.contains("setPackageAssertionStatus(name, priority > 0);"));
+        assertTrue(output, output.contains("setName(label);"));
+        assertTrue(output, output.contains("setPriority(size);"));
+        assertTrue(output, output.contains("setName(AnonymousInitializerCapture.this.describe());"));
+        assertTrue(output, output.contains("setPriority(AnonymousInitializerCapture.this.rank);"));
     }
 }
