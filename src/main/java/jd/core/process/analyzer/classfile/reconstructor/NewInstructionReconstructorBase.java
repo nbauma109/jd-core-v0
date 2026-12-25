@@ -170,7 +170,12 @@ public class NewInstructionReconstructorBase
                     loads.add(load);
                     return false;
                 });
-        instructions.forEach(visitor::visit);
+        for (Instruction instruction : instructions) {
+            // The arguments of the super constructor call are not captured variables
+            if (instruction.getOpcode() != Const.INVOKESPECIAL) {
+                visitor.visit(instruction);
+            }
+        }
         return loads;
     }
 
