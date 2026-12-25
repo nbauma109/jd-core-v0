@@ -573,15 +573,18 @@ public final class CheckCastAndConvertInstructionVisitor
     /** 'La/Outer<TT;>.Inner<TK;TV;>;' gives 'La/Outer<TT;>.Inner<**>;': the enclosing type keeps its arguments */
     private static String unboundedSignature(String signature, int count)
     {
+        // back from the '>' of '>;' to the '<' which it closes
         int index = signature.length() - 2;
-        for (int depth = 0; depth > 0 || index == signature.length() - 2; index--) {
+        int depth = 1;
+        while (depth > 0) {
+            index--;
             if (signature.charAt(index) == '>') {
                 depth++;
             } else if (signature.charAt(index) == '<') {
                 depth--;
             }
         }
-        return signature.substring(0, index + 1) + '<' + "*".repeat(count) + ">;";
+        return signature.substring(0, index) + '<' + "*".repeat(count) + ">;";
     }
 
     /** The type of the field has a type variable of the class, which a static method can not name in a cast. */
