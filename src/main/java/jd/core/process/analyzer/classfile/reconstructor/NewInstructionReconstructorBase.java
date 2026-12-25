@@ -38,6 +38,7 @@ import jd.core.model.instruction.bytecode.instruction.CheckCast;
 import jd.core.model.instruction.bytecode.instruction.IndexInstruction;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.InvokeNew;
+import jd.core.model.instruction.bytecode.instruction.Invokespecial;
 import jd.core.util.SignatureUtil;
 import jd.core.util.UtilConstants;
 
@@ -98,6 +99,7 @@ public class NewInstructionReconstructorBase
                                 String name =
                                     constants.getConstantUtf8(lv.getNameIndex());
                                 innerField.setOuterMethodLocalVariableNameIndex(innerConstants.addConstantUtf8(name));
+                                innerField.setOuterMethodLocalVariable(lv, constants);
                                 innerField.setConstantPool(innerConstants);
                                 // Ajout du flag 'final' sur la variable
                                 // locale de la méthode contenant
@@ -137,7 +139,7 @@ public class NewInstructionReconstructorBase
         }
 
         boolean renamed = false;
-        for (LoadInstruction load : findLoads(constructor.getFastNodes())) {
+        for (LoadInstruction load : findLoads(innerConstants, constructor.getFastNodes())) {
             LocalVariable parameter = load.getIndex() == 0 ? null : constructor.getLocalVariables()
                     .getLocalVariableWithIndexAndOffset(load.getIndex(), load.getOffset());
             if (parameter == null) {
@@ -163,7 +165,13 @@ public class NewInstructionReconstructorBase
         }
     }
 
-    private static List<LoadInstruction> findLoads(List<Instruction> instructions) {
+    private static boolean isConstructorCall(ConstantPool constants, Instruction instruction) {
+        return instruction.getOpcode() == Const.INVOKESPECIAL && constants.getConstantNameAndType(constants
+                .getConstantMethodref(((Invokespecial) instruction).getIndex()).getNameAndTypeIndex())
+                .getNameIndex() == constants.getInstanceConstructorIndex();
+    }
+
+    private static List<LoadInstruction> findLoads(ConstantPool constants, List<Instruction> instructions) {
         List<LoadInstruction> loads = new ArrayList<>();
         SearchInstructionByTypeVisitor<LoadInstruction> visitor = new SearchInstructionByTypeVisitor<>(
                 LoadInstruction.class, load -> {
@@ -172,7 +180,7 @@ public class NewInstructionReconstructorBase
                 });
         for (Instruction instruction : instructions) {
             // The arguments of the super constructor call are not captured variables
-            if (instruction.getOpcode() != Const.INVOKESPECIAL) {
+            if (!isConstructorCall(constants, instruction)) {
                 visitor.visit(instruction);
             }
         }

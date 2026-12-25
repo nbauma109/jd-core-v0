@@ -45,6 +45,8 @@ public class Field extends Base implements SignatureInfo
      *    parameter de la classe englobante.
      */
     private int outerMethodLocalVariableNameIndex;
+    private LocalVariable outerMethodLocalVariable;
+    private ConstantPool outerMethodConstantPool;
 
     public Field(FieldOrMethod fieldOrMethod)
     {
@@ -90,6 +92,18 @@ public class Field extends Base implements SignatureInfo
 
     public void setOuterMethodLocalVariableNameIndex(int outerMethodLocalVariableNameIndex) {
         this.outerMethodLocalVariableNameIndex = outerMethodLocalVariableNameIndex;
+    }
+
+    public void setOuterMethodLocalVariable(LocalVariable outerMethodLocalVariable, ConstantPool outerMethodConstantPool) {
+        this.outerMethodLocalVariable = outerMethodLocalVariable;
+        this.outerMethodConstantPool = outerMethodConstantPool;
+    }
+
+    public String getOuterMethodLocalVariableName() {
+        if (this.outerMethodLocalVariable != null && this.outerMethodConstantPool != null) {
+            return this.outerMethodConstantPool.getConstantUtf8(this.outerMethodLocalVariable.getNameIndex());
+        }
+        return this.getConstantPool().getConstantUtf8(this.outerMethodLocalVariableNameIndex);
     }
 
     public record ValueAndMethod(Instruction value, Method method) {

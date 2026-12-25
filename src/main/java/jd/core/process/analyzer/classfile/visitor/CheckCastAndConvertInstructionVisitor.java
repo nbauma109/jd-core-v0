@@ -36,6 +36,8 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker.Met
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
@@ -81,6 +83,9 @@ import jd.core.util.SignatureUtil;
  */
 public final class CheckCastAndConvertInstructionVisitor
 {
+    /** 'TT;' alone, as a type argument or as the component of an array */
+    private static final Pattern TYPE_VARIABLE = Pattern.compile("(?<![^<;*+\\-\\[])T([^;<>:]+);");
+
     private CheckCastAndConvertInstructionVisitor() {
     }
 
@@ -146,9 +151,8 @@ public final class CheckCastAndConvertInstructionVisitor
         case Const.CHECKCAST:
             {
                 CheckCast cc = (CheckCast)instruction;
-                if (cc.getObjectref().getOpcode() == Const.CHECKCAST)
+                if (cc.getObjectref() instanceof CheckCast inner && !inner.isBridge())
                 {
-                    CheckCast inner = (CheckCast)cc.getObjectref();
                     // The lambda which is cast to a functional interface and to Serializable is a serializable lambda
                     if (inner.getObjectref().getOpcode() == Const.INVOKEDYNAMIC
                         && "java/io/Serializable".equals(classFile.getConstantPool().getConstantClassName(inner.getIndex())))
@@ -288,7 +292,7 @@ public final class CheckCastAndConvertInstructionVisitor
                 ConstantFieldref cfr = classFile.getConstantPool().getConstantFieldref(putField.getIndex());
                 ConstantNameAndType cnat = classFile.getConstantPool().getConstantNameAndType(cfr.getNameAndTypeIndex());
                 Field field = classFile.getField(cnat.getNameIndex(), cnat.getSignatureIndex());
-                if (field != null) {
+                if (field != null && !isOutOfScope(classFile, method, putField, field.getSignatureIndex())) {
                     addOrUpdateCast(localVariables, classFile, putField, field.getSignatureIndex());
                 }
                 visit(classFile, method, putField.getObjectref());
@@ -503,7 +507,19 @@ public final class CheckCastAndConvertInstructionVisitor
                 if (!typeMaker.isRawTypeAssignable(otLeft, otRight)) {
                     return;
                 }
-                if (typeArgsLeft instanceof ObjectType && typeArgsRight instanceof WildcardTypeArgument
+                // The type arguments of another class do not match by position: take the ones it gives to the target
+                boolean sameClass = otLeft.getInternalName().equals(otRight.getInternalName());
+                if (!sameClass) {
+                    String inherited = asSupertype(classFile, expressionSignature, otLeft.getInternalName());
+                    // (only a value with an unbounded wildcard needs them)
+                    if (inherited != null && inherited.indexOf('*') != -1
+                            && typeMaker.makeFromSignature(inherited) instanceof ObjectType supertype) {
+                        typeArgsRight = supertype.getTypeArguments();
+                        sameClass = true;
+                    }
+                }
+                if (typeArgsRight instanceof WildcardTypeArgument
+                     && (typeArgsLeft instanceof ObjectType || sameClass && typeArgsLeft instanceof GenericType)
                  || typeArgsLeft instanceof GenericType
                      && (typeArgsRight instanceof WildcardExtendsTypeArgument
                       || typeArgsRight instanceof WildcardSuperTypeArgument)) {
@@ -512,8 +528,7 @@ public final class CheckCastAndConvertInstructionVisitor
                         // The bounds of the variable are unknown: (List<T>) (List<?>) numbers()
                         int unbounded = classFile.getConstantPool().addConstantUtf8(
                                 "[".repeat(otLeft.getDimension()) + 'L' + otLeft.getInternalName() + "<*>;");
-                        value = new CheckCast(Const.CHECKCAST, valuerefAttribute.getOffset(),
-                                valuerefAttribute.getLineNumber(), unbounded, valueref);
+                        value = newBridgeCast(valuerefAttribute, unbounded, valueref);
                     }
                     valuerefAttribute.setValueref(new CheckCast(
                             Const.CHECKCAST, valuerefAttribute.getOffset(),
@@ -526,16 +541,162 @@ public final class CheckCastAndConvertInstructionVisitor
                         TypeArgument typeArgumentLeft = typeArgsLeft.getTypeArgumentList().get(j);
                         TypeArgument typeArgumentRight = typeArgsRight.getTypeArgumentList().get(j);
                         if (typeArgumentLeft instanceof GenericType
-                                && typeArgumentRight instanceof WildcardExtendsTypeArgument) {
+                                && typeArgumentRight instanceof WildcardExtendsTypeArgument
+                         || sameClass && typeArgumentRight instanceof WildcardTypeArgument
+                                && (typeArgumentLeft instanceof ObjectType || typeArgumentLeft instanceof GenericType)) {
+                            Instruction value = valueref;
+                            if (typeArgumentRight instanceof WildcardTypeArgument
+                                    && !isDirectCastLegal(typeArgsLeft, typeArgsRight)) {
+                                // (Map<K, String>) (Map<?, ?>) map
+                                int unbounded = classFile.getConstantPool().addConstantUtf8(
+                                        unboundedSignature(signature, count));
+                                value = newBridgeCast(valuerefAttribute, unbounded, valueref);
+                            }
                             valuerefAttribute.setValueref(new CheckCast(
                                     Const.CHECKCAST, valuerefAttribute.getOffset(),
-                                    valuerefAttribute.getLineNumber(), descriptorIndex, valueref));
+                                    valuerefAttribute.getLineNumber(), descriptorIndex, value));
                             break;
                         }
                     }
                 }
             }
         }
+    }
+
+    /**
+     * 'Ljava/util/ArrayList<*>;' as a 'java/util/List' gives 'Ljava/util/List<*>;'.
+     *
+     * @return null if the class does not inherit from the other one with type arguments, or cannot be loaded
+     */
+    private static String asSupertype(ClassFile classFile, String signature, String internalName)
+    {
+        int start = signature.indexOf('<');
+        if (signature.charAt(0) != 'L' || signature.indexOf(">.") != -1) {
+            return null;
+        }
+        String name = signature.substring(1, start == -1 ? signature.length() - 1 : start);
+        if (name.equals(internalName)) {
+            return signature;
+        }
+        ClassFile type = start == -1 ? null : ClassFileDeserializer.deserialize(classFile.getLoader(), name);
+        Signature attribute = type == null ? null : type.getAttributeSignature();
+        if (attribute == null) {
+            return null;
+        }
+        String declaration = attribute.getSignature();
+        List<String> parameters = typeParameterNames(declaration);
+        List<String> arguments = typeArguments(signature.substring(start + 1));
+        // the superclass and the interfaces follow the type parameters
+        int index = parameters.isEmpty() ? 0 : endOfTypeParameters(declaration);
+        while (index < declaration.length()) {
+            int end = endOfType(declaration, index);
+            String substituted = substitute(declaration.substring(index, end), parameters, arguments);
+            String inherited = substituted == null ? null : asSupertype(classFile, substituted, internalName);
+            if (inherited != null) {
+                return inherited;
+            }
+            index = end;
+        }
+        return null;
+    }
+
+    /** The index after the '>' which closes the type parameters at the start of the signature of a class */
+    private static int endOfTypeParameters(String signature)
+    {
+        int depth = 0;
+        int index = 0;
+        do {
+            if (signature.charAt(index) == '<') {
+                depth++;
+            } else if (signature.charAt(index) == '>') {
+                depth--;
+            }
+            index++;
+        } while (depth > 0);
+        return index;
+    }
+
+    /**
+     * 'Ljava/util/List<TE;>;' with E = '*' gives 'Ljava/util/List<*>;'.
+     *
+     * @return null if a wildcard would take a place which is not a type argument, as in 'Values<[TE;>'
+     */
+    private static String substitute(String supertype, List<String> parameters, List<String> arguments)
+    {
+        Matcher variable = TYPE_VARIABLE.matcher(supertype);
+        StringBuilder result = new StringBuilder();
+        while (variable.find()) {
+            int position = parameters.indexOf(variable.group(1));
+            String argument = position >= 0 && position < arguments.size() ? arguments.get(position) : variable.group();
+            if ("*+-".indexOf(argument.charAt(0)) != -1 && "<;*".indexOf(supertype.charAt(variable.start() - 1)) == -1) {
+                return null;
+            }
+            variable.appendReplacement(result, Matcher.quoteReplacement(argument));
+        }
+        return variable.appendTail(result).toString();
+    }
+
+    private static CheckCast newBridgeCast(ValuerefAttribute valuerefAttribute, int unbounded, Instruction value)
+    {
+        CheckCast bridge = new CheckCast(Const.CHECKCAST, valuerefAttribute.getOffset(),
+                valuerefAttribute.getLineNumber(), unbounded, value);
+        bridge.setBridge();
+        return bridge;
+    }
+
+    /** Every type argument of the value is the one of the target, or may be it because it is unbounded. */
+    private static boolean isDirectCastLegal(BaseTypeArgument target, BaseTypeArgument value)
+    {
+        int count = Math.min(target.getTypeArgumentList().size(), value.getTypeArgumentList().size());
+        for (int i = 0; i < count; i++) {
+            TypeArgument argument = value.getTypeArgumentList().get(i);
+            if (!(argument instanceof WildcardTypeArgument) && !argument.equals(target.getTypeArgumentList().get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 'La/Outer<TT;>.Inner<TK;TV;>;' gives 'La/Outer<TT;>.Inner<**>;': the enclosing type keeps its arguments */
+    private static String unboundedSignature(String signature, int count)
+    {
+        // back from the '>' of '>;' to the '<' which it closes
+        int index = signature.length() - 2;
+        int depth = 1;
+        while (depth > 0) {
+            index--;
+            if (signature.charAt(index) == '>') {
+                depth++;
+            } else if (signature.charAt(index) == '<') {
+                depth--;
+            }
+        }
+        return signature.substring(0, index) + '<' + "*".repeat(count) + ">;";
+    }
+
+    /** The type of the field has a type variable of the class, which a static method can not name in a cast. */
+    private static boolean isOutOfScope(ClassFile classFile, Method method, PutField putField, int fieldSignatureIndex)
+    {
+        if ((method.getAccessFlags() & Const.ACC_STATIC) == 0) {
+            return false;
+        }
+        // A lambda of an instance method which does not use 'this' is static too: it can name the variables of
+        // the class if its receiver is given them
+        if ((method.getAccessFlags() & Const.ACC_SYNTHETIC) != 0) {
+            String receiver = putField.getObjectref().getReturnedSignature(classFile, method.getLocalVariables());
+            if (receiver != null && receiver.indexOf('<') != -1) {
+                return false;
+            }
+        }
+        Signature signature = method.getAttributeSignature();
+        List<String> declared = signature == null ? List.of() : typeParameterNames(signature.getSignature());
+        Matcher variable = TYPE_VARIABLE.matcher(classFile.getConstantPool().getConstantUtf8(fieldSignatureIndex));
+        while (variable.find()) {
+            if (!declared.contains(variable.group(1))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -65,4 +65,36 @@ public class AnonymousInitializerCapture {
     private String describe() {
         return "enclosing";
     }
+
+    public Thread createWithSuperArgumentAndCapture(ThreadGroup group, long id, int priority) {
+        return new Thread(group, "worker") {
+            {
+                join(describe(), 0);
+                setPriority(priority + (int) id);
+            }
+
+            private void join(String text, int unused) {
+                setName(text);
+            }
+        };
+    }
+
+    public void createInLoops(String[] names, java.util.List<Object> sink) {
+        for (int i = 0; i < names.length; i++) {
+            String first = names[i];
+            sink.add(new Thread() {
+                {
+                    setName(first);
+                }
+            });
+        }
+        for (long i = 0; i < names.length; i++) {
+            long second = i;
+            sink.add(new Thread() {
+                {
+                    setName("" + second);
+                }
+            });
+        }
+    }
 }
