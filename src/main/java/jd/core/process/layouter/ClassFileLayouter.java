@@ -701,7 +701,7 @@ public final class ClassFileLayouter {
         return sortBlocks(sortedFieldBlockList, true);
     }
 
-    /** Only a constructor call left in the code is not an initializer: super.touch() is a statement of the block. */
+    /** A constructor call, unlike super.touch(), is not a statement of an initializer block. */
     private static boolean isConstructorCall(ConstantPool constants, InvokeNoStaticInstruction call)
     {
         ConstantNameAndType nameAndType = constants.getConstantNameAndType(
@@ -732,6 +732,10 @@ public final class ClassFileLayouter {
         if (method.getCode() == null || method.containsError() || list == null || list.isEmpty()) {
             return false;
         }
+        list = instanceInitializerStatements(constants, list);
+        if (list.isEmpty()) {
+            return false;
+        }
         // The type parameters of the constructor are declared by the constructor only
         Signature signature = method.getAttributeSignature();
         if (signature != null && constants.getConstantUtf8(signature.getSignatureIndex()).startsWith("<")) {
@@ -755,12 +759,17 @@ public final class ClassFileLayouter {
         return true;
     }
 
+    // The arguments of the super constructor call are written by the "new" instruction
+    private static List<Instruction> instanceInitializerStatements(ConstantPool constants, List<Instruction> list)
+    {
+        if (!list.isEmpty() && list.get(0) instanceof InvokeNoStaticInstruction call && isConstructorCall(constants, call)) {
+            return list.subList(1, list.size());
+        }
+        return list;
+    }
+
     private static boolean canMoveToInitializer(ConstantPool constants, Instruction instruction, int parameterSlots)
     {
-        if (instruction instanceof InvokeNoStaticInstruction call && instruction.getOpcode() == Const.INVOKESPECIAL
-                && isConstructorCall(constants, call)) {
-            return false;
-        }
         // A parameter of the constructor, read or written, is not declared by an initializer block
         if (CheckLocalVariableUsedVisitor.visit(
                 used -> (used instanceof LoadInstruction || used.getOpcode() == Const.IINC)
@@ -1001,7 +1010,9 @@ public final class ClassFileLayouter {
                 // DEBUG //
                 else
                 {
-                    List<Instruction> list = method.getFastNodes();
+                    List<Instruction> list = instanceInitializer
+                        ? instanceInitializerStatements(constants, method.getFastNodes())
+                        : method.getFastNodes();
 
                     MethodBodyBlockStartLayoutBlock mbbslb =
                         new MethodBodyBlockStartLayoutBlock();
