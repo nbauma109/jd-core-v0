@@ -507,8 +507,17 @@ public final class CheckCastAndConvertInstructionVisitor
                 if (!typeMaker.isRawTypeAssignable(otLeft, otRight)) {
                     return;
                 }
-                // The type arguments of another class do not match by position
+                // The type arguments of another class do not match by position: take the ones it gives to the target
                 boolean sameClass = otLeft.getInternalName().equals(otRight.getInternalName());
+                if (!sameClass) {
+                    String inherited = asSupertype(classFile, expressionSignature, otLeft.getInternalName());
+                    // (only a value with an unbounded wildcard needs them)
+                    if (inherited != null && inherited.indexOf('*') != -1
+                            && typeMaker.makeFromSignature(inherited) instanceof ObjectType supertype) {
+                        typeArgsRight = supertype.getTypeArguments();
+                        sameClass = true;
+                    }
+                }
                 if (typeArgsRight instanceof WildcardTypeArgument
                      && (typeArgsLeft instanceof ObjectType || sameClass && typeArgsLeft instanceof GenericType)
                  || typeArgsLeft instanceof GenericType
@@ -552,6 +561,72 @@ public final class CheckCastAndConvertInstructionVisitor
                 }
             }
         }
+    }
+
+    /**
+     * 'Ljava/util/ArrayList<*>;' as a 'java/util/List' gives 'Ljava/util/List<*>;'.
+     *
+     * @return null if the class does not inherit from the other one with type arguments, or cannot be loaded
+     */
+    private static String asSupertype(ClassFile classFile, String signature, String internalName)
+    {
+        int start = signature.indexOf('<');
+        if (signature.charAt(0) != 'L' || signature.indexOf(">.") != -1) {
+            return null;
+        }
+        String name = signature.substring(1, start == -1 ? signature.length() - 1 : start);
+        if (name.equals(internalName)) {
+            return signature;
+        }
+        ClassFile type = start == -1 ? null : ClassFileDeserializer.deserialize(classFile.getLoader(), name);
+        Signature attribute = type == null ? null : type.getAttributeSignature();
+        if (attribute == null) {
+            return null;
+        }
+        String declaration = attribute.getSignature();
+        List<String> parameters = typeParameterNames(declaration);
+        List<String> arguments = typeArguments(signature.substring(start + 1));
+        // the superclass and the interfaces follow the type parameters
+        int index = parameters.isEmpty() ? 0 : endOfTypeParameters(declaration);
+        while (index < declaration.length()) {
+            int end = endOfType(declaration, index);
+            String inherited = asSupertype(classFile,
+                    substitute(declaration.substring(index, end), parameters, arguments), internalName);
+            if (inherited != null) {
+                return inherited;
+            }
+            index = end;
+        }
+        return null;
+    }
+
+    /** The index after the '>' which closes the type parameters at the start of the signature of a class */
+    private static int endOfTypeParameters(String signature)
+    {
+        int depth = 0;
+        int index = 0;
+        do {
+            if (signature.charAt(index) == '<') {
+                depth++;
+            } else if (signature.charAt(index) == '>') {
+                depth--;
+            }
+            index++;
+        } while (depth > 0);
+        return index;
+    }
+
+    /** 'Ljava/util/List<TE;>;' with E = '*' gives 'Ljava/util/List<*>;' */
+    private static String substitute(String supertype, List<String> parameters, List<String> arguments)
+    {
+        Matcher variable = TYPE_VARIABLE.matcher(supertype);
+        StringBuilder result = new StringBuilder();
+        while (variable.find()) {
+            int position = parameters.indexOf(variable.group(1));
+            variable.appendReplacement(result, Matcher.quoteReplacement(
+                    position >= 0 && position < arguments.size() ? arguments.get(position) : variable.group()));
+        }
+        return variable.appendTail(result).toString();
     }
 
     private static CheckCast newBridgeCast(ValuerefAttribute valuerefAttribute, int unbounded, Instruction value)

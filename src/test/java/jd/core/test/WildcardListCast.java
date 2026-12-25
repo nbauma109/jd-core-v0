@@ -1,5 +1,7 @@
 package jd.core.test;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -84,6 +86,29 @@ public class WildcardListCast<E, F> {
 
     Map<String, Integer> counts() {
         return this.counts;
+    }
+
+    static class Names<N> extends ArrayList<N> {
+        private static final long serialVersionUID = 1L;
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T> List<T> narrowSubtype(ArrayList<?> list) {
+        return (List<T>) list;
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T> Iterable<T> narrowDeclaredSubtype(Names<?> names) {
+        return (Iterable<T>) names;
+    }
+
+    @SuppressWarnings("unchecked")
+    static <K> Map<K, String> narrowSubtypeMap(HashMap<?, String> map) {
+        return (Map<K, String>) map;
+    }
+
+    static <T> List<T> widen(ArrayList<T> list) {
+        return list;
     }
 
     static List<?> wildcards() {
