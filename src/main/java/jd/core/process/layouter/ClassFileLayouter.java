@@ -46,6 +46,8 @@ import jd.core.model.instruction.fast.instruction.FastTry;
 import jd.core.model.classfile.Field;
 import jd.core.model.classfile.Field.ValueAndMethod;
 import jd.core.model.classfile.Method;
+import jd.core.model.instruction.bytecode.instruction.IndexInstruction;
+import jd.core.model.classfile.LocalVariable;
 import jd.core.model.instruction.bytecode.instruction.AThrow;
 import jd.core.model.instruction.bytecode.instruction.GetStatic;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
@@ -776,11 +778,21 @@ public final class ClassFileLayouter {
         if (CheckLocalVariableUsedVisitor.visit(
                 used -> (used instanceof LoadInstruction || used.getOpcode() == Const.IINC)
                         && used.getIndex() >= 1 && used.getIndex() <= parameterSlots
-                        && !method.isCapturedParameterSlot(used.getIndex()), instruction)) {
+                        && !isCapturedParameterLoad(method, used), instruction)) {
             return false;
         }
         // Captured variable or outer instance not reconstructed
         return !(instruction instanceof PutField putField && isCapturedFieldWrite(constants, putField));
+    }
+
+    private static boolean isCapturedParameterLoad(Method method, IndexInstruction used)
+    {
+        if (!(used instanceof LoadInstruction) || !method.isCapturedParameterSlot(used.getIndex())) {
+            return false;
+        }
+        LocalVariable lv = method.getLocalVariables()
+                .getLocalVariableWithIndexAndOffset(used.getIndex(), used.getOffset());
+        return lv != null && lv.getStartPc() == 0;
     }
 
     /** The body ends with a throw or an endless loop, possibly inside a try statement. */

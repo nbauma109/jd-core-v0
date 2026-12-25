@@ -142,7 +142,8 @@ public class NewInstructionReconstructorBase
         for (LoadInstruction load : findLoads(innerConstants, constructor.getFastNodes())) {
             LocalVariable parameter = load.getIndex() == 0 ? null : constructor.getLocalVariables()
                     .getLocalVariableWithIndexAndOffset(load.getIndex(), load.getOffset());
-            if (parameter == null) {
+            // A parameter lives from the start: a local variable reusing its slot is not a captured variable
+            if (parameter == null || parameter.getStartPc() != 0) {
                 continue;
             }
             Instruction arg = searchInstructionInArgs(constants, invokeNew, load.getIndex() - 1);
@@ -194,6 +195,9 @@ public class NewInstructionReconstructorBase
         if (arg instanceof LoadInstruction load) {
             LocalVariable lv = method.getLocalVariables()
                     .getLocalVariableWithIndexAndOffset(load.getIndex(), load.getOffset());
+            if (lv == null) {
+                return null;
+            }
             lv.setFinalFlag(true);
             return constants.getConstantUtf8(lv.getNameIndex());
         }
