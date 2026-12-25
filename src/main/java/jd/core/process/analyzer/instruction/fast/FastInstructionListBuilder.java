@@ -82,7 +82,6 @@ import jd.core.model.instruction.bytecode.instruction.ArrayStoreInstruction;
 import jd.core.model.instruction.bytecode.instruction.InvokeInstruction;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.InvokeNoStaticInstruction;
-import jd.core.model.instruction.bytecode.instruction.LambdaInstruction;
 import jd.core.model.instruction.bytecode.instruction.Invokestatic;
 import jd.core.model.instruction.bytecode.instruction.Invokevirtual;
 import jd.core.model.instruction.bytecode.instruction.Jsr;
@@ -380,19 +379,24 @@ public final class FastInstructionListBuilder {
             }
         }
         for (Method method : classFile.getMethods()) {
-            LocalVariables localVariables = method.getLocalVariables();
-            if (localVariables != null) {
-                for (int i = 0; i < localVariables.size(); i++) {
-                    int nameIndex = localVariables.getLocalVariableAt(i).getNameIndex();
-                    if (nameIndex >= 0) {
-                        names.add(constants.getConstantUtf8(nameIndex));
-                    }
-                }
-            }
+            addLocalVariableNames(constants, method.getLocalVariables(), names);
         }
         if (classFile.getInnerClassFiles() != null) {
             for (ClassFile innerClassFile : classFile.getInnerClassFiles()) {
                 collectDeclaredNames(innerClassFile, names);
+            }
+        }
+    }
+
+    private static void addLocalVariableNames(
+            ConstantPool constants, LocalVariables localVariables, Set<String> names) {
+        if (localVariables == null) {
+            return;
+        }
+        for (int i = 0; i < localVariables.size(); i++) {
+            int nameIndex = localVariables.getLocalVariableAt(i).getNameIndex();
+            if (nameIndex >= 0) {
+                names.add(constants.getConstantUtf8(nameIndex));
             }
         }
     }
