@@ -21,4 +21,12 @@ public class EnumConstantsForEach {
         }
         return sum;
     }
+
+    static int totalLength(List<String> names) {
+        int length = 0;
+        for (String name : names.toArray(new String[0])) {
+            length += name.length();
+        }
+        return length;
+    }
 }

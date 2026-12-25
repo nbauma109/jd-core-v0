@@ -17,5 +17,6 @@ public class EnumConstantsForEachTest extends AbstractTestCase {
 
         assertTrue(output, output.contains("for (E "));
         assertTrue(output, output.contains("for (T "));
+        assertTrue(output, output.contains("for (String "));
     }
 }

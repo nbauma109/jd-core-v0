@@ -3567,7 +3567,7 @@ public final class FastInstructionListBuilder {
             if (values instanceof CheckCast cc) {
                 // ECJ casts to the erasure of the array, which does not yield type variable elements
                 String lvSignature = variable.getReturnedSignature(classFile, localVariables);
-                if (lvSignature != null && lvSignature.startsWith("T")) {
+                if (lvSignature.startsWith("T")) {
                     cc.setIndex(classFile.getConstantPool().addConstantUtf8("[" + lvSignature));
                 }
             }
