@@ -38,7 +38,7 @@ public class AnonymousInitializerCapture {
     }
 
     public Runnable createFromMethod(String label, int size) {
-        return new Runnable() {
+        return new Thread() {
             @Override
             public void run() {
                 new Thread() {
