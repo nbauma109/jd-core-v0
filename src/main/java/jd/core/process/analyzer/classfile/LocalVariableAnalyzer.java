@@ -666,9 +666,12 @@ public final class LocalVariableAnalyzer
         }
         Deque<ObjectType> pending = new ArrayDeque<>();
         pending.add(existingType);
+        // An interface inherited along several paths is searched once, or the paths multiply at each level
+        Set<String> visited = new HashSet<>();
         while (!pending.isEmpty()) {
             ObjectType candidate = pending.remove();
-            if (!StringConstants.INTERNAL_OBJECT_SIGNATURE.equals("L" + candidate.getInternalName() + ";")) {
+            if (visited.add(candidate.getInternalName())
+                    && !StringConstants.INTERNAL_OBJECT_SIGNATURE.equals("L" + candidate.getInternalName() + ";")) {
                 // The raw candidate: the type arguments of the class which declares it say nothing of the other one
                 if (typeMaker.isAssignable(typeMaker.makeFromInternalTypeName(candidate.getInternalName()), assignedType)) {
                     return "L" + candidate.getInternalName() + ";";

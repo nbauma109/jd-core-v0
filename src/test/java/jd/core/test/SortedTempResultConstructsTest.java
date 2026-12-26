@@ -247,6 +247,78 @@ public class SortedTempResultConstructsTest extends AbstractTestCase {
         assertSameResult(compile("Thrown", source), "Thrown", new Class<?>[] { boolean.class }, true);
     }
 
+    @Test
+    public void testDiamondDroppedForMethodVariableBoundedByClassVariable() throws Exception {
+        String source = """
+                import java.util.ArrayList;
+                import java.util.List;
+
+                public class Bounded {
+                    static class Box<T> {
+                        <E extends List<T>> int run(List<? super E> target) {
+                            return target.size();
+                        }
+                    }
+                    public static int run(boolean flag) {
+                        List<List<String>> target = new ArrayList<>();
+                        return new Box<String>().run(target);
+                    }
+                }
+                """;
+
+        assertSameResult(compile("Bounded", source), "Bounded", new Class<?>[] { boolean.class }, true);
+    }
+
+    @Test
+    public void testCommonInterfaceInheritedAlongSeveralPaths() throws Exception {
+        String source = """
+                public class Paths {
+                    interface Top {
+                        String name();
+                    }
+                    interface Left0 extends Top {
+                    }
+                    interface Right0 extends Top {
+                    }
+                    interface Left1 extends Left0, Right0 {
+                    }
+                    interface Right1 extends Left0, Right0 {
+                    }
+                    interface Left2 extends Left1, Right1 {
+                    }
+                    interface Right2 extends Left1, Right1 {
+                    }
+                    interface Left3 extends Left2, Right2 {
+                    }
+                    interface Right3 extends Left2, Right2 {
+                    }
+                    interface Left4 extends Left3, Right3 {
+                    }
+                    interface Right4 extends Left3, Right3 {
+                    }
+                    static class Deep implements Left4, Right4 {
+                        public String name() {
+                            return "deep";
+                        }
+                    }
+                    static class Flat implements Top {
+                        public String name() {
+                            return "flat";
+                        }
+                    }
+                    public static String run(boolean flag) {
+                        Top top = new Deep();
+                        if (flag) {
+                            top = new Flat();
+                        }
+                        return top.name();
+                    }
+                }
+                """;
+
+        assertSameResult(compile("Paths", source), "Paths", new Class<?>[] { boolean.class }, true);
+    }
+
     private void assertSameResult(Path original, String name, Class<?>[] types, Object... args) throws Exception {
         String out = decompile(name, load(original));
         Path recompiled = compile(name, out);
