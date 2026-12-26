@@ -16,6 +16,9 @@
  */
 package jd.core.process.analyzer.classfile;
 
+import org.jd.core.v1.model.javasyntax.type.BaseType;
+import java.util.Deque;
+import java.util.ArrayDeque;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.bcel.Const;
 import org.apache.bcel.classfile.ConstantFieldref;
@@ -1511,6 +1514,14 @@ public final class LocalVariableAnalyzer
                             commonSupertype(signatureLV, signatureInstruction)));
                     lv.updateRange(offset);
                 } else {
+                    if (lv.getNameIndex() <= 0 && areDistinctClassSignatures(signatureLV, signatureInstruction))
+                    {
+                        // One variable receives both classes: it is declared with a type which accepts them
+                        String supertype = commonClassSupertype(classFile, signatureLV, signatureInstruction);
+                        if (supertype != null) {
+                            lv.setSignatureIndex(constants.addConstantUtf8(supertype));
+                        }
+                    }
                     if (signatureInstructionIndex != UNDEFINED_TYPE)
                     {
                         // Modification du type de variable
@@ -1561,6 +1572,44 @@ public final class LocalVariableAnalyzer
                 && existing.startsWith("L") && assigned.startsWith("L")
                 && !isArraySupertype(existing)
                 && !StringUtils.substringBefore(existing, '<').equals(StringUtils.substringBefore(assigned, '<'));
+    }
+
+    /**
+     * @return the closest supertype of the first class which accepts the second one, or null if the first class
+     *         already accepts it, or if only Object does
+     */
+    private static String commonClassSupertype(ClassFile classFile, String existing, String assigned)
+    {
+        TypeMaker typeMaker = new TypeMaker(classFile.getLoader());
+        ObjectType existingType = typeMaker.makeFromInternalTypeName(erasedClassName(existing));
+        ObjectType assignedType = typeMaker.makeFromInternalTypeName(erasedClassName(assigned));
+        if (typeMaker.isAssignable(existingType, assignedType)) {
+            return null;
+        }
+        Deque<ObjectType> pending = new ArrayDeque<>();
+        pending.add(existingType);
+        while (!pending.isEmpty()) {
+            ObjectType candidate = pending.remove();
+            if (!StringConstants.INTERNAL_OBJECT_SIGNATURE.equals("L" + candidate.getInternalName() + ";")) {
+                // The raw candidate: the type arguments of the class which declares it say nothing of the other one
+                if (typeMaker.isAssignable(typeMaker.makeFromInternalTypeName(candidate.getInternalName()), assignedType)) {
+                    return "L" + candidate.getInternalName() + ";";
+                }
+                TypeMaker.TypeTypes types = typeMaker.makeTypeTypes(candidate.getInternalName());
+                if (types != null) {
+                    if (types.getSuperType() != null) {
+                        pending.add(types.getSuperType());
+                    }
+                    BaseType interfaces = types.getInterfaces();
+                    if (interfaces instanceof ObjectType single) {
+                        pending.add(single);
+                    } else if (interfaces != null) {
+                        interfaces.getList().forEach(type -> pending.add((ObjectType) type));
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     /** An array of Object, Cloneable or Serializable receiving an array of another type. */

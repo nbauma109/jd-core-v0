@@ -2367,6 +2367,28 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return false;
     }
 
+    /**
+     * {@code new Builder<>().keyType(type)}: a diamond which receives a call has no target and infers Object, which a
+     * parameter declared {@code DataType<? super K>} then rejects. The class is instantiated raw.
+     */
+    private boolean hasDiamondReceiverRejectingArguments(
+            InvokeNoStaticInstruction call, ConstantCP cmr, ConstantNameAndType cnat)
+    {
+        if (!(call.getObjectref() instanceof InvokeNew creation) || !creation.getArgs().isEmpty()) {
+            return false;
+        }
+        MethodTypes types = typeMaker.makeMethodTypes(constants.getConstantClassName(cmr.getClassIndex()),
+                constants.getConstantUtf8(cnat.getNameIndex()), constants.getConstantUtf8(cnat.getSignatureIndex()));
+        BaseType parameters = types == null ? null : types.getParameterTypes();
+        if (parameters == null) {
+            return false;
+        }
+        List<?> list = parameters instanceof Type single ? List.of(single) : parameters.getList();
+        return list.stream().anyMatch(parameter -> parameter instanceof ObjectType type
+                && type.getTypeArguments() instanceof WildcardSuperTypeArgument wildcard
+                && wildcard.type() instanceof GenericType);
+    }
+
     private boolean hasUncheckedDiamondArg(
             InvokeNew invokeNew, String internalClassName, String constructorName, String constructorDescriptor)
     {
@@ -2671,7 +2693,13 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
 
             String streamElementSignature = getStreamElementSignature(insi, cmr, cnat);
             if (streamElementSignature == null) {
-                visit(insi, insi.getObjectref());
+                boolean previousSuppressDiamond = this.suppressDiamond;
+                this.suppressDiamond = hasDiamondReceiverRejectingArguments(insi, cmr, cnat);
+                try {
+                    visit(insi, insi.getObjectref());
+                } finally {
+                    this.suppressDiamond = previousSuppressDiamond;
+                }
             } else {
                 this.printer.print(lineNumber, '(');
                 this.printer.print(lineNumber, '(');
