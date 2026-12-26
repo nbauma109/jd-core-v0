@@ -17,6 +17,7 @@
 package jd.core.model.classfile;
 
 
+import java.util.BitSet;
 import org.apache.bcel.Const;
 import org.apache.bcel.classfile.AnnotationDefault;
 import org.apache.bcel.classfile.Attribute;
@@ -49,6 +50,7 @@ import jd.core.util.ReleaseApi;
 public class Method extends Base implements SignatureInfo
 {
     private final FieldOrMethod fieldOrMethod;
+    private final BitSet capturedParameterSlots = new BitSet();
     private boolean containsError;
     private int enclosingInstanceParameterIndex = -1;
     private int[] exceptionIndexes; // NO_UCD (use final)
@@ -391,6 +393,17 @@ public class Method extends Base implements SignatureInfo
 
     public org.apache.bcel.classfile.Method getMethod() {
         return (org.apache.bcel.classfile.Method) fieldOrMethod;
+    }
+
+    /** A constructor parameter holding a captured variable is written under the name of that variable. */
+    public void addCapturedParameterSlot(int slot)
+    {
+        capturedParameterSlots.set(slot);
+    }
+
+    public boolean isCapturedParameterSlot(int slot)
+    {
+        return capturedParameterSlots.get(slot);
     }
 
 }

@@ -18,10 +18,15 @@ package jd.core.process.analyzer.classfile.reconstructor;
 
 import org.apache.bcel.Const;
 import org.apache.bcel.classfile.ConstantCP;
+import org.apache.bcel.classfile.ConstantFieldref;
 import org.apache.bcel.classfile.ConstantNameAndType;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
+import jd.core.model.instruction.bytecode.instruction.LoadInstruction;
+import jd.core.model.instruction.bytecode.instruction.GetField;
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
 import jd.core.model.classfile.Field;
@@ -33,6 +38,8 @@ import jd.core.model.instruction.bytecode.instruction.CheckCast;
 import jd.core.model.instruction.bytecode.instruction.IndexInstruction;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.InvokeNew;
+import jd.core.model.instruction.bytecode.instruction.Invokespecial;
+import jd.core.process.analyzer.instruction.fast.visitor.CheckLocalVariableUsedVisitor;
 import jd.core.util.SignatureUtil;
 import jd.core.util.UtilConstants;
 
@@ -104,7 +111,110 @@ public class NewInstructionReconstructorBase
                     }
                 }
             }
+
+            initCapturedParameterNames(classFile, method, invokeNew, innerClassFile);
         }
+    }
+
+    /**
+     * ECJ's instance initializers read the captured variables from the parameters of the constructor, not from
+     * fields: these parameters take the names of the variables passed by the "new" instruction.
+     */
+    private static void initCapturedParameterNames(
+            ClassFile classFile, Method method, InvokeNew invokeNew, ClassFile innerClassFile)
+    {
+        if (innerClassFile.getInternalAnonymousClassName() == null) {
+            return;
+        }
+
+        ConstantPool constants = classFile.getConstantPool();
+        ConstantPool innerConstants = innerClassFile.getConstantPool();
+        ConstantCP cmr = constants.getConstantMethodref(invokeNew.getIndex());
+        ConstantNameAndType nameAndType = constants.getConstantNameAndType(cmr.getNameAndTypeIndex());
+        Method constructor = innerClassFile.getMethod(
+                constants.getConstantUtf8(nameAndType.getNameIndex()),
+                constants.getConstantUtf8(nameAndType.getSignatureIndex()));
+
+        if (constructor == null || constructor.getFastNodes() == null) {
+            return;
+        }
+
+        for (LoadInstruction load : findLoads(innerConstants, constructor.getFastNodes())) {
+            LocalVariable parameter = load.getIndex() == 0 ? null : constructor.getLocalVariables()
+                    .getLocalVariableWithIndexAndOffset(load.getIndex(), load.getOffset());
+            // A parameter lives from the start: a local variable reusing its slot is not a captured variable
+            if (parameter == null || parameter.getStartPc() != 0) {
+                continue;
+            }
+            Instruction arg = searchInstructionInArgs(constants, invokeNew, load.getIndex() - 1);
+            Supplier<String> name = arg == null ? null : capturedVariableName(classFile, method, arg);
+            if (name != null) {
+                parameter.followName(name, innerConstants);
+                constructor.addCapturedParameterSlot(load.getIndex());
+            }
+        }
+    }
+
+    private static boolean isConstructorCall(ConstantPool constants, Instruction instruction) {
+        return instruction.getOpcode() == Const.INVOKESPECIAL && constants.getConstantNameAndType(constants
+                .getConstantMethodref(((Invokespecial) instruction).getIndex()).getNameAndTypeIndex())
+                .getNameIndex() == constants.getInstanceConstructorIndex();
+    }
+
+    private static List<LoadInstruction> findLoads(ConstantPool constants, List<Instruction> instructions) {
+        List<LoadInstruction> loads = new ArrayList<>();
+        for (Instruction instruction : instructions) {
+            // The arguments of the super constructor call are not captured variables
+            if (!isConstructorCall(constants, instruction)) {
+                // The visitor which the layouter checks the parameters with: it sees every operand
+                CheckLocalVariableUsedVisitor.visit(used -> {
+                    if (used instanceof LoadInstruction load) {
+                        loads.add(load);
+                    }
+                    return false;
+                }, instruction);
+            }
+        }
+        return loads;
+    }
+
+    /** The name of the variable passed to the constructor, to be read once the enclosing method is analyzed. */
+    private static Supplier<String> capturedVariableName(ClassFile classFile, Method method, Instruction arg)
+    {
+        ConstantPool constants = classFile.getConstantPool();
+
+        if (arg instanceof LoadInstruction load) {
+            LocalVariable lv = method.getLocalVariables()
+                    .getLocalVariableWithIndexAndOffset(load.getIndex(), load.getOffset());
+            if (lv == null) {
+                return null;
+            }
+            lv.setFinalFlag(true);
+            return () -> lv.getName(constants);
+        }
+        // Variable already captured by the class creating the instance, or by one enclosing it
+        if (arg instanceof GetField getField) {
+            ConstantFieldref fieldref = constants.getConstantFieldref(getField.getIndex());
+            ConstantNameAndType nameAndType = constants.getConstantNameAndType(fieldref.getNameAndTypeIndex());
+            String fieldName = constants.getConstantUtf8(nameAndType.getNameIndex());
+            Field field = findField(classFile, constants.getConstantClassName(fieldref.getClassIndex()),
+                    fieldName, constants.getConstantUtf8(nameAndType.getSignatureIndex()));
+            String declaredName = fieldName.replaceFirst("^val\\$", "");
+            // The field is bound to the variable it captures when the method declaring that one is analyzed
+            return () -> field == null || field.getOuterMethodLocalVariableNameIndex() == UtilConstants.INVALID_INDEX
+                    ? declaredName
+                    : field.getOuterMethodLocalVariableName();
+        }
+        return null;
+    }
+
+    private static Field findField(ClassFile classFile, String className, String fieldName, String signature) {
+        for (ClassFile owner = classFile; owner != null; owner = owner.getOuterClass()) {
+            if (owner.getThisClassName().equals(className)) {
+                return owner.getField(fieldName, signature);
+            }
+        }
+        return null;
     }
 
     private static Instruction searchInstructionInArgs(

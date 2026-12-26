@@ -17,6 +17,7 @@
 package jd.core.model.classfile;
 
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import jd.core.model.instruction.fast.instruction.FastTry;
 
@@ -46,6 +47,8 @@ public class LocalVariable
     private boolean patternBinding;
     private java.util.List<LocalVariable> recordComponents;
     private boolean modernTryResource;
+    private Supplier<String> followedName;
+    private ConstantPool followedNameConstants;
 
     public LocalVariable(org.apache.bcel.classfile.LocalVariable lv)
     {
@@ -146,7 +149,7 @@ public class LocalVariable
 
     @Override
     public int hashCode() {
-        return Objects.hash(nameIndex, length, startPc, index);
+        return Objects.hash(getNameIndex(), length, startPc, index);
     }
 
     @Override
@@ -218,15 +221,27 @@ public class LocalVariable
     }
 
     public int getNameIndex() {
-        return nameIndex;
+        return followedName == null ? nameIndex : followedNameConstants.addConstantUtf8(followedName.get());
     }
 
     public String getName(ConstantPool cp) {
-        return cp.getConstantUtf8(nameIndex);
+        return cp.getConstantUtf8(getNameIndex());
     }
 
     public void setNameIndex(int nameIndex) {
         this.nameIndex = nameIndex;
+        this.followedName = null;
+    }
+
+    /**
+     * This variable stands for one declared elsewhere, which may still be renamed: its name is read when asked for.
+     *
+     * @param name      the current name of the other variable
+     * @param constants the constant pool of the class declaring this variable
+     */
+    public void followName(Supplier<String> name, ConstantPool constants) {
+        this.followedName = name;
+        this.followedNameConstants = constants;
     }
 
     public int getTypesBitField() {

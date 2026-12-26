@@ -46,6 +46,8 @@ import jd.core.model.instruction.fast.instruction.FastTry;
 import jd.core.model.classfile.Field;
 import jd.core.model.classfile.Field.ValueAndMethod;
 import jd.core.model.classfile.Method;
+import jd.core.model.instruction.bytecode.instruction.IndexInstruction;
+import jd.core.model.classfile.LocalVariable;
 import jd.core.model.instruction.bytecode.instruction.AThrow;
 import jd.core.model.instruction.bytecode.instruction.GetStatic;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
@@ -752,7 +754,7 @@ public final class ClassFileLayouter {
         }
         int parameterSlots = parameterSlots(constants.getConstantUtf8(method.getDescriptorIndex()));
         for (Instruction instruction : list) {
-            if (!canMoveToInitializer(constants, instruction, parameterSlots)) {
+            if (!canMoveToInitializer(constants, method, instruction, parameterSlots)) {
                 return false;
             }
         }
@@ -768,16 +770,29 @@ public final class ClassFileLayouter {
         return list;
     }
 
-    private static boolean canMoveToInitializer(ConstantPool constants, Instruction instruction, int parameterSlots)
+    private static boolean canMoveToInitializer(ConstantPool constants, Method method, Instruction instruction,
+            int parameterSlots)
     {
-        // A parameter of the constructor, read or written, is not declared by an initializer block
+        // A parameter of the constructor, read or written, is not declared by an initializer block, unless it is a
+        // captured variable
         if (CheckLocalVariableUsedVisitor.visit(
                 used -> (used instanceof LoadInstruction || used.getOpcode() == Const.IINC)
-                        && used.getIndex() >= 1 && used.getIndex() <= parameterSlots, instruction)) {
+                        && used.getIndex() >= 1 && used.getIndex() <= parameterSlots
+                        && !isCapturedParameterLoad(method, used), instruction)) {
             return false;
         }
         // Captured variable or outer instance not reconstructed
         return !(instruction instanceof PutField putField && isCapturedFieldWrite(constants, putField));
+    }
+
+    private static boolean isCapturedParameterLoad(Method method, IndexInstruction used)
+    {
+        if (!(used instanceof LoadInstruction) || !method.isCapturedParameterSlot(used.getIndex())) {
+            return false;
+        }
+        LocalVariable lv = method.getLocalVariables()
+                .getLocalVariableWithIndexAndOffset(used.getIndex(), used.getOffset());
+        return lv != null && lv.getStartPc() == 0;
     }
 
     /** The body ends with a throw or an endless loop, possibly inside a try statement. */
