@@ -2383,10 +2383,14 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (parameters == null) {
             return false;
         }
-        List<?> list = parameters instanceof Type single ? List.of(single) : parameters.getList();
-        return list.stream().anyMatch(parameter -> parameter instanceof ObjectType type
-                && type.getTypeArguments() instanceof WildcardSuperTypeArgument wildcard
-                && wildcard.type() instanceof GenericType);
+        for (Type parameter : parameters) {
+            if (parameter instanceof ObjectType type
+                    && type.getTypeArguments() instanceof WildcardSuperTypeArgument wildcard
+                    && wildcard.type() instanceof GenericType) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean hasUncheckedDiamondArg(

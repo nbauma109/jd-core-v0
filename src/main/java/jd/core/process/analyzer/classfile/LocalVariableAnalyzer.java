@@ -1573,6 +1573,22 @@ public final class LocalVariableAnalyzer
                 && !StringUtils.substringBefore(existing, '<').equals(StringUtils.substringBefore(assigned, '<'));
     }
 
+    /** Adds the superclass, then the interfaces of a class, if it can be loaded. */
+    private static void addDirectSupertypes(TypeMaker typeMaker, ObjectType type, Deque<ObjectType> pending)
+    {
+        TypeMaker.TypeTypes types = typeMaker.makeTypeTypes(type.getInternalName());
+        if (types == null) {
+            return;
+        }
+        if (types.getSuperType() != null) {
+            pending.add(types.getSuperType());
+        }
+        BaseType interfaces = types.getInterfaces();
+        if (interfaces != null) {
+            interfaces.forEach(each -> pending.add((ObjectType) each));
+        }
+    }
+
     /**
      * @return the closest supertype of the first class which accepts the second one, or null if the first class
      *         already accepts it, or if only Object does
@@ -1594,18 +1610,7 @@ public final class LocalVariableAnalyzer
                 if (typeMaker.isAssignable(typeMaker.makeFromInternalTypeName(candidate.getInternalName()), assignedType)) {
                     return "L" + candidate.getInternalName() + ";";
                 }
-                TypeMaker.TypeTypes types = typeMaker.makeTypeTypes(candidate.getInternalName());
-                if (types != null) {
-                    if (types.getSuperType() != null) {
-                        pending.add(types.getSuperType());
-                    }
-                    BaseType interfaces = types.getInterfaces();
-                    if (interfaces instanceof ObjectType single) {
-                        pending.add(single);
-                    } else if (interfaces != null) {
-                        interfaces.getList().forEach(type -> pending.add((ObjectType) type));
-                    }
-                }
+                addDirectSupertypes(typeMaker, candidate, pending);
             }
         }
         return null;

@@ -147,6 +147,84 @@ public class SortedTempResultConstructsTest extends AbstractTestCase {
         assertSameResult(compile("Merged", source), "Merged", new Class<?>[] { boolean.class }, false);
     }
 
+    @Test
+    public void testSupertypesAndDiamondsWhichStay() throws Exception {
+        String source = """
+                import java.util.ArrayList;
+                import java.util.List;
+
+                public class Kept {
+                    interface Named {
+                        String name();
+                    }
+                    interface Sized {
+                        int size();
+                    }
+                    static class Parent {
+                        public String parent() {
+                            return "parent";
+                        }
+                    }
+                    static class Child extends Parent {
+                    }
+                    static class Other extends Parent implements Sized, Named {
+                        public int size() {
+                            return 1;
+                        }
+                        public String name() {
+                            return "other";
+                        }
+                    }
+                    static class Alone implements Named {
+                        public String name() {
+                            return "alone";
+                        }
+                    }
+                    static class Box<T> {
+                        private T value;
+                        Box() {
+                        }
+                        Box(T value) {
+                            this.value = value;
+                        }
+                        String describe() {
+                            return "box" + value;
+                        }
+                        String put(T item) {
+                            return "put" + item;
+                        }
+                        String bounded(List<? super String> target) {
+                            return "bounded" + target.size();
+                        }
+                        String both(List<? super String> target, T item) {
+                            return target.size() + "" + item;
+                        }
+                    }
+                    public static String run(boolean flag) {
+                        StringBuilder result = new StringBuilder();
+                        Parent parent = new Parent();
+                        if (flag) {
+                            parent = new Child();
+                        }
+                        result.append(parent.parent());
+                        Named named = new Other();
+                        if (flag) {
+                            named = new Alone();
+                        }
+                        result.append(named.name());
+                        result.append(new Box<String>("a").describe());
+                        result.append(new Box<>().describe());
+                        result.append(new Box<String>().put("b"));
+                        result.append(new Box<Integer>().bounded(new ArrayList<String>()));
+                        result.append(new Box<String>().both(new ArrayList<String>(), "c"));
+                        return result.toString();
+                    }
+                }
+                """;
+
+        assertSameResult(compile("Kept", source), "Kept", new Class<?>[] { boolean.class }, true);
+    }
+
     private void assertSameResult(Path original, String name, Class<?>[] types, Object... args) throws Exception {
         String out = decompile(name, load(original));
         Path recompiled = compile(name, out);
