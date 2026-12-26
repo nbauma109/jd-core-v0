@@ -1568,8 +1568,7 @@ public final class LocalVariableAnalyzer
     /** Two different classes or interfaces, ignoring their type arguments. */
     private static boolean areDistinctClassSignatures(String existing, String assigned)
     {
-        return existing != null && assigned != null
-                && existing.startsWith("L") && assigned.startsWith("L")
+        return existing.startsWith("L") && StringUtils.startsWith(assigned, "L")
                 && !isArraySupertype(existing)
                 && !StringUtils.substringBefore(existing, '<').equals(StringUtils.substringBefore(assigned, '<'));
     }
