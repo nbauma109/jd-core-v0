@@ -2517,7 +2517,7 @@ public final class FastInstructionListBuilder {
                         }
                     }
 
-                    offsetLabelSet.add(jumpOffset);
+                    offsetLabelSet.add(threadLabeledBreak(code, bi));
                     list.set(index, new FastInstruction(
                         FastConstants.IF_LABELED_BREAK, bi.getOffset(), bi.getLineNumber(), bi));
                 }
@@ -2610,13 +2610,32 @@ public final class FastInstructionListBuilder {
                         }
                     }
 
-                    offsetLabelSet.add(jumpOffset);
+                    offsetLabelSet.add(threadLabeledBreak(code, g));
                     list.set(index, new FastInstruction(
                         FastConstants.GOTO_LABELED_BREAK,
                         g.getOffset(), lineNumber, g));
                 }
             }
         }
+    }
+
+    /**
+     * A jump to a forward goto, such as the one which skips an else block, is a jump to the target of the goto: a
+     * label cannot be put on the goto itself, which is not written.
+     *
+     * @return the offset the branch now jumps to
+     */
+    private static int threadLabeledBreak(byte[] code, BranchInstruction branch) {
+        int target = branch.getJumpOffset();
+        while (target > branch.getOffset() && (code[target] & 255) == Const.GOTO) {
+            int jump = (short) ((code[target + 1] & 255) << 8 | code[target + 2] & 255);
+            if (jump <= 0) {
+                break;
+            }
+            target += jump;
+        }
+        branch.setBranch(target - branch.getOffset());
+        return target;
     }
 
     private static LoadInstruction duplicateLoadInstruction(
