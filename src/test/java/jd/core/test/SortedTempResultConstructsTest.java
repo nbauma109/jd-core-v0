@@ -225,6 +225,28 @@ public class SortedTempResultConstructsTest extends AbstractTestCase {
         assertSameResult(compile("Kept", source), "Kept", new Class<?>[] { boolean.class }, true);
     }
 
+    @Test
+    public void testDiamondKeptForMethodTypeVariable() throws Exception {
+        String source = """
+                import java.util.ArrayList;
+                import java.util.List;
+
+                public class Thrown {
+                    static class Box<T> {
+                        <E extends Exception> void run(List<? super E> target) throws E {
+                        }
+                    }
+                    public static int run(boolean flag) {
+                        List<RuntimeException> target = new ArrayList<>();
+                        new Box<>().run(target);
+                        return target.size();
+                    }
+                }
+                """;
+
+        assertSameResult(compile("Thrown", source), "Thrown", new Class<?>[] { boolean.class }, true);
+    }
+
     private void assertSameResult(Path original, String name, Class<?>[] types, Object... args) throws Exception {
         String out = decompile(name, load(original));
         Path recompiled = compile(name, out);

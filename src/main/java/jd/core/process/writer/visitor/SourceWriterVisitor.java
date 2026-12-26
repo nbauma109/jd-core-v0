@@ -2386,8 +2386,25 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         for (Type parameter : parameters) {
             if (parameter instanceof ObjectType type
                     && type.getTypeArguments() instanceof WildcardSuperTypeArgument wildcard
-                    && wildcard.type() instanceof GenericType) {
+                    && wildcard.type() instanceof GenericType variable
+                    && !declares(types.getTypeParameters(), variable.getName())) {
                 return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A variable of the method is inferred from the arguments, which a diamond does not hinder, whereas a raw receiver
+     * would erase the exceptions which the method throws.
+     */
+    private static boolean declares(BaseTypeParameter typeParameters, String name)
+    {
+        if (typeParameters != null) {
+            for (TypeParameter typeParameter : typeParameters) {
+                if (typeParameter.getIdentifier().equals(name)) {
+                    return true;
+                }
             }
         }
         return false;
