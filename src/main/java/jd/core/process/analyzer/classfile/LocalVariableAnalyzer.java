@@ -1507,7 +1507,9 @@ public final class LocalVariableAnalyzer
                             commonSupertype(signatureLV, signatureInstruction)));
                     lv.updateRange(offset);
                 } else {
-                    if (lv.getNameIndex() <= 0 && areDistinctClassSignatures(signatureLV, signatureInstruction))
+                    if (lv.getNameIndex() <= 0 && areDistinctClassSignatures(signatureLV, signatureInstruction)
+                            && LocalSlotUsageUtil.sharesAReadWithVariable(method.getCode(),
+                                    method.getCodeExceptions(), lv.getStartPc(), offset, index))
                     {
                         // One variable receives both classes: it is declared with a type which accepts them
                         String supertype = commonClassSupertype(classFile, signatureLV, signatureInstruction);
