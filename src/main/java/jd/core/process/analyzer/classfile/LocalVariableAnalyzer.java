@@ -68,6 +68,7 @@ import jd.core.model.instruction.bytecode.instruction.TernaryOperator;
 import jd.core.process.analyzer.classfile.visitor.SearchInstructionByTypeVisitor;
 import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
 import jd.core.process.analyzer.util.InstructionUtil;
+import jd.core.process.analyzer.util.LocalSlotUsageUtil;
 import jd.core.process.analyzer.variable.VariableNameGenerator;
 import jd.core.util.SignatureUtil;
 import jd.core.util.UtilConstants;
@@ -214,7 +215,7 @@ public final class LocalVariableAnalyzer
             String returnedSignature = getReturnedSignature(classFile, method);
 
             analyzeMethodCode(
-                    classFile, localVariables, listForAnalyze,
+                    classFile, method, localVariables, listForAnalyze,
                     returnedSignature);
 
             // Upgrade byte type to char type
@@ -766,7 +767,7 @@ public final class LocalVariableAnalyzer
      *  - Sinon, si le type est compatible
      */
     private static void analyzeMethodCode(
-            ClassFile classFile,
+            ClassFile classFile, Method method,
             LocalVariables localVariables, List<Instruction> listForAnalyze, String returnedSignature)
     {
         ConstantPool constants = classFile.getConstantPool();
@@ -784,7 +785,7 @@ public final class LocalVariableAnalyzer
              || instruction.getOpcode() == Const.ALOAD
              || instruction.getOpcode() == Const.IINC) {
                 subAnalyzeMethodCode(
-                        classFile, localVariables, listForAnalyze,
+                        classFile, method, localVariables, listForAnalyze,
                         ((IndexInstruction)instruction).getIndex(), i,
                         returnedSignature);
             }
@@ -885,7 +886,7 @@ public final class LocalVariableAnalyzer
 
     /** Analyse du type de la variable locale No varIndex. */
     private static void subAnalyzeMethodCode(
-            ClassFile classFile, LocalVariables localVariables,
+            ClassFile classFile, Method method, LocalVariables localVariables,
             List<Instruction> listForAnalyze,
             int varIndex, int startIndex, String returnedSignature)
     {
@@ -935,7 +936,7 @@ public final class LocalVariableAnalyzer
                 break;
             case Const.ASTORE:
                 if (((IndexInstruction)instruction).getIndex() == varIndex) {
-                    analyzeAStore(classFile, localVariables, instruction);
+                    analyzeAStore(classFile, method, localVariables, instruction);
                 }
                 break;
             case ByteCodeConstants.PREINC,
@@ -1425,7 +1426,7 @@ public final class LocalVariableAnalyzer
     }
 
     private static void analyzeAStore(
-            ClassFile classFile, LocalVariables localVariables,
+            ClassFile classFile, Method method, LocalVariables localVariables,
             Instruction instruction)
     {
         StoreInstruction store = (StoreInstruction)instruction;
@@ -1482,11 +1483,25 @@ public final class LocalVariableAnalyzer
                 String signatureLV =
                         lv.getSignature(constants);
 
-                if (SignatureUtil.isPrimitiveSignature(signatureLV))
+                boolean incompatible = areIncompatibleReferenceSignatures(signatureLV, signatureInstruction);
+
+                // An array which accepts the new one may also belong to a variable which has reused the slot since
+                boolean covariant = !incompatible && isCovariantArray(signatureLV, signatureInstruction);
+                boolean shared = (incompatible || covariant) && LocalSlotUsageUtil.sharesAReadWithVariable(
+                        method.getCode(), method.getCodeExceptions(), lv.getStartPc(), offset, index);
+                boolean reused = incompatible && !shared || covariant && !shared && !LocalSlotUsageUtil.isReadAfter(
+                        method.getCode(), method.getCodeExceptions(), lv.getStartPc(), offset, index);
+
+                if (SignatureUtil.isPrimitiveSignature(signatureLV) || reused)
                 {
                     // Creation de variables
                     localVariables.add(new LocalVariable(
                             offset, 1, -1, signatureInstructionIndex, index));
+                } else if (incompatible) {
+                    // One variable receives both types: it is declared with a type which accepts them
+                    lv.setSignatureIndex(constants.addConstantUtf8(
+                            commonSupertype(signatureLV, signatureInstruction)));
+                    lv.updateRange(offset);
                 } else {
                     if (signatureInstructionIndex != UNDEFINED_TYPE)
                     {
@@ -1497,6 +1512,75 @@ public final class LocalVariableAnalyzer
                 }
             }
         }
+    }
+
+    /**
+     * Without debug information, a JVM slot can be reused for an unrelated reference type.
+     * Split when one signature is an array and the other is a concrete non-array class
+     * (excluding {@code Object}, {@code Cloneable}, and {@code Serializable}, which arrays implement).
+     */
+    private static boolean areIncompatibleReferenceSignatures(String existing, String assigned)
+    {
+        if (existing == null || assigned == null || existing.equals(assigned)) {
+            return false;
+        }
+        // A type variable may stand for an array
+        if (isArraySupertype(existing) || isArraySupertype(assigned)
+                || existing.startsWith("T") || assigned.startsWith("T")) {
+            return false;
+        }
+        if (existing.startsWith("[") != assigned.startsWith("[")) {
+            return true;
+        }
+        // Compare the component types found at the depth both signatures share
+        int depth = 0;
+        while (existing.charAt(depth) == '[' && assigned.charAt(depth) == '[') {
+            depth++;
+        }
+        // Object[] accepts int[][]: its components may be any reference
+        if (isArraySupertype(existing.substring(depth))
+                && !SignatureUtil.isPrimitiveSignature(assigned.substring(depth))) {
+            return false;
+        }
+        // Arrays of primitives are not assignable to arrays of anything else: int[] and String[] are two variables
+        return existing.startsWith("[") && (isPrimitiveArray(existing) || isPrimitiveArray(assigned));
+    }
+
+    /** An array of Object, Cloneable or Serializable receiving an array of another type. */
+    private static boolean isCovariantArray(String existing, String assigned)
+    {
+        if (assigned == null || existing.equals(assigned) || !existing.startsWith("[")) {
+            return false;
+        }
+        return isArraySupertype(existing.substring(existing.lastIndexOf('[') + 1))
+                && assigned.startsWith("[");
+    }
+
+    /** The most precise type which accepts two incompatible signatures: Object, or an array of Object. */
+    private static String commonSupertype(String first, String second)
+    {
+        int depth = 0;
+        while (first.charAt(depth) == '[' && second.charAt(depth) == '[') {
+            depth++;
+        }
+        // Primitive components have no common supertype: the arrays holding them do
+        if (SignatureUtil.isPrimitiveSignature(first.substring(depth))
+                || SignatureUtil.isPrimitiveSignature(second.substring(depth))) {
+            depth--;
+        }
+        return "[".repeat(depth) + StringConstants.INTERNAL_OBJECT_SIGNATURE;
+    }
+
+    private static boolean isPrimitiveArray(String signature)
+    {
+        return signature.charAt(signature.length() - 1) != ';';
+    }
+
+    private static boolean isArraySupertype(String signature)
+    {
+        return StringConstants.INTERNAL_OBJECT_SIGNATURE.equals(signature)
+                || "Ljava/lang/Cloneable;".equals(signature)
+                || "Ljava/io/Serializable;".equals(signature);
     }
 
     /**
