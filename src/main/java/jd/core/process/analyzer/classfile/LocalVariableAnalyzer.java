@@ -636,6 +636,49 @@ public final class LocalVariableAnalyzer
         return lv.getNameIndex() > 0 && lv.getDeclaredEndPc() != -1 && store.getOffset() >= lv.getDeclaredEndPc();
     }
 
+    /** Adds the superclass, then the interfaces of a class, if it can be loaded. */
+    private static void addDirectSupertypes(TypeMaker typeMaker, ObjectType type, Deque<ObjectType> pending)
+    {
+        TypeMaker.TypeTypes types = typeMaker.makeTypeTypes(type.getInternalName());
+        if (types == null) {
+            return;
+        }
+        if (types.getSuperType() != null) {
+            pending.add(types.getSuperType());
+        }
+        BaseType interfaces = types.getInterfaces();
+        if (interfaces != null) {
+            interfaces.forEach(each -> pending.add((ObjectType) each));
+        }
+    }
+
+    /**
+     * @return the closest supertype of the first class which accepts the second one, or null if the first class
+     *         already accepts it, or if only Object does
+     */
+    private static String commonClassSupertype(ClassFile classFile, String existing, String assigned)
+    {
+        TypeMaker typeMaker = new TypeMaker(classFile.getLoader());
+        ObjectType existingType = typeMaker.makeFromInternalTypeName(erasedClassName(existing));
+        ObjectType assignedType = typeMaker.makeFromInternalTypeName(erasedClassName(assigned));
+        if (typeMaker.isAssignable(existingType, assignedType)) {
+            return null;
+        }
+        Deque<ObjectType> pending = new ArrayDeque<>();
+        pending.add(existingType);
+        while (!pending.isEmpty()) {
+            ObjectType candidate = pending.remove();
+            if (!StringConstants.INTERNAL_OBJECT_SIGNATURE.equals("L" + candidate.getInternalName() + ";")) {
+                // The raw candidate: the type arguments of the class which declares it say nothing of the other one
+                if (typeMaker.isAssignable(typeMaker.makeFromInternalTypeName(candidate.getInternalName()), assignedType)) {
+                    return "L" + candidate.getInternalName() + ";";
+                }
+                addDirectSupertypes(typeMaker, candidate, pending);
+            }
+        }
+        return null;
+    }
+
     /** 'Ljava/util/List<Ljava/lang/String;>;' is 'java/util/List' */
     private static String erasedClassName(String signature)
     {
@@ -1566,49 +1609,6 @@ public final class LocalVariableAnalyzer
         return existing.startsWith("L") && StringUtils.startsWith(assigned, "L")
                 && !isArraySupertype(existing)
                 && !StringUtils.substringBefore(existing, '<').equals(StringUtils.substringBefore(assigned, '<'));
-    }
-
-    /** Adds the superclass, then the interfaces of a class, if it can be loaded. */
-    private static void addDirectSupertypes(TypeMaker typeMaker, ObjectType type, Deque<ObjectType> pending)
-    {
-        TypeMaker.TypeTypes types = typeMaker.makeTypeTypes(type.getInternalName());
-        if (types == null) {
-            return;
-        }
-        if (types.getSuperType() != null) {
-            pending.add(types.getSuperType());
-        }
-        BaseType interfaces = types.getInterfaces();
-        if (interfaces != null) {
-            interfaces.forEach(each -> pending.add((ObjectType) each));
-        }
-    }
-
-    /**
-     * @return the closest supertype of the first class which accepts the second one, or null if the first class
-     *         already accepts it, or if only Object does
-     */
-    private static String commonClassSupertype(ClassFile classFile, String existing, String assigned)
-    {
-        TypeMaker typeMaker = new TypeMaker(classFile.getLoader());
-        ObjectType existingType = typeMaker.makeFromInternalTypeName(erasedClassName(existing));
-        ObjectType assignedType = typeMaker.makeFromInternalTypeName(erasedClassName(assigned));
-        if (typeMaker.isAssignable(existingType, assignedType)) {
-            return null;
-        }
-        Deque<ObjectType> pending = new ArrayDeque<>();
-        pending.add(existingType);
-        while (!pending.isEmpty()) {
-            ObjectType candidate = pending.remove();
-            if (!StringConstants.INTERNAL_OBJECT_SIGNATURE.equals("L" + candidate.getInternalName() + ";")) {
-                // The raw candidate: the type arguments of the class which declares it say nothing of the other one
-                if (typeMaker.isAssignable(typeMaker.makeFromInternalTypeName(candidate.getInternalName()), assignedType)) {
-                    return "L" + candidate.getInternalName() + ";";
-                }
-                addDirectSupertypes(typeMaker, candidate, pending);
-            }
-        }
-        return null;
     }
 
     /** An array of Object, Cloneable or Serializable receiving an array of another type. */
