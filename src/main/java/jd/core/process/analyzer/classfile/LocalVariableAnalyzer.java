@@ -24,6 +24,8 @@ import org.apache.bcel.classfile.Signature;
 import org.apache.commons.lang3.ArrayUtils;
 import org.jd.core.v1.util.StringConstants;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -31,6 +33,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jd.core.v1.model.javasyntax.type.BaseType;
 import org.jd.core.v1.model.javasyntax.type.ObjectType;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
 
@@ -631,6 +634,52 @@ public final class LocalVariableAnalyzer
     private static boolean isAfterDeclaredRange(LocalVariable lv, IndexInstruction store)
     {
         return lv.getNameIndex() > 0 && lv.getDeclaredEndPc() != -1 && store.getOffset() >= lv.getDeclaredEndPc();
+    }
+
+    /** Adds the superclass, then the interfaces of a class, if it can be loaded. */
+    private static void addDirectSupertypes(TypeMaker typeMaker, ObjectType type, Deque<ObjectType> pending)
+    {
+        TypeMaker.TypeTypes types = typeMaker.makeTypeTypes(type.getInternalName());
+        if (types == null) {
+            return;
+        }
+        if (types.getSuperType() != null) {
+            pending.add(types.getSuperType());
+        }
+        BaseType interfaces = types.getInterfaces();
+        if (interfaces != null) {
+            interfaces.forEach(each -> pending.add((ObjectType) each));
+        }
+    }
+
+    /**
+     * @return the closest supertype of the first class which accepts the second one, or null if the first class
+     *         already accepts it, or if only Object does
+     */
+    private static String commonClassSupertype(ClassFile classFile, String existing, String assigned)
+    {
+        TypeMaker typeMaker = new TypeMaker(classFile.getLoader());
+        ObjectType existingType = typeMaker.makeFromInternalTypeName(erasedClassName(existing));
+        ObjectType assignedType = typeMaker.makeFromInternalTypeName(erasedClassName(assigned));
+        if (typeMaker.isAssignable(existingType, assignedType)) {
+            return null;
+        }
+        Deque<ObjectType> pending = new ArrayDeque<>();
+        pending.add(existingType);
+        // An interface inherited along several paths is searched once, or the paths multiply at each level
+        Set<String> visited = new HashSet<>();
+        while (!pending.isEmpty()) {
+            ObjectType candidate = pending.remove();
+            if (visited.add(candidate.getInternalName())
+                    && !StringConstants.INTERNAL_OBJECT_SIGNATURE.equals("L" + candidate.getInternalName() + ";")) {
+                // The raw candidate: the type arguments of the class which declares it say nothing of the other one
+                if (typeMaker.isAssignable(typeMaker.makeFromInternalTypeName(candidate.getInternalName()), assignedType)) {
+                    return "L" + candidate.getInternalName() + ";";
+                }
+                addDirectSupertypes(typeMaker, candidate, pending);
+            }
+        }
+        return null;
     }
 
     /** 'Ljava/util/List<Ljava/lang/String;>;' is 'java/util/List' */
@@ -1514,6 +1563,16 @@ public final class LocalVariableAnalyzer
                             commonSupertype(signatureLV, signatureInstruction)));
                     lv.updateRange(offset);
                 } else {
+                    if (lv.getNameIndex() <= 0 && areDistinctClassSignatures(signatureLV, signatureInstruction)
+                            && LocalSlotUsageUtil.sharesAReadWithVariable(method.getCode(),
+                                    method.getCodeExceptions(), lv.getStartPc(), offset, index))
+                    {
+                        // One variable receives both classes: it is declared with a type which accepts them
+                        String supertype = commonClassSupertype(classFile, signatureLV, signatureInstruction);
+                        if (supertype != null) {
+                            lv.setSignatureIndex(constants.addConstantUtf8(supertype));
+                        }
+                    }
                     if (signatureInstructionIndex != UNDEFINED_TYPE)
                     {
                         // Modification du type de variable

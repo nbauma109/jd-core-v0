@@ -48,6 +48,8 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker.Met
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker.TypeTypes;
 import org.jd.core.v1.util.StringConstants;
 
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -157,6 +159,8 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
     private String returnSignature;
     /** The values of the returned conditional operator which are cast to the returned type. */
     private final Set<Instruction> uncheckedCastBranches = Collections.newSetFromMap(new IdentityHashMap<>());
+    /** A type variable of a generic signature: the names of the parameters and of the classes do not follow these */
+    private static final Pattern TYPE_VARIABLE_IN_SIGNATURE = Pattern.compile("(?<=[<;:+\\-\\[*])T([^;<>:.]+);");
     /** Set while writing the {@code new} expression of a cast to a type variable, where {@code <>} cannot be inferred. */
     private boolean suppressDiamond;
     /** The field whose initializer is being written, or null outside field initializers. */
@@ -2367,6 +2371,70 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         return false;
     }
 
+    /**
+     * {@code new Builder<>().keyType(type)}: a diamond which receives a call has no target and infers Object, which a
+     * parameter declared {@code DataType<? super K>} then rejects. The class is instantiated raw.
+     */
+    private boolean hasDiamondReceiverRejectingArguments(
+            InvokeNoStaticInstruction call, ConstantCP cmr, ConstantNameAndType cnat)
+    {
+        if (!(call.getObjectref() instanceof InvokeNew creation) || !creation.getArgs().isEmpty()) {
+            return false;
+        }
+        MethodTypes types = typeMaker.makeMethodTypes(constants.getConstantClassName(cmr.getClassIndex()),
+                constants.getConstantUtf8(cnat.getNameIndex()), constants.getConstantUtf8(cnat.getSignatureIndex()));
+        BaseType parameters = types == null ? null : types.getParameterTypes();
+        if (parameters == null) {
+            return false;
+        }
+        String signature = declaredMethodSignature(new MethodReference(
+                constants.getConstantClassName(cmr.getClassIndex()),
+                constants.getConstantUtf8(cnat.getNameIndex()), constants.getConstantUtf8(cnat.getSignatureIndex())));
+        for (Type parameter : parameters) {
+            if (parameter instanceof ObjectType type
+                    && type.getTypeArguments() instanceof WildcardSuperTypeArgument wildcard
+                    && wildcard.type() instanceof GenericType variable
+                    && !isInferredWithoutReceiver(variable.getName(), types.getTypeParameters(), signature)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A variable of the method is inferred from the arguments, which a diamond does not hinder, whereas a raw receiver
+     * would erase the exceptions which the method throws. Not if a bound of the method names a variable of the class,
+     * such as {@code <E extends List<T>>}: the diamond then infers Object for it.
+     */
+    private static boolean isInferredWithoutReceiver(String name, BaseTypeParameter own, String signature)
+    {
+        if (!declares(own, name)) {
+            return false;
+        }
+        if (signature == null) {
+            return true;
+        }
+        Matcher variable = TYPE_VARIABLE_IN_SIGNATURE.matcher(signature.substring(0, signature.indexOf('(')));
+        while (variable.find()) {
+            if (!declares(own, variable.group(1))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean declares(BaseTypeParameter typeParameters, String name)
+    {
+        if (typeParameters != null) {
+            for (TypeParameter typeParameter : typeParameters) {
+                if (typeParameter.getIdentifier().equals(name)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private boolean hasUncheckedDiamondArg(
             InvokeNew invokeNew, String internalClassName, String constructorName, String constructorDescriptor)
     {
@@ -2671,7 +2739,13 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
 
             String streamElementSignature = getStreamElementSignature(insi, cmr, cnat);
             if (streamElementSignature == null) {
-                visit(insi, insi.getObjectref());
+                boolean previousSuppressDiamond = this.suppressDiamond;
+                this.suppressDiamond = hasDiamondReceiverRejectingArguments(insi, cmr, cnat);
+                try {
+                    visit(insi, insi.getObjectref());
+                } finally {
+                    this.suppressDiamond = previousSuppressDiamond;
+                }
             } else {
                 this.printer.print(lineNumber, '(');
                 this.printer.print(lineNumber, '(');
