@@ -51,7 +51,8 @@ public class ReplaceBooleanTernaryVisitor extends AbstractReplaceInstructionVisi
     {
         if (localVariables != null && instruction instanceof TernaryOperator ternary
             && ternary.getValue1() instanceof IConst first && ternary.getValue2() instanceof IConst second
-            && first.getValue() + second.getValue() == 1 && isBooleanAssignment(parentFound))
+            && isBooleanPair(first, second) && (isBooleanAssignment(parentFound)
+                    || isBooleanBranch(parentFound, ternary)))
         {
             if (first.getValue() == 0) {
                 ComparisonInstructionAnalyzer.inverseComparison(ternary.getTest());
@@ -64,6 +65,23 @@ public class ReplaceBooleanTernaryVisitor extends AbstractReplaceInstructionVisi
     @Override
     protected Instruction match(Instruction instruction) {
         return null;
+    }
+
+    private static boolean isBooleanPair(IConst first, IConst second)
+    {
+        return first.getValue() == 0 && second.getValue() == 1
+            || first.getValue() == 1 && second.getValue() == 0;
+    }
+
+    /** A nested 1/0 expression is boolean when the other branch is known to be boolean. */
+    private boolean isBooleanBranch(Instruction parent, TernaryOperator child)
+    {
+        if (parent instanceof TernaryOperator outer) {
+            Instruction other = outer.getValue1() == child ? outer.getValue2()
+                    : outer.getValue2() == child ? outer.getValue1() : null;
+            return other != null && "Z".equals(other.getReturnedSignature(classFile, localVariables));
+        }
+        return false;
     }
 
     private boolean isBooleanAssignment(Instruction parent)
