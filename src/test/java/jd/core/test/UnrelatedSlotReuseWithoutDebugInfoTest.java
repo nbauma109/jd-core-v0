@@ -95,6 +95,49 @@ public class UnrelatedSlotReuseWithoutDebugInfoTest extends AbstractTestCase {
                 new int[] { 2, 1 }, 3, true);
     }
 
+    @Test
+    public void testSlotKeptAsOneVariableOrReusedByRelatedTypes() throws Exception {
+        String source = """
+                import java.util.ArrayList;
+                import java.util.List;
+
+                public class RelatedSlots {
+                    public static String run(List<String> texts, List<Integer> numbers, List<?> anything, boolean flag) {
+                        StringBuilder result = new StringBuilder();
+                        if (flag) {
+                            List<String> first = new ArrayList<>(texts);
+                            result.append(first.size());
+                        } else {
+                            List<Integer> second = new ArrayList<>(numbers);
+                            result.append(second.get(0).intValue());
+                        }
+                        {
+                            List<?> names = anything;
+                            result.append(names.size());
+                        }
+                        {
+                            List<Integer> values = numbers;
+                            result.append(values.size());
+                        }
+                        Object any = texts.get(0);
+                        if (flag) {
+                            any = new int[] { 1 };
+                        }
+                        result.append(any instanceof int[]);
+                        String last = texts.get(0);
+                        if (flag) {
+                            last = null;
+                        }
+                        return result.append(last).toString();
+                    }
+                }
+                """;
+
+        assertSameResult("RelatedSlots", source,
+                new Class<?>[] { java.util.List.class, java.util.List.class, java.util.List.class, boolean.class },
+                java.util.List.of("ab"), java.util.List.of(4), java.util.List.of(), true);
+    }
+
     private void assertSameResult(String name, String source, Class<?>[] types, Object... args) throws Exception {
         Path original = compile(name, source);
         String out = decompile(name, load(original));
