@@ -16,6 +16,7 @@
  */
 package jd.core.process.analyzer.classfile;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.bcel.Const;
 import org.apache.bcel.classfile.ConstantFieldref;
 import org.apache.bcel.classfile.ConstantNameAndType;
@@ -1492,6 +1493,16 @@ public final class LocalVariableAnalyzer
                 boolean reused = incompatible && !shared || covariant && !shared && !LocalSlotUsageUtil.isReadAfter(
                         method.getCode(), method.getCodeExceptions(), lv.getStartPc(), offset, index);
 
+                // Unrelated classes without a name in the debug information: two stores which reach
+                // no common read can be declared as two variables, whatever the class hierarchy is, unless the
+                // earlier value is still read further, such as in another branch
+                reused |= !incompatible && !covariant && lv.getNameIndex() <= 0
+                        && areDistinctClassSignatures(signatureLV, signatureInstruction)
+                        && !LocalSlotUsageUtil.sharesAReadWithVariable(method.getCode(),
+                                method.getCodeExceptions(), lv.getStartPc(), offset, index)
+                        && !LocalSlotUsageUtil.isReadAfter(
+                                method.getCode(), method.getCodeExceptions(), lv.getStartPc(), offset, index);
+
                 if (SignatureUtil.isPrimitiveSignature(signatureLV) || reused)
                 {
                     // Creation de variables
@@ -1544,6 +1555,14 @@ public final class LocalVariableAnalyzer
         }
         // Arrays of primitives are not assignable to arrays of anything else: int[] and String[] are two variables
         return existing.startsWith("[") && (isPrimitiveArray(existing) || isPrimitiveArray(assigned));
+    }
+
+    /** Two different classes or interfaces, ignoring their type arguments. */
+    private static boolean areDistinctClassSignatures(String existing, String assigned)
+    {
+        return existing.startsWith("L") && StringUtils.startsWith(assigned, "L")
+                && !isArraySupertype(existing)
+                && !StringUtils.substringBefore(existing, '<').equals(StringUtils.substringBefore(assigned, '<'));
     }
 
     /** An array of Object, Cloneable or Serializable receiving an array of another type. */

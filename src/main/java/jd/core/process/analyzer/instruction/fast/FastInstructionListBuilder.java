@@ -1829,7 +1829,8 @@ public final class FastInstructionListBuilder {
         hoistDeclarationsSplitBySwitch(list, localVariables);
 
         // Add local variable declarations
-        Set<FastDeclaration> outerDeclarations = addDeclarations(list, localVariables, beforeListOffset, addDeclarations, classFile, method);
+        Set<FastDeclaration> outerDeclarations = addDeclarations(list, localVariables, beforeListOffset, afterListOffset, addDeclarations,
+                classFile, method);
 
         // Remove 'goto' jumping on next instruction
         // A VALIDER A LONG TERME.
@@ -2087,7 +2088,7 @@ public final class FastInstructionListBuilder {
      * on declare les variables en début de bloc.
      */
     private static Set<FastDeclaration> addDeclarations(List<Instruction> list, LocalVariables localVariables,
-            int beforeListOffset, boolean addDeclarations, ClassFile classFile, Method method) {
+            int beforeListOffset, int afterListOffset, boolean addDeclarations, ClassFile classFile, Method method) {
 
         Set<FastDeclaration> outerDeclarations = new HashSet<>();
 
@@ -2116,8 +2117,10 @@ public final class FastInstructionListBuilder {
                 }
                 if (instruction instanceof FastFor ff && ff.getInit() instanceof StoreInstruction si) {
                     LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(si.getIndex(), si.getOffset());
+                    // A variable still used after the list is declared by an enclosing one: the loop only assigns it
                     if (isUndeclared(lv)
-                            && beforeListOffset < lv.getStartPc()) {
+                            && beforeListOffset < lv.getStartPc()
+                            && (afterListOffset == -1 || lv.getStartPc() + lv.getLength() - 1 < afterListOffset)) {
                         if (CheckLocalVariableUsedVisitor.visit(lv, list.subList(i+1, list.size()))) {
                             FastDeclaration fastDeclaration = new FastDeclaration(lv.getStartPc(),
                                     Instruction.UNKNOWN_LINE_NUMBER, lv, null);
