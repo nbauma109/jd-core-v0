@@ -307,14 +307,13 @@ public final class LocalVariableAnalyzer
                 }
             }
 
-            int anonymousClassDepth = 0;
-            ClassFile anonymousClassFile = classFile;
+            // The parameters of a nested class are told apart from those which it captures, as JD-Core V1 does
+            int nestingDepth = 0;
 
-            while (anonymousClassFile != null &&
-                    anonymousClassFile.getInternalAnonymousClassName() != null)
+            for (ClassFile outerClassFile = classFile.getOuterClass(); outerClassFile != null;
+                    outerClassFile = outerClassFile.getOuterClass())
             {
-                anonymousClassDepth++;
-                anonymousClassFile = anonymousClassFile.getOuterClass();
+                nestingDepth++;
             }
 
             final int length = parameterTypes.size();
@@ -344,7 +343,7 @@ public final class LocalVariableAnalyzer
                             variableNameGenerator.generateParameterNameFromSignature(
                                     signature, appearsOnceFlag,
                                     parameterIndex==varargsParameterIndex,
-                                    anonymousClassDepth);
+                                    nestingDepth);
 
                     int nameIndex = constants.addConstantUtf8(name);
                     int signatureIndex = constants.addConstantUtf8(signature);

@@ -52,13 +52,9 @@ public class DefaultVariableNameGenerator implements VariableNameGenerator
     @Override
     public String generateParameterNameFromSignature(
             String signature, boolean appearsOnceFlag,
-            boolean varargsFlag, int anonymousClassDepth)
+            boolean varargsFlag, int nestingDepth)
     {
-        String prefix = switch (anonymousClassDepth) {
-        case 0 -> "param";
-        case 1 -> "paramAnonymous";
-        default -> "paramAnonymous" + anonymousClassDepth;
-        };
+        String prefix = nestingDepth == 0 ? "param" : "param" + nestingDepth;
 
         if (varargsFlag)
         {
