@@ -146,7 +146,7 @@ public final class SignatureWriter
             }
         }
 
-        if ("<init>".equals(method.getName(constants)) && classFile.isRecord()) {
+        if (method.isCompactRecordConstructor()) {
             return;
         }
 

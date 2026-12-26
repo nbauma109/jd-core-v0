@@ -339,8 +339,9 @@ public final class LocalVariableAnalyzer
                     boolean appearsOnceFlag = signatureAppearsOnceInParameters(
                             parameterTypes, firstVisibleParameterCounter,
                             length, signature);
-                    final String name =
-                            variableNameGenerator.generateParameterNameFromSignature(
+                    final String name = method.isCanonicalRecordConstructor()
+                            ? classFile.getRecordComponents()[parameterIndex].name()
+                            : variableNameGenerator.generateParameterNameFromSignature(
                                     signature, appearsOnceFlag,
                                     parameterIndex==varargsParameterIndex,
                                     nestingDepth);

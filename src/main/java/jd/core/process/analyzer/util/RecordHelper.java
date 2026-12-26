@@ -307,6 +307,7 @@ public final class RecordHelper {
                             constantPool,
                             recordFields);
 
+            updated.setCanonicalRecordConstructor(true);
             methods.set(i, updated);
         }
     }
@@ -416,6 +417,11 @@ public final class RecordHelper {
             cursor -= 3;
         }
 
+        // A constructor which also assigns a field elsewhere, before an early return, cannot be compact
+        if (assignsRecordField(effective.subList(0, cursor + 1), ownerClass, constantPool, recordFields)) {
+            return constructor;
+        }
+
         InstructionHandle firstToDelete =
                 effective.get(cursor + 1);
         InstructionHandle lastToDelete =
@@ -434,8 +440,36 @@ public final class RecordHelper {
         methodGen.setInstructionList(editable);
         methodGen.setMaxStack();
         methodGen.setMaxLocals();
+        // MethodGen makes up a local variable table when there is none, naming its entries in its own
+        // constant pool, not in the one of the class
+        if (constructor.getMethod().getLocalVariableTable() == null) {
+            methodGen.removeLocalVariables();
+        }
 
-        return new Method(methodGen.getMethod());
+        Method compactConstructor = new Method(methodGen.getMethod());
+        compactConstructor.setCompactRecordConstructor(true);
+        return compactConstructor;
+    }
+
+    private static boolean assignsRecordField(
+            List<InstructionHandle> handles,
+            ClassFile ownerClass,
+            ConstantPool constantPool,
+            List<Field> recordFields) {
+
+        for (InstructionHandle handle : handles) {
+            if (handle.getInstruction() instanceof PUTFIELD putfield) {
+                ConstantFieldref cfr = constantPool.getConstantFieldref(putfield.getIndex());
+                ConstantNameAndType cnat = constantPool.getConstantNameAndType(cfr.getNameAndTypeIndex());
+                String fieldName = constantPool.getConstantUtf8(cnat.getNameIndex());
+
+                if (cfr.getClassIndex() == ownerClass.getThisClassIndex()
+                        && recordFields.stream().anyMatch(f -> f.getName(constantPool).equals(fieldName))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean canDeleteRange(
