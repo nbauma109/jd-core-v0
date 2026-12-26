@@ -138,6 +138,30 @@ public class UnrelatedSlotReuseWithoutDebugInfoTest extends AbstractTestCase {
                 java.util.List.of("ab"), java.util.List.of(4), java.util.List.of(), true);
     }
 
+    @Test
+    public void testSubclassAssignedInOneBranchWithEarlierValueReadInTheOther() throws Exception {
+        String source = """
+                public class BranchRead {
+                    static class Table extends java.util.ArrayList<String> {
+                        private static final long serialVersionUID = 1L;
+                    }
+
+                    public static int run(boolean flag) {
+                        java.util.ArrayList<String> list = new java.util.ArrayList<>();
+                        list.add("value");
+                        if (flag) {
+                            list = new Table();
+                            return list.size();
+                        } else {
+                            return list.size();
+                        }
+                    }
+                }
+                """;
+
+        assertSameResult("BranchRead", source, new Class<?>[] { boolean.class }, false);
+    }
+
     private void assertSameResult(String name, String source, Class<?>[] types, Object... args) throws Exception {
         Path original = compile(name, source);
         String out = decompile(name, load(original));

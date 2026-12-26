@@ -1494,11 +1494,14 @@ public final class LocalVariableAnalyzer
                         method.getCode(), method.getCodeExceptions(), lv.getStartPc(), offset, index);
 
                 // Unrelated classes without a name in the debug information: two stores which reach
-                // no common read can be declared as two variables, whatever the class hierarchy is
+                // no common read can be declared as two variables, whatever the class hierarchy is, unless the
+                // earlier value is still read further, such as in another branch
                 reused |= !incompatible && !covariant && lv.getNameIndex() <= 0
                         && areDistinctClassSignatures(signatureLV, signatureInstruction)
                         && !LocalSlotUsageUtil.sharesAReadWithVariable(method.getCode(),
-                                method.getCodeExceptions(), lv.getStartPc(), offset, index);
+                                method.getCodeExceptions(), lv.getStartPc(), offset, index)
+                        && !LocalSlotUsageUtil.isReadAfter(
+                                method.getCode(), method.getCodeExceptions(), lv.getStartPc(), offset, index);
 
                 if (SignatureUtil.isPrimitiveSignature(signatureLV) || reused)
                 {
