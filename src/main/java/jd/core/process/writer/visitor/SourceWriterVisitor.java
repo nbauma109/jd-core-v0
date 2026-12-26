@@ -159,10 +159,9 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
     private String returnSignature;
     /** The values of the returned conditional operator which are cast to the returned type. */
     private final Set<Instruction> uncheckedCastBranches = Collections.newSetFromMap(new IdentityHashMap<>());
-    /** Set while writing the {@code new} expression of a cast to a type variable, where {@code <>} cannot be inferred. */
     /** A type variable of a generic signature: the names of the parameters and of the classes do not follow these */
     private static final Pattern TYPE_VARIABLE_IN_SIGNATURE = Pattern.compile("(?<=[<;:+\\-\\[*])T([^;<>:.]+);");
-
+    /** Set while writing the {@code new} expression of a cast to a type variable, where {@code <>} cannot be inferred. */
     private boolean suppressDiamond;
     /** The field whose initializer is being written, or null outside field initializers. */
     private ClassFile currentFieldClassFile;
