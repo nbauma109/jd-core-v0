@@ -23,7 +23,7 @@ public class StringSwitchSlots
     case "a": 
       i = 1;
     }
-    Integer str = Integer.valueOf(paramInt); return i + str.intValue();
+    Integer localInteger = Integer.valueOf(paramInt); return i + localInteger.intValue();
   }
   
   int reassigned(int paramInt)

@@ -1539,6 +1539,16 @@ public final class LocalVariableAnalyzer
                 boolean reused = incompatible && !shared || covariant && !shared && !LocalSlotUsageUtil.isReadAfter(
                         method.getCode(), method.getCodeExceptions(), lv.getStartPc(), offset, index);
 
+                // Unrelated classes without a name in the debug information: two stores which reach
+                // no common read can be declared as two variables, whatever the class hierarchy is, unless the
+                // earlier value is still read further, such as in another branch
+                reused |= !incompatible && !covariant && lv.getNameIndex() <= 0
+                        && areDistinctClassSignatures(signatureLV, signatureInstruction)
+                        && !LocalSlotUsageUtil.sharesAReadWithVariable(method.getCode(),
+                                method.getCodeExceptions(), lv.getStartPc(), offset, index)
+                        && !LocalSlotUsageUtil.isReadAfter(
+                                method.getCode(), method.getCodeExceptions(), lv.getStartPc(), offset, index);
+
                 if (SignatureUtil.isPrimitiveSignature(signatureLV) || reused)
                 {
                     // Creation de variables
