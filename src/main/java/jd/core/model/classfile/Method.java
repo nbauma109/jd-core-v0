@@ -52,6 +52,8 @@ public class Method extends Base implements SignatureInfo
     private final FieldOrMethod fieldOrMethod;
     private final BitSet capturedParameterSlots = new BitSet();
     private boolean containsError;
+    private boolean canonicalRecordConstructor;
+    private boolean compactRecordConstructor;
     private int enclosingInstanceParameterIndex = -1;
     private int[] exceptionIndexes; // NO_UCD (use final)
     private byte[] code; // NO_UCD (use final)
@@ -75,6 +77,24 @@ public class Method extends Base implements SignatureInfo
      * classes anonymes.
      */
     private int superConstructorParameterCount;
+
+    /** Whether the parameters of this constructor are the components of its record. */
+    public boolean isCanonicalRecordConstructor() {
+        return canonicalRecordConstructor;
+    }
+
+    public void setCanonicalRecordConstructor(boolean canonicalRecordConstructor) {
+        this.canonicalRecordConstructor = canonicalRecordConstructor;
+    }
+
+    /** Whether this canonical constructor is written without a parameter list and field assignments. */
+    public boolean isCompactRecordConstructor() {
+        return compactRecordConstructor;
+    }
+
+    public void setCompactRecordConstructor(boolean compactRecordConstructor) {
+        this.compactRecordConstructor = compactRecordConstructor;
+    }
 
     public int getEnclosingInstanceParameterIndex() {
         return enclosingInstanceParameterIndex;
