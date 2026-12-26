@@ -2116,8 +2116,10 @@ public final class FastInstructionListBuilder {
                 }
                 if (instruction instanceof FastFor ff && ff.getInit() instanceof StoreInstruction si) {
                     LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(si.getIndex(), si.getOffset());
+                    // A variable which lives after the list is declared by an enclosing one
                     if (isUndeclared(lv)
-                            && beforeListOffset < lv.getStartPc()) {
+                            && beforeListOffset < lv.getStartPc()
+                            && (beforeListOffset == -1 || lv.getStartPc() + lv.getLength() - 1 <= lastOffset)) {
                         if (CheckLocalVariableUsedVisitor.visit(lv, list.subList(i+1, list.size()))) {
                             FastDeclaration fastDeclaration = new FastDeclaration(lv.getStartPc(),
                                     Instruction.UNKNOWN_LINE_NUMBER, lv, null);
