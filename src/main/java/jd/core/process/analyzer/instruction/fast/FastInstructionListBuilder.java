@@ -2120,7 +2120,8 @@ public final class FastInstructionListBuilder {
                     // A variable still used after the list is declared by an enclosing one: the loop only assigns it
                     if (isUndeclared(lv)
                             && beforeListOffset < lv.getStartPc()
-                            && (afterListOffset == -1 || lv.getStartPc() + lv.getLength() - 1 < afterListOffset)) {
+                            && (afterListOffset == -1 || lv.getStartPc() + lv.getLength() - 1 < afterListOffset)
+                            && !isStoredAfterTheLoop(method.getCode(), lv, ff)) {
                         if (CheckLocalVariableUsedVisitor.visit(lv, list.subList(i+1, list.size()))) {
                             FastDeclaration fastDeclaration = new FastDeclaration(lv.getStartPc(),
                                     Instruction.UNKNOWN_LINE_NUMBER, lv, null);
@@ -2385,6 +2386,21 @@ public final class FastInstructionListBuilder {
         } else {
             outerDeclarations.add(fastDeclaration);
         }
+    }
+
+    /**
+     * Loops in the two branches of an 'if', for instance, may share a variable: a declaration written by the first one
+     * would be out of the scope of the second one, so an enclosing list declares it.
+     */
+    private static boolean isStoredAfterTheLoop(byte[] code, LocalVariable lv, FastFor loop) {
+        // The loop ends with its update, its test or its body, whichever the compiler writes last
+        int end = Stream.concat(Stream.of(loop, loop.getInc()), loop.getInstructions().stream())
+                .filter(Objects::nonNull)
+                .mapToInt(Instruction::getOffset)
+                .max()
+                .orElse(loop.getOffset());
+        int after = findFirstStoreOffsetAtOrAfter(code, offsetOfFollowingInstruction(code, end), lv.getIndex());
+        return after != -1 && after < lv.getStartPc() + lv.getLength();
     }
 
     private static boolean isUndeclared(LocalVariable lv) {
@@ -3265,17 +3281,20 @@ public final class FastInstructionListBuilder {
             if (storeIndexAt(code, off) == varIndex) {
                 return off;
             }
-            int next = jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil.nextInstructionOffset(code, off);
-            // For a wide instruction, the offset of its last byte is returned
-            if ((code[off] & 0xFF) == Const.WIDE) {
-                next++;
-            }
+            int next = offsetOfFollowingInstruction(code, off);
             if (next <= off) {
                 break;
             }
             off = next;
         }
         return -1;
+    }
+
+    private static int offsetOfFollowingInstruction(byte[] code, int off)
+    {
+        int next = ByteCodeUtil.nextInstructionOffset(code, off);
+        // For a wide instruction, the offset of its last byte is returned
+        return (code[off] & 0xFF) == Const.WIDE ? next + 1 : next;
     }
 
     private static int storeIndexAt(byte[] code, int off)

@@ -3,12 +3,12 @@ package jd.core.test;
 import org.apache.commons.io.IOUtils;
 import org.junit.Test;
 
+import jd.core.model.reference.ReferenceMap;
+
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-
-import jd.core.model.reference.ReferenceMap;
+import static org.junit.Assert.assertTrue;
 
 public class NameClashTest extends AbstractTestCase {
 
@@ -19,8 +19,11 @@ public class NameClashTest extends AbstractTestCase {
     }
 
     @Test
-    public void testContainsSimpleNameReturnsFalse() throws Exception {
+    public void removedReferenceCanBeAddedAgain() {
         ReferenceMap map = new ReferenceMap();
-        assertNull(map.getSimpleNameClashWith(""));
+        map.add("a/Type");
+        map.remove("a/Type");
+        map.add("a/Type");
+        assertTrue(map.contains("a/Type"));
     }
 }

@@ -34,7 +34,7 @@ public class ReferenceMap
     private final Set<String> permittedSimpleNames;
     private final Set<String> promotedLocalTypeNames;
     /** Member types sharing their simple name with another one: none of them can be imported. */
-    private final Set<String> clashingMemberTypes;
+    private final Set<String> clashingTypes;
 
     public ReferenceMap()
     {
@@ -44,7 +44,7 @@ public class ReferenceMap
         this.typeParameterNames = new HashSet<>();
         this.permittedSimpleNames = new HashSet<>();
         this.promotedLocalTypeNames = new HashSet<>();
-        this.clashingMemberTypes = new HashSet<>();
+        this.clashingTypes = new HashSet<>();
     }
 
     public void addJavaLangReference(String internalName) {
@@ -90,49 +90,29 @@ public class ReferenceMap
         }
         else
         {
-            if (this.clashingMemberTypes.contains(internalName)) {
+            if (this.clashingTypes.contains(internalName)) {
                 return;
             }
 
             Reference ref = this.references.get(internalName);
 
             if (ref == null) {
-                int lastIndexOfSlash = internalName.lastIndexOf(StringConstants.INTERNAL_PACKAGE_SEPARATOR);
-                int lastIndexOfDollar = internalName.lastIndexOf('$');
-                if (clashesWithImportedMemberType(internalName, lastIndexOfDollar)) {
-                    return;
-                }
-                this.references.put(internalName, new Reference(internalName));
-                if (lastIndexOfDollar != -1) {
-                    this.simpleNameToInternalName.put(internalName.substring(lastIndexOfDollar + 1), internalName);
+                String simpleName = internalName.substring(1 + Math.max(
+                    internalName.lastIndexOf(StringConstants.INTERNAL_PACKAGE_SEPARATOR),
+                    internalName.lastIndexOf(StringConstants.INTERNAL_INNER_SEPARATOR)));
+                String other = this.simpleNameToInternalName.putIfAbsent(simpleName, internalName);
+                if (other == null || other.equals(internalName)) {
+                    this.references.put(internalName, new Reference(internalName));
                 } else {
-                    this.simpleNameToInternalName.put(internalName.substring(lastIndexOfSlash + 1), internalName);
+                    // 'a.Type' and 'b.Type': the simple name cannot be imported twice, so none of them is imported
+                    this.references.remove(other);
+                    this.clashingTypes.add(other);
+                    this.clashingTypes.add(internalName);
                 }
             } else {
                 ref.incCounter();
             }
         }
-    }
-
-    /**
-     * 'a.A.Builder' and 'b.B.Builder': the simple name cannot be imported twice, so none of them is imported.
-     *
-     * @return true if the member type clashes with an imported one, which is then removed
-     */
-    private boolean clashesWithImportedMemberType(String internalName, int lastIndexOfDollar)
-    {
-        if (lastIndexOfDollar == -1) {
-            return false;
-        }
-        String imported = this.simpleNameToInternalName.get(internalName.substring(lastIndexOfDollar + 1));
-        if (imported == null || imported.equals(internalName) || imported.indexOf('$') == -1
-                || !this.references.containsKey(imported)) {
-            return false;
-        }
-        this.references.remove(imported);
-        this.clashingMemberTypes.add(imported);
-        this.clashingMemberTypes.add(internalName);
-        return true;
     }
 
     public Reference remove(String internalName)
@@ -153,24 +133,5 @@ public class ReferenceMap
     public boolean contains(String internalName)
     {
         return this.references.containsKey(internalName);
-    }
-
-    public String getSimpleNameClashWith(String internalName)
-    {
-        int lastIndexOfDollar = internalName.lastIndexOf(StringConstants.INTERNAL_INNER_SEPARATOR);
-        if (lastIndexOfDollar != -1) {
-            String importedInternalName = simpleNameToInternalName.get(internalName.substring(lastIndexOfDollar + 1));
-            if (importedInternalName != null && !internalName.equals(importedInternalName)) {
-                return importedInternalName;
-            }
-        }
-        int lastIndexOfSlash = internalName.lastIndexOf(StringConstants.INTERNAL_PACKAGE_SEPARATOR);
-        if (lastIndexOfSlash != -1) {
-            String importedInternalName = simpleNameToInternalName.get(internalName.substring(lastIndexOfSlash + 1));
-            if (importedInternalName != null && !internalName.equals(importedInternalName)) {
-                return importedInternalName;
-            }
-        }
-        return null;
     }
 }
