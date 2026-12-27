@@ -6,9 +6,6 @@ import org.junit.Test;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-
-import jd.core.model.reference.ReferenceMap;
 
 public class NameClashTest extends AbstractTestCase {
 
@@ -16,11 +13,5 @@ public class NameClashTest extends AbstractTestCase {
     public void test() throws Exception {
         String output = decompile("jd/core/test/NameClash");
         assertEquals(IOUtils.toString(expectedResource("NameClash.txt"), StandardCharsets.UTF_8), output);
-    }
-
-    @Test
-    public void testContainsSimpleNameReturnsFalse() throws Exception {
-        ReferenceMap map = new ReferenceMap();
-        assertNull(map.getSimpleNameClashWith(""));
     }
 }

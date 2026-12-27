@@ -2117,6 +2117,11 @@ public final class FastInstructionListBuilder {
                 }
                 if (instruction instanceof FastFor ff && ff.getInit() instanceof StoreInstruction si) {
                     LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(si.getIndex(), si.getOffset());
+                    if (isDeclaredBySiblingLoopOnly(lv, si)
+                            && !CheckLocalVariableUsedVisitor.visit(lv, list.subList(i+1, list.size()))) {
+                        ff.setInit(new FastDeclaration(si.getOffset(), si.getLineNumber(), lv, si));
+                        updateNewAndInitArrayInstruction(classFile, si, lv);
+                    }
                     // A variable still used after the list is declared by an enclosing one: the loop only assigns it
                     if (isUndeclared(lv)
                             && beforeListOffset < lv.getStartPc()
@@ -2159,6 +2164,7 @@ public final class FastInstructionListBuilder {
                             for (IndexInstruction ii = firstInit; ii != null; ii = (IndexInstruction) ii.getNext()) {
                                 lv = localVariables.getLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
                                 lv.setDeclarationFlag(DECLARED);
+                                lv.setDeclaredByLoop();
                             }
                             updateNewAndInitArrayInstruction(classFile, firstInit, lv);
                         }
@@ -2385,6 +2391,14 @@ public final class FastInstructionListBuilder {
         } else {
             outerDeclarations.add(fastDeclaration);
         }
+    }
+
+    /**
+     * Two loops which follow one another, in the two branches of an 'if' for instance, may share a variable: the
+     * declaration written by the first one is out of the scope of the second one.
+     */
+    private static boolean isDeclaredBySiblingLoopOnly(LocalVariable lv, StoreInstruction si) {
+        return lv != null && lv.isDeclaredByLoop() && si.getNext() == null;
     }
 
     private static boolean isUndeclared(LocalVariable lv) {

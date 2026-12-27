@@ -186,12 +186,7 @@ public final class SignatureAnalyzer
                         internalName.substring(0, packageSeparator);
                     if (!StringConstants.INTERNAL_JAVA_LANG_PACKAGE_NAME.equals(internalPackageName))
                     {
-                        String importedInternalName = referenceMap.getSimpleNameClashWith(internalName);
-                        if (importedInternalName == null) {
-                            referenceMap.add(internalName);
-                        } else {
-                            referenceMap.remove(importedInternalName);
-                        }
+                        referenceMap.add(internalName);
                     } else {
                         referenceMap.addJavaLangReference(internalName);
                     }
