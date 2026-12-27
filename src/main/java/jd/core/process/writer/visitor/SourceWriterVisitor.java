@@ -2682,12 +2682,12 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             int lineNumber = MinLineNumberVisitor.visit(value);
             this.printer.addNewLinesAndPrefix(lineNumber);
             SignatureWriter.writeSignature(this.loader, this.printer, this.referenceMap, this.classFile, signature);
-            String name = "discardedValue" + pop.getOffset();
-            while (isDiscardedNameUsed(name)) {
-                name += "$";
+            StringBuilder name = new StringBuilder("discardedValue").append(pop.getOffset());
+            while (isDiscardedNameUsed(name.toString())) {
+                name.append('$');
             }
             this.printer.print(lineNumber, ' ');
-            this.printer.print(lineNumber, name);
+            this.printer.print(lineNumber, name.toString());
             this.printer.print(lineNumber, " = ");
         }
         return visit(value);

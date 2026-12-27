@@ -272,7 +272,7 @@ public final class DotClass118BReconstructor
     }
 
     /** Array construction for a later argument may precede the instruction consuming the class literal. */
-    private static void visitConsumer(List<Instruction> list, int index, ReplaceDupLoadVisitor visitor)
+    static void visitConsumer(List<Instruction> list, int index, ReplaceDupLoadVisitor visitor)
     {
         while (index < list.size()) {
             Instruction instruction = list.get(index++);
