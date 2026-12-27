@@ -2117,15 +2117,11 @@ public final class FastInstructionListBuilder {
                 }
                 if (instruction instanceof FastFor ff && ff.getInit() instanceof StoreInstruction si) {
                     LocalVariable lv = localVariables.getLocalVariableWithIndexAndOffset(si.getIndex(), si.getOffset());
-                    if (isDeclaredBySiblingLoopOnly(lv, si)
-                            && !CheckLocalVariableUsedVisitor.visit(lv, list.subList(i+1, list.size()))) {
-                        ff.setInit(new FastDeclaration(si.getOffset(), si.getLineNumber(), lv, si));
-                        updateNewAndInitArrayInstruction(classFile, si, lv);
-                    }
                     // A variable still used after the list is declared by an enclosing one: the loop only assigns it
                     if (isUndeclared(lv)
                             && beforeListOffset < lv.getStartPc()
-                            && (afterListOffset == -1 || lv.getStartPc() + lv.getLength() - 1 < afterListOffset)) {
+                            && (afterListOffset == -1 || lv.getStartPc() + lv.getLength() - 1 < afterListOffset)
+                            && !isStoredOutsideOfTheLoop(method.getCode(), lv, si, ff)) {
                         if (CheckLocalVariableUsedVisitor.visit(lv, list.subList(i+1, list.size()))) {
                             FastDeclaration fastDeclaration = new FastDeclaration(lv.getStartPc(),
                                     Instruction.UNKNOWN_LINE_NUMBER, lv, null);
@@ -2164,7 +2160,6 @@ public final class FastInstructionListBuilder {
                             for (IndexInstruction ii = firstInit; ii != null; ii = (IndexInstruction) ii.getNext()) {
                                 lv = localVariables.getLocalVariableWithIndexAndOffset(ii.getIndex(), ii.getOffset());
                                 lv.setDeclarationFlag(DECLARED);
-                                lv.setDeclaredByLoop();
                             }
                             updateNewAndInitArrayInstruction(classFile, firstInit, lv);
                         }
@@ -2394,11 +2389,14 @@ public final class FastInstructionListBuilder {
     }
 
     /**
-     * Two loops which follow one another, in the two branches of an 'if' for instance, may share a variable: the
-     * declaration written by the first one is out of the scope of the second one.
+     * Loops in the two branches of an 'if', for instance, may share a variable: a declaration written by one of them
+     * would be out of the scope of the other one, so an enclosing list declares it.
      */
-    private static boolean isDeclaredBySiblingLoopOnly(LocalVariable lv, StoreInstruction si) {
-        return lv != null && lv.isDeclaredByLoop() && si.getNext() == null;
+    private static boolean isStoredOutsideOfTheLoop(byte[] code, LocalVariable lv, StoreInstruction init, FastFor loop) {
+        int before = findFirstStoreOffsetAtOrAfter(code, lv.getStartPc(), lv.getIndex());
+        int after = findFirstStoreOffsetAtOrAfter(code, loop.getOffset(), lv.getIndex());
+        return before != -1 && before < init.getOffset()
+                || after != -1 && after < lv.getStartPc() + lv.getLength();
     }
 
     private static boolean isUndeclared(LocalVariable lv) {

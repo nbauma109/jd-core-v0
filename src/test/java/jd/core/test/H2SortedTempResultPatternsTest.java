@@ -85,6 +85,54 @@ public class H2SortedTempResultPatternsTest extends AbstractTestCase {
                 """));
     }
 
+    @Test
+    public void counterReadAfterTheSiblingLoopIsDeclared() throws Exception {
+        recompile("p/Main",
+            source("p/Main.java", """
+                package p;
+                public class Main {
+                    int total;
+                    public void index(int[] values, boolean flag, int length) {
+                        if (flag) {
+                            for (int i = 0; i < length; i++) {
+                                this.total += values[i];
+                            }
+                        } else {
+                            int i;
+                            for (i = 0; i < values.length; i++) {
+                                this.total -= values[i];
+                            }
+                            this.total *= i;
+                        }
+                        this.total++;
+                    }
+                }
+                """));
+    }
+
+    @Test
+    public void siblingLoopWithTwoVariablesDeclaresThem() throws Exception {
+        recompile("p/Main",
+            source("p/Main.java", """
+                package p;
+                public class Main {
+                    int total;
+                    public void index(int[] values, boolean flag, int length) {
+                        if (flag) {
+                            for (int i = 0; i < length; i++) {
+                                this.total += values[i];
+                            }
+                        } else {
+                            for (int i = 0, step = length; i < values.length; i += step) {
+                                this.total -= values[i];
+                            }
+                        }
+                        this.total++;
+                    }
+                }
+                """));
+    }
+
     private record Source(String name, String code) {
     }
 

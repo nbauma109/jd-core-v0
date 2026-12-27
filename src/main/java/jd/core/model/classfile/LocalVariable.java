@@ -39,7 +39,6 @@ public class LocalVariable
     private boolean declarationFlag;
 
     private boolean finalFlag;
-    private boolean declaredByLoop;
 
     private boolean toBeRemoved;
 
@@ -259,15 +258,6 @@ public class LocalVariable
 
     public void setDeclarationFlag(boolean declarationFlag) {
         this.declarationFlag = declarationFlag;
-    }
-
-    /** Whether the variable is declared in the initialization of a 'for' loop, which is its whole scope. */
-    public boolean isDeclaredByLoop() {
-        return declaredByLoop;
-    }
-
-    public void setDeclaredByLoop() {
-        this.declaredByLoop = true;
     }
 
     public boolean hasFinalFlag() {
