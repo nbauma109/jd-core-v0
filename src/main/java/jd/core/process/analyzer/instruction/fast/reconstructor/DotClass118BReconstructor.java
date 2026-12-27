@@ -30,6 +30,7 @@ import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
 import jd.core.model.classfile.Field;
 import jd.core.model.instruction.bytecode.ByteCodeConstants;
+import jd.core.model.instruction.bytecode.instruction.ArrayStoreInstruction;
 import jd.core.model.instruction.bytecode.instruction.AssignmentInstruction;
 import jd.core.model.instruction.bytecode.instruction.DupStore;
 import jd.core.model.instruction.bytecode.instruction.GetStatic;
@@ -244,7 +245,7 @@ public final class DotClass118BReconstructor
             // Remplacement de l'instruction GetStatic par l'instruction Ldc
             ReplaceDupLoadVisitor visitor = new ReplaceDupLoadVisitor(ds, ldc);
 
-            visitor.visit(list.get(i+4));
+            visitConsumer(list, i + 4, visitor);
 
             if (visitor.getParentFound() != null) {
                 // Retrait de l'instruction FastTry
@@ -255,21 +256,30 @@ public final class DotClass118BReconstructor
                 list.remove(i+1);
                 // Retrait de l'instruction DupStore
                 list.remove(i);
+                markSyntheticField(classFile, cnatField.getNameIndex());
             }
+        }
+    }
 
-            // Recherche de l'attribut statique et ajout de l'attribut SYNTHETIC
-            Field[] fields = classFile.getFields();
-            int j = fields.length;
+    private static void markSyntheticField(ClassFile classFile, int nameIndex)
+    {
+        for (Field field : classFile.getFields()) {
+            if (field.getNameIndex() == nameIndex) {
+                field.setAccessFlags(field.getAccessFlags() | Const.ACC_SYNTHETIC);
+                return;
+            }
+        }
+    }
 
-            while (j-- > 0)
-            {
-                Field field = fields[j];
-
-                if (field.getNameIndex() == cnatField.getNameIndex())
-                {
-                    field.setAccessFlags(field.getAccessFlags() | Const.ACC_SYNTHETIC);
-                    break;
-                }
+    /** Array construction for a later argument may precede the instruction consuming the class literal. */
+    private static void visitConsumer(List<Instruction> list, int index, ReplaceDupLoadVisitor visitor)
+    {
+        while (index < list.size()) {
+            Instruction instruction = list.get(index++);
+            visitor.visit(instruction);
+            if (visitor.getParentFound() != null
+                    || !(instruction instanceof DupStore || instruction instanceof ArrayStoreInstruction)) {
+                return;
             }
         }
     }

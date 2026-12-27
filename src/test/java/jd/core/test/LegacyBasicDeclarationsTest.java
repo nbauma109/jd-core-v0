@@ -20,7 +20,7 @@ import jd.core.preferences.Preferences;
 import jd.core.printer.PrinterImpl;
 import jd.core.process.DecompilerImpl;
 
-/** Covers JDK 1.3.1 declarations, including class literals, chained assignments and array initializers. */
+/** Covers legacy declarations, including discarded values, class literals and array initializers. */
 public class LegacyBasicDeclarationsTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
@@ -37,9 +37,24 @@ public class LegacyBasicDeclarationsTest {
         assertRecompiles("/basic-declarations-jdk1.3.1.jar", "declarations(int i, long long12)");
     }
 
+    @Test
+    public void harmonyFixture() throws Exception {
+        // From nbauma109/jd-core@e2e4ce4, src/test/resources/zip/data-java-harmony-jdk-r533500.zip.
+        for (boolean realign : new boolean[] {false, true}) {
+            String output = assertRecompiles("/basic-declarations-harmony.jar", "declarations(int i)", realign);
+            assertTrue(output, output.contains("doSomething(String.class, new String[]"));
+            assertTrue(output, output.contains("= String.class;"));
+            assertTrue(output, output.contains("= 50 / (25 + (i = 789));"));
+        }
+    }
+
     private void assertRecompiles(String resource, String signature) throws Exception {
+        assertRecompiles(resource, signature, true);
+    }
+
+    private String assertRecompiles(String resource, String signature, boolean realign) throws Exception {
         Preferences preferences = new Preferences();
-        preferences.setRealignmentLineNumber(true);
+        preferences.setRealignmentLineNumber(realign);
         preferences.setShowLineNumbers(false);
         preferences.setWriteMetaData(false);
         String output;
@@ -54,5 +69,6 @@ public class LegacyBasicDeclarationsTest {
         Files.writeString(file, output, StandardCharsets.UTF_8);
         assertEquals(output, 0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
                 "--release", "8", "-proc:none", "-d", dir.toString(), file.toString()));
+        return output;
     }
 }

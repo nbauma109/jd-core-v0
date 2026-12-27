@@ -739,7 +739,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             }
             break;
         case Const.POP:
-            lineNumber = writeDiscardedValue(((Pop)instruction).getObjectref());
+            lineNumber = writeDiscardedValue((Pop)instruction);
             break;
         case Const.PUTFIELD:
             {
@@ -2641,8 +2641,12 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
      * A cast is not a statement: a discarded signature-polymorphic result is boxed, which keeps the cast giving the
      * return type of the call site.
      */
-    private int writeDiscardedValue(Instruction value)
+    private int writeDiscardedValue(Pop pop)
     {
+        Instruction value = pop.getObjectref();
+        if (requiresDiscardedDeclaration(value)) {
+            return writeDiscardedDeclaration(pop, value);
+        }
         String castSignature = null;
         if (value instanceof InvokeNoStaticInstruction insi) {
             ConstantCP cmr = this.constants.getConstantMethodref(insi.getIndex());
@@ -2658,6 +2662,34 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         int lineNumber = visit(value);
         this.printer.print(lineNumber, ')');
         return lineNumber;
+    }
+
+    /** A discarded arithmetic expression, literal or array creation is not a Java statement expression. */
+    private static boolean requiresDiscardedDeclaration(Instruction value)
+    {
+        return switch (value.getOpcode()) {
+            case ByteCodeConstants.BINARYOP, Const.LDC, Const.LDC2_W, Const.NEWARRAY, Const.ANEWARRAY,
+                    Const.MULTIANEWARRAY, ByteCodeConstants.INITARRAY, ByteCodeConstants.NEWANDINITARRAY -> true;
+            default -> false;
+        };
+    }
+
+    private int writeDiscardedDeclaration(Pop pop, Instruction value)
+    {
+        String signature = returnedSignatureOf(value);
+        if (signature != null && this.firstOffset <= this.previousOffset && this.previousOffset + 1 <= this.lastOffset) {
+            int lineNumber = MinLineNumberVisitor.visit(value);
+            this.printer.addNewLinesAndPrefix(lineNumber);
+            SignatureWriter.writeSignature(this.loader, this.printer, this.referenceMap, this.classFile, signature);
+            String name = "discardedValue" + pop.getOffset();
+            while (isNameOfALocalVariable(name)) {
+                name += "$";
+            }
+            this.printer.print(lineNumber, ' ');
+            this.printer.print(lineNumber, name);
+            this.printer.print(lineNumber, " = ");
+        }
+        return visit(value);
     }
 
     private int writeInvokeNoStaticInstruction(InvokeNoStaticInstruction insi)
