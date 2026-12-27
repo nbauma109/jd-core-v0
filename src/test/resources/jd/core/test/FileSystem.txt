@@ -204,7 +204,7 @@
 /*     */ 
 /*     */ 
 /*     */ 
-/*     */     abstract int getLength(CharSequence paramCharSequence, Charset paramCharset);
+/*     */     abstract int getLength(CharSequence param1CharSequence, Charset param1Charset);
 /*     */     
 /*     */ 
 /*     */ 
@@ -225,7 +225,7 @@
 /*     */ 
 /*     */ 
 /*     */ 
-/*     */     abstract CharSequence truncate(CharSequence paramCharSequence, int paramInt, Charset paramCharset);
+/*     */     abstract CharSequence truncate(CharSequence param1CharSequence, int param1Int, Charset param1Charset);
 /*     */   }
 /*     */   
 /*     */ 

@@ -22,7 +22,7 @@ public interface VariableNameGenerator
 
     String generateParameterNameFromSignature(
             String signature, boolean appearsOnceFlag,
-            boolean varargsFlag, int anonymousClassDepth);
+            boolean varargsFlag, int nestingDepth);
 
     String generateLocalVariableNameFromSignature(
             String signature, boolean appearsOnce);
