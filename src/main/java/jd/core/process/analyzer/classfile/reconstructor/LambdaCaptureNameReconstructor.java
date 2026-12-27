@@ -81,25 +81,29 @@ public final class LambdaCaptureNameReconstructor {
         occupied.addAll(names(constants, variables));
         for (int i = 0; i < variables.size(); i++) {
             LocalVariable variable = variables.getLocalVariableAt(i);
-            if (variable.getNameIndex() <= 0) {
+            if (variable.getNameIndex() <= 0 || captured.contains(variable)) {
                 continue;
             }
             String name = variable.getName(constants);
-            if (captured.contains(variable) || "this".equals(name) || !enclosingNames.contains(name)) {
-                continue;
+            if (!"this".equals(name) && enclosingNames.contains(name)) {
+                renameShadowingVariables(constants, lambda, captured, variables, occupied, i, name);
             }
-            String replacement = unusedName(name, occupied);
-            occupied.add(replacement);
-            int replacementIndex = constants.addConstantUtf8(replacement);
-            // Preserve a name shared by disjoint ranges of the same logical variable.
-            for (int j = i; j < variables.size(); j++) {
-                LocalVariable other = variables.getLocalVariableAt(j);
-                if (!captured.contains(other) && other.getNameIndex() > 0 && name.equals(other.getName(constants))) {
-                    other.setNameIndex(replacementIndex);
-                }
-            }
-            lambda.renameParameter(name, replacement);
         }
+    }
+
+    private static void renameShadowingVariables(ConstantPool constants, LambdaInstruction lambda,
+            Set<LocalVariable> captured, LocalVariables variables, Set<String> occupied, int i, String name) {
+        String replacement = unusedName(name, occupied);
+        occupied.add(replacement);
+        int replacementIndex = constants.addConstantUtf8(replacement);
+        // Preserve a name shared by disjoint ranges of the same logical variable.
+        for (int j = i; j < variables.size(); j++) {
+            LocalVariable other = variables.getLocalVariableAt(j);
+            if (!captured.contains(other) && other.getNameIndex() > 0 && name.equals(other.getName(constants))) {
+                other.setNameIndex(replacementIndex);
+            }
+        }
+        lambda.renameParameter(name, replacement);
     }
 
     /** Gives the name to the parameter, and another one to the variables of the lambda which have it. */
