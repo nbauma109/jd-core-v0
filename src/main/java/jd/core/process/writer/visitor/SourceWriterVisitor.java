@@ -23,6 +23,7 @@ import org.apache.bcel.classfile.ConstantCP;
 import org.apache.bcel.classfile.ConstantClass;
 import org.apache.bcel.classfile.ConstantFieldref;
 import org.apache.bcel.classfile.ConstantNameAndType;
+import org.apache.bcel.classfile.ConstantUtf8;
 import org.apache.bcel.classfile.Signature;
 import org.jd.core.v1.api.loader.Loader;
 import org.jd.core.v1.model.javasyntax.type.AbstractTypeArgumentVisitor;
@@ -739,7 +740,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             }
             break;
         case Const.POP:
-            lineNumber = writeDiscardedValue(((Pop)instruction).getObjectref());
+            lineNumber = writeDiscardedValue((Pop)instruction);
             break;
         case Const.PUTFIELD:
             {
@@ -2641,8 +2642,12 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
      * A cast is not a statement: a discarded signature-polymorphic result is boxed, which keeps the cast giving the
      * return type of the call site.
      */
-    private int writeDiscardedValue(Instruction value)
+    private int writeDiscardedValue(Pop pop)
     {
+        Instruction value = pop.getObjectref();
+        if (requiresDiscardedDeclaration(value)) {
+            return writeDiscardedDeclaration(pop, value);
+        }
         String castSignature = null;
         if (value instanceof InvokeNoStaticInstruction insi) {
             ConstantCP cmr = this.constants.getConstantMethodref(insi.getIndex());
@@ -2658,6 +2663,41 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         int lineNumber = visit(value);
         this.printer.print(lineNumber, ')');
         return lineNumber;
+    }
+
+    /** A discarded arithmetic expression, literal or array creation is not a Java statement expression. */
+    private static boolean requiresDiscardedDeclaration(Instruction value)
+    {
+        return switch (value.getOpcode()) {
+            case ByteCodeConstants.BINARYOP, Const.LDC, Const.LDC2_W, Const.NEWARRAY, Const.ANEWARRAY,
+                    Const.MULTIANEWARRAY, ByteCodeConstants.INITARRAY, ByteCodeConstants.NEWANDINITARRAY -> true;
+            default -> false;
+        };
+    }
+
+    private int writeDiscardedDeclaration(Pop pop, Instruction value)
+    {
+        String signature = returnedSignatureOf(value);
+        if (signature != null && this.firstOffset <= this.previousOffset && this.previousOffset + 1 <= this.lastOffset) {
+            int lineNumber = MinLineNumberVisitor.visit(value);
+            this.printer.addNewLinesAndPrefix(lineNumber);
+            SignatureWriter.writeSignature(this.loader, this.printer, this.referenceMap, this.classFile, signature);
+            StringBuilder name = new StringBuilder("discardedValue").append(pop.getOffset());
+            while (isDiscardedNameUsed(name.toString())) {
+                name.append('$');
+            }
+            this.printer.print(lineNumber, ' ');
+            this.printer.print(lineNumber, name.toString());
+            this.printer.print(lineNumber, " = ");
+        }
+        return visit(value);
+    }
+
+    /** Local names and any referenced field names are present in the constant pool. */
+    private boolean isDiscardedNameUsed(String name)
+    {
+        return IntStream.range(1, this.constants.size())
+                .anyMatch(i -> this.constants.get(i) instanceof ConstantUtf8 utf8 && name.equals(utf8.getBytes()));
     }
 
     private int writeInvokeNoStaticInstruction(InvokeNoStaticInstruction insi)
