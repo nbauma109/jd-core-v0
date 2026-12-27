@@ -23,6 +23,7 @@ import org.apache.bcel.classfile.ConstantCP;
 import org.apache.bcel.classfile.ConstantClass;
 import org.apache.bcel.classfile.ConstantFieldref;
 import org.apache.bcel.classfile.ConstantNameAndType;
+import org.apache.bcel.classfile.ConstantUtf8;
 import org.apache.bcel.classfile.Signature;
 import org.jd.core.v1.api.loader.Loader;
 import org.jd.core.v1.model.javasyntax.type.AbstractTypeArgumentVisitor;
@@ -2682,7 +2683,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             this.printer.addNewLinesAndPrefix(lineNumber);
             SignatureWriter.writeSignature(this.loader, this.printer, this.referenceMap, this.classFile, signature);
             String name = "discardedValue" + pop.getOffset();
-            while (isNameOfALocalVariable(name)) {
+            while (isDiscardedNameUsed(name)) {
                 name += "$";
             }
             this.printer.print(lineNumber, ' ');
@@ -2690,6 +2691,13 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
             this.printer.print(lineNumber, " = ");
         }
         return visit(value);
+    }
+
+    /** Local names and any referenced field names are present in the constant pool. */
+    private boolean isDiscardedNameUsed(String name)
+    {
+        return IntStream.range(1, this.constants.size())
+                .anyMatch(i -> this.constants.get(i) instanceof ConstantUtf8 utf8 && name.equals(utf8.getBytes()));
     }
 
     private int writeInvokeNoStaticInstruction(InvokeNoStaticInstruction insi)
