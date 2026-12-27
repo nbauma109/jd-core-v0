@@ -19,6 +19,7 @@ package jd.core.process.analyzer.instruction.bytecode;
 import org.apache.bcel.Const;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -87,65 +88,80 @@ public final class ComparisonInstructionAnalyzer
      * tests for the false body. Recover the decision tree before the ordinary backwards aggregation
      * mistakes an inner goto for the end of the outer conditional.
      */
-    private static void aggregateNestedTernaryConditions(List<Instruction> list)
+    static void aggregateNestedTernaryConditions(List<Instruction> list)
     {
-        for (int start = 0; start < list.size(); start++) {
+        int start = 0;
+        while (start < list.size()) {
             if (!(list.get(start) instanceof ConditionalBranchInstruction)) {
-                continue;
+                start++;
+            } else {
+                int end = conditionEnd(list, start);
+                start = aggregateNestedCondition(list, start, end) ? start + 1 : end;
             }
-            int end = start;
-            int gotos = 0;
-            while (end < list.size() && (list.get(end) instanceof ConditionalBranchInstruction || list.get(end) instanceof Goto)) {
-                if (list.get(end) instanceof Goto) {
-                    gotos++;
-                }
-                end++;
-            }
-            if (gotos >= 2 && end < list.size() && list.get(end - 1) instanceof ConditionalBranchInstruction last
-                    && last.getJumpOffset() > list.get(end).getOffset()) {
-                int trueTarget = ((Goto) list.subList(start, end).stream().filter(Goto.class::isInstance)
-                        .findFirst().orElseThrow()).getJumpOffset();
-                int falseTarget = last.getJumpOffset();
-                if (trueTarget > last.getOffset() && trueTarget <= list.get(end).getOffset()
-                        && !hasIncomingBranch(list, start, end)) {
-                    List<Instruction> invertedTests = new ArrayList<>();
-                    Instruction expression = nestedTernary(list, start, end, end, trueTarget, falseTarget, invertedTests, 0);
-                    if (expression instanceof TernaryOperator) {
-                        invertedTests.forEach(ComparisonInstructionAnalyzer::inverseComparison);
-                        list.subList(start, end).clear();
-                        list.add(start, new ComplexConditionalBranchInstruction(ByteCodeConstants.COMPLEXIF,
-                                last.getOffset(), expression.getLineNumber(), ByteCodeConstants.CMP_NONE,
-                                new ArrayList<>(List.of(expression)), last.getBranch()));
-                        continue;
-                    }
-                }
-            }
-            start = end - 1;
         }
+    }
+
+    private static int conditionEnd(List<Instruction> list, int start)
+    {
+        int end = start;
+        while (end < list.size() && (list.get(end) instanceof ConditionalBranchInstruction || list.get(end) instanceof Goto)) {
+            end++;
+        }
+        return end;
+    }
+
+    private static boolean aggregateNestedCondition(List<Instruction> list, int start, int end)
+    {
+        if (end == list.size() || !(list.get(end - 1) instanceof ConditionalBranchInstruction last)
+                || last.getJumpOffset() <= list.get(end).getOffset()) {
+            return false;
+        }
+        List<Goto> gotos = list.subList(start, end).stream().filter(Goto.class::isInstance).map(Goto.class::cast).toList();
+        if (gotos.size() < 2) {
+            return false;
+        }
+        int trueTarget = gotos.get(0).getJumpOffset();
+        if (trueTarget <= last.getOffset() || trueTarget > list.get(end).getOffset() || hasIncomingBranch(list, start, end)) {
+            return false;
+        }
+        NestedCondition condition = new NestedCondition(list, end, trueTarget, last.getJumpOffset(), new ArrayList<>());
+        Instruction expression = condition.parse(start, end, 0);
+        if (!(expression instanceof TernaryOperator)) {
+            return false;
+        }
+        condition.invertedTests().forEach(ComparisonInstructionAnalyzer::inverseComparison);
+        list.subList(start, end).clear();
+        list.add(start, new ComplexConditionalBranchInstruction(ByteCodeConstants.COMPLEXIF,
+                last.getOffset(), expression.getLineNumber(), ByteCodeConstants.CMP_NONE,
+                new ArrayList<>(List.of(expression)), last.getBranch()));
+        return true;
     }
 
     private static boolean hasIncomingBranch(List<Instruction> list, int start, int end)
     {
         int first = list.get(start).getOffset();
         int last = list.get(end - 1).getOffset();
-        for (int i = 0; i < list.size(); i++) {
-            if (i >= start && i < end) {
-                continue;
-            }
-            Instruction instruction = list.get(i);
-            if (instruction instanceof BranchInstruction branch && entersCondition(branch.getJumpOffset(), first, last)) {
+        for (Instruction instruction : list.subList(0, start)) {
+            if (entersCondition(instruction, first, last)) {
                 return true;
             }
-            if (instruction instanceof Switch sw) {
-                if (entersCondition(sw.getOffset() + sw.getDefaultOffset(), first, last)) {
-                    return true;
-                }
-                for (int offset : sw.getOffsets()) {
-                    if (entersCondition(sw.getOffset() + offset, first, last)) {
-                        return true;
-                    }
-                }
+        }
+        for (Instruction instruction : list.subList(end, list.size())) {
+            if (entersCondition(instruction, first, last)) {
+                return true;
             }
+        }
+        return false;
+    }
+
+    private static boolean entersCondition(Instruction instruction, int first, int last)
+    {
+        if (instruction instanceof BranchInstruction branch) {
+            return entersCondition(branch.getJumpOffset(), first, last);
+        }
+        if (instruction instanceof Switch sw) {
+            return entersCondition(sw.getOffset() + sw.getDefaultOffset(), first, last)
+                    || Arrays.stream(sw.getOffsets()).anyMatch(offset -> entersCondition(sw.getOffset() + offset, first, last));
         }
         return false;
     }
@@ -155,38 +171,48 @@ public final class ComparisonInstructionAnalyzer
         return target > first && target <= last;
     }
 
-    private static Instruction nestedTernary(List<Instruction> list, int start, int end, int outerEnd,
-            int trueTarget, int falseTarget, List<Instruction> invertedTests, int depth)
+    private record NestedCondition(List<Instruction> list, int outerEnd, int trueTarget, int falseTarget,
+            List<Instruction> invertedTests)
     {
-        if (depth >= 64 || !(list.get(start) instanceof ConditionalBranchInstruction test)) {
-            return null;
-        }
-        int target = test.getJumpOffset();
-        if (target == falseTarget) {
-            // Every non-final leaf must explicitly skip the subsequent conditions on its true path.
-            if (end == start + 2 && list.get(start + 1) instanceof Goto jump && jump.getJumpOffset() == trueTarget
-                    || end == outerEnd && end == start + 1) {
-                return test;
+        Instruction parse(int start, int end, int depth)
+        {
+            if (depth >= 64 || !(list.get(start) instanceof ConditionalBranchInstruction test)) {
+                return null;
             }
-            return null;
+            int target = test.getJumpOffset();
+            if (target == falseTarget) {
+                return isLeaf(start, end) ? test : null;
+            }
+            if (target <= test.getOffset()) {
+                return null;
+            }
+            int split = splitAt(start + 1, end, target);
+            if (split <= start + 1 || split >= end) {
+                return null;
+            }
+            Instruction left = parse(start + 1, split, depth + 1);
+            Instruction right = parse(split, end, depth + 1);
+            if (left == null || right == null) {
+                return null;
+            }
+            invertedTests.add(test);
+            return new TernaryOperator(ByteCodeConstants.TERNARYOP, right.getOffset(), test.getLineNumber(), test, left, right);
         }
-        if (target <= test.getOffset()) {
-            return null;
+
+        private int splitAt(int index, int end, int target)
+        {
+            while (index < end && list.get(index).getOffset() < target) {
+                index++;
+            }
+            return index;
         }
-        int split = start + 1;
-        while (split < end && list.get(split).getOffset() < target) {
-            split++;
+
+        private boolean isLeaf(int start, int end)
+        {
+            // Every non-final leaf must explicitly skip the subsequent conditions on its true path.
+            return end == start + 2 && list.get(start + 1) instanceof Goto jump && jump.getJumpOffset() == trueTarget
+                    || end == outerEnd && end == start + 1;
         }
-        if (split <= start + 1 || split >= end) {
-            return null;
-        }
-        Instruction left = nestedTernary(list, start + 1, split, outerEnd, trueTarget, falseTarget, invertedTests, depth + 1);
-        Instruction right = nestedTernary(list, split, end, outerEnd, trueTarget, falseTarget, invertedTests, depth + 1);
-        if (left == null || right == null) {
-            return null;
-        }
-        invertedTests.add(test);
-        return new TernaryOperator(ByteCodeConstants.TERNARYOP, right.getOffset(), test.getLineNumber(), test, left, right);
     }
 
     /*
