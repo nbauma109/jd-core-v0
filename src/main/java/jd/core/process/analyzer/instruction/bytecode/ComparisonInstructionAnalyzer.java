@@ -19,6 +19,7 @@ package jd.core.process.analyzer.instruction.bytecode;
 import org.apache.bcel.Const;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -29,6 +30,7 @@ import jd.core.model.instruction.bytecode.instruction.ConditionalBranchInstructi
 import jd.core.model.instruction.bytecode.instruction.Goto;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.TernaryOperator;
+import jd.core.model.instruction.bytecode.instruction.Switch;
 import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
 
 /**
@@ -46,6 +48,7 @@ public final class ComparisonInstructionAnalyzer
      */
     public static void aggregate(List<Instruction> list)
     {
+        aggregateNestedTernaryConditions(list);
         int afterOffest = -1;
         int index = list.size();
 
@@ -77,6 +80,138 @@ public final class ComparisonInstructionAnalyzer
             }
 
             afterOffest = instruction.getOffset();
+        }
+    }
+
+    /**
+     * A nested conditional used as a test can have several gotos to the true body, while every leaf
+     * tests for the false body. Recover the decision tree before the ordinary backwards aggregation
+     * mistakes an inner goto for the end of the outer conditional.
+     */
+    static void aggregateNestedTernaryConditions(List<Instruction> list)
+    {
+        int start = 0;
+        while (start < list.size()) {
+            if (!(list.get(start) instanceof ConditionalBranchInstruction)) {
+                start++;
+            } else {
+                int end = conditionEnd(list, start);
+                start = aggregateNestedCondition(list, start, end) ? start + 1 : end;
+            }
+        }
+    }
+
+    private static int conditionEnd(List<Instruction> list, int start)
+    {
+        int end = start;
+        while (end < list.size() && (list.get(end) instanceof ConditionalBranchInstruction || list.get(end) instanceof Goto)) {
+            end++;
+        }
+        return end;
+    }
+
+    private static boolean aggregateNestedCondition(List<Instruction> list, int start, int end)
+    {
+        if (end == list.size() || !(list.get(end - 1) instanceof ConditionalBranchInstruction last)
+                || last.getJumpOffset() <= list.get(end).getOffset()) {
+            return false;
+        }
+        List<Goto> gotos = list.subList(start, end).stream().filter(Goto.class::isInstance).map(Goto.class::cast).toList();
+        if (gotos.size() < 2) {
+            return false;
+        }
+        int trueTarget = gotos.get(0).getJumpOffset();
+        if (trueTarget <= last.getOffset() || trueTarget > list.get(end).getOffset() || hasIncomingBranch(list, start, end)) {
+            return false;
+        }
+        NestedCondition condition = new NestedCondition(list, end, trueTarget, last.getJumpOffset(), new ArrayList<>());
+        Instruction expression = condition.parse(start, end, 0);
+        if (!(expression instanceof TernaryOperator)) {
+            return false;
+        }
+        condition.invertedTests().forEach(ComparisonInstructionAnalyzer::inverseComparison);
+        list.subList(start, end).clear();
+        list.add(start, new ComplexConditionalBranchInstruction(ByteCodeConstants.COMPLEXIF,
+                last.getOffset(), expression.getLineNumber(), ByteCodeConstants.CMP_NONE,
+                new ArrayList<>(List.of(expression)), last.getBranch()));
+        return true;
+    }
+
+    private static boolean hasIncomingBranch(List<Instruction> list, int start, int end)
+    {
+        int first = list.get(start).getOffset();
+        int last = list.get(end - 1).getOffset();
+        for (Instruction instruction : list.subList(0, start)) {
+            if (entersCondition(instruction, first, last)) {
+                return true;
+            }
+        }
+        for (Instruction instruction : list.subList(end, list.size())) {
+            if (entersCondition(instruction, first, last)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean entersCondition(Instruction instruction, int first, int last)
+    {
+        if (instruction instanceof BranchInstruction branch) {
+            return entersCondition(branch.getJumpOffset(), first, last);
+        }
+        if (instruction instanceof Switch sw) {
+            return entersCondition(sw.getOffset() + sw.getDefaultOffset(), first, last)
+                    || Arrays.stream(sw.getOffsets()).anyMatch(offset -> entersCondition(sw.getOffset() + offset, first, last));
+        }
+        return false;
+    }
+
+    private static boolean entersCondition(int target, int first, int last)
+    {
+        return target > first && target <= last;
+    }
+
+    private record NestedCondition(List<Instruction> list, int outerEnd, int trueTarget, int falseTarget,
+            List<Instruction> invertedTests)
+    {
+        Instruction parse(int start, int end, int depth)
+        {
+            if (depth >= 64 || !(list.get(start) instanceof ConditionalBranchInstruction test)) {
+                return null;
+            }
+            int target = test.getJumpOffset();
+            if (target == falseTarget) {
+                return isLeaf(start, end) ? test : null;
+            }
+            if (target <= test.getOffset()) {
+                return null;
+            }
+            int split = splitAt(start + 1, end, target);
+            if (split <= start + 1 || split >= end) {
+                return null;
+            }
+            Instruction left = parse(start + 1, split, depth + 1);
+            Instruction right = parse(split, end, depth + 1);
+            if (left == null || right == null) {
+                return null;
+            }
+            invertedTests.add(test);
+            return new TernaryOperator(ByteCodeConstants.TERNARYOP, right.getOffset(), test.getLineNumber(), test, left, right);
+        }
+
+        private int splitAt(int index, int end, int target)
+        {
+            while (index < end && list.get(index).getOffset() < target) {
+                index++;
+            }
+            return index;
+        }
+
+        private boolean isLeaf(int start, int end)
+        {
+            // Every non-final leaf must explicitly skip the subsequent conditions on its true path.
+            return end == start + 2 && list.get(start + 1) instanceof Goto jump && jump.getJumpOffset() == trueTarget
+                    || end == outerEnd && end == start + 1;
         }
     }
 
