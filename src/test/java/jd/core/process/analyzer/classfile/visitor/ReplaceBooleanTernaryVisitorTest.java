@@ -40,7 +40,7 @@ public class ReplaceBooleanTernaryVisitorTest {
     }
 
     @Test
-    public void stillFoldsAssignmentToBooleanLocal() throws Exception {
+    public void stillFoldsAssignmentToBooleanLocal() {
         ClassFile classFile = ClassFileDeserializer.deserialize(new ClassPathLoader(),
                 "jd/core/process/analyzer/classfile/visitor/ReplaceBooleanTernaryVisitorTest");
         var constants = classFile.getConstantPool();
