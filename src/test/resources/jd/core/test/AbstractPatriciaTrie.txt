@@ -75,7 +75,7 @@
 /*      */     
 /*      */ 
 /*      */ 
-/*      */     protected abstract SortedMap<K, V> createRangeMap(K paramK1, boolean paramBoolean1, K paramK2, boolean paramBoolean2);
+/*      */     protected abstract SortedMap<K, V> createRangeMap(K param1K1, boolean param1Boolean1, K param1K2, boolean param1Boolean2);
 /*      */     
 /*      */ 
 /*      */ 
