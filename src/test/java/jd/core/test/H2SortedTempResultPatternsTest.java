@@ -133,6 +133,29 @@ public class H2SortedTempResultPatternsTest extends AbstractTestCase {
                 """));
     }
 
+    @Test
+    public void siblingLoopsWithAWideUpdateDeclareTheirVariable() throws Exception {
+        recompile("p/Main",
+            source("p/Main.java", """
+                package p;
+                public class Main {
+                    int total;
+                    public void index(int[] values, boolean flag, int length) {
+                        if (flag) {
+                            for (int i = 0; i < length; i += 1000) {
+                                this.total += values[i];
+                            }
+                        } else {
+                            for (int i = 0; i < values.length; i += 1000) {
+                                this.total -= values[i];
+                            }
+                        }
+                        this.total++;
+                    }
+                }
+                """));
+    }
+
     private record Source(String name, String code) {
     }
 
