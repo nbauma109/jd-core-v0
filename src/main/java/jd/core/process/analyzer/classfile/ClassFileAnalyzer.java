@@ -790,6 +790,7 @@ public final class ClassFileAnalyzer
             {
                 assert ExceptionUtil.printStackTrace(e);
                 method.setContainsError(true);
+                LocalVariableAnalyzer.nameParameters(classFile, method, variableNameGenerator);
             }
         }
 

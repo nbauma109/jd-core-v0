@@ -117,46 +117,8 @@ public final class LocalVariableAnalyzer
 
         if (localVariables == null)
         {
-            // Ajout d'entrées dans le tableau pour les parametres
-            localVariables = new LocalVariables();
-            method.setLocalVariables(localVariables);
-
-            // Add this
-            if (!method.isStatic())
-            {
-                int nameIndex = constants.addConstantUtf8(
-                        StringConstants.THIS_LOCAL_VARIABLE_NAME);
-                int signatureIndex =
-                        constants.addConstantUtf8(classFile.getInternalClassName());
-                LocalVariable lv =
-                        new LocalVariable(0, codeLength, nameIndex, signatureIndex, 0);
-                localVariables.add(lv);
-            }
-
-            if (method.getNameIndex() == constants.getInstanceConstructorIndex() &&
-                    classFile.isAInnerClass() &&
-                    !classFile.isStatic())
-            {
-                // Add outer this
-                int nameIndex = constants.addConstantUtf8(
-                        StringConstants.OUTER_THIS_LOCAL_VARIABLE_NAME);
-                String internalClassName = classFile.getInternalClassName();
-                int lastInnerClassSeparatorIndex =
-                        internalClassName.lastIndexOf(StringConstants.INTERNAL_INNER_SEPARATOR);
-
-                String internalOuterClassName =
-                        internalClassName.substring(0, lastInnerClassSeparatorIndex) + ';';
-
-                int signatureIndex = constants.addConstantUtf8(internalOuterClassName);
-                LocalVariable lv =
-                        new LocalVariable(0, codeLength, nameIndex, signatureIndex, 1);
-                localVariables.add(lv);
-            }
-
-            // Add Parameters
-            analyzeMethodParameter(
-                    classFile, constants, method, localVariables,
-                    variableNameGenerator, codeLength);
+            localVariables = addParameters(
+                    classFile, method, variableNameGenerator, codeLength);
 
             localVariables.setIndexOfFirstLocalVariable(localVariables.size());
 
@@ -236,6 +198,71 @@ public final class LocalVariableAnalyzer
                 constants, localVariables, variableNameGenerator);
     }
 
+    /**
+     * Names the parameters of a method whose analysis failed before it could, the same way as in the other methods.
+     */
+    public static void nameParameters(
+            ClassFile classFile, Method method,
+            VariableNameGenerator variableNameGenerator)
+    {
+        if (method.getLocalVariables() == null)
+        {
+            variableNameGenerator.clearLocalNames();
+            addParameters(classFile, method, variableNameGenerator,
+                    ArrayUtils.getLength(method.getCode()));
+        }
+    }
+
+    private static LocalVariables addParameters(
+            ClassFile classFile, Method method,
+            VariableNameGenerator variableNameGenerator, int codeLength)
+    {
+        ConstantPool constants = classFile.getConstantPool();
+
+        // Ajout d'entrées dans le tableau pour les parametres
+        LocalVariables localVariables = new LocalVariables();
+        method.setLocalVariables(localVariables);
+
+        // Add this
+        if (!method.isStatic())
+        {
+            int nameIndex = constants.addConstantUtf8(
+                    StringConstants.THIS_LOCAL_VARIABLE_NAME);
+            int signatureIndex =
+                    constants.addConstantUtf8(classFile.getInternalClassName());
+            LocalVariable lv =
+                    new LocalVariable(0, codeLength, nameIndex, signatureIndex, 0);
+            localVariables.add(lv);
+        }
+
+        if (method.getNameIndex() == constants.getInstanceConstructorIndex() &&
+                classFile.isAInnerClass() &&
+                !classFile.isStatic())
+        {
+            // Add outer this
+            int nameIndex = constants.addConstantUtf8(
+                    StringConstants.OUTER_THIS_LOCAL_VARIABLE_NAME);
+            String internalClassName = classFile.getInternalClassName();
+            int lastInnerClassSeparatorIndex =
+                    internalClassName.lastIndexOf(StringConstants.INTERNAL_INNER_SEPARATOR);
+
+            String internalOuterClassName =
+                    internalClassName.substring(0, lastInnerClassSeparatorIndex) + ';';
+
+            int signatureIndex = constants.addConstantUtf8(internalOuterClassName);
+            LocalVariable lv =
+                    new LocalVariable(0, codeLength, nameIndex, signatureIndex, 1);
+            localVariables.add(lv);
+        }
+
+        // Add Parameters
+        analyzeMethodParameter(
+                classFile, constants, method, localVariables,
+                variableNameGenerator, codeLength);
+
+        return localVariables;
+    }
+
     private static void analyzeMethodParameter(
             ClassFile classFile, ConstantPool constants,
             Method method, LocalVariables localVariables,
@@ -280,14 +307,13 @@ public final class LocalVariableAnalyzer
                 }
             }
 
-            int anonymousClassDepth = 0;
-            ClassFile anonymousClassFile = classFile;
+            // The parameters of a nested class are told apart from those which it captures, as JD-Core V1 does
+            int nestingDepth = 0;
 
-            while (anonymousClassFile != null &&
-                    anonymousClassFile.getInternalAnonymousClassName() != null)
+            for (ClassFile outerClassFile = classFile.getOuterClass(); outerClassFile != null;
+                    outerClassFile = outerClassFile.getOuterClass())
             {
-                anonymousClassDepth++;
-                anonymousClassFile = anonymousClassFile.getOuterClass();
+                nestingDepth++;
             }
 
             final int length = parameterTypes.size();
@@ -318,7 +344,7 @@ public final class LocalVariableAnalyzer
                             : variableNameGenerator.generateParameterNameFromSignature(
                                     signature, appearsOnceFlag,
                                     parameterIndex==varargsParameterIndex,
-                                    anonymousClassDepth);
+                                    nestingDepth);
 
                     int nameIndex = constants.addConstantUtf8(name);
                     int signatureIndex = constants.addConstantUtf8(signature);
