@@ -562,6 +562,24 @@ public class SyntheticReconstructionTest {
         assertRoundTrip(original, 17, "8");
     }
 
+    @Test
+    public void nestedLambdaDoesNotShadowUncapturedEnclosingParameter() throws Exception {
+        Path original = compile("""
+                import java.util.List;
+                import java.util.Map;
+                import java.util.function.Predicate;
+                public class SyntheticOuter {
+                    static List<String> cached(Map<String, List<String>> cache, List<String> all, String code) {
+                        return cache.computeIfAbsent(code, key -> filter(all, value -> key.equals(value)));
+                    }
+                    static List<String> filter(List<String> list, Predicate<String> predicate) {
+                        return list.stream().filter(predicate).toList();
+                    }
+                }
+                """, "17", "-g:none");
+        compile(decompile(original), "17");
+    }
+
     private static void assertRoundTrip(String source, int expected) throws Exception {
         assertRoundTrip(source, expected, "8");
     }
@@ -613,6 +631,10 @@ public class SyntheticReconstructionTest {
     }
 
     private static Path compile(String source, String release) throws IOException {
+        return compile(source, release, "-g");
+    }
+
+    private static Path compile(String source, String release, String debug) throws IOException {
         Path directory = Files.createTempDirectory(Path.of("target"), "synthetic-outer-");
         var compiler = ToolProvider.getSystemJavaCompiler();
         var diagnostics = new DiagnosticCollector<JavaFileObject>();
@@ -625,7 +647,7 @@ public class SyntheticReconstructionTest {
         };
         try (var manager = compiler.getStandardFileManager(diagnostics, null, null)) {
             boolean compiled = compiler.getTask(null, manager, diagnostics,
-                    List.of("--release", release, "-g", "-proc:none", "-d", directory.toString()),
+                    List.of("--release", release, debug, "-proc:none", "-d", directory.toString()),
                     null, List.of(file)).call();
             assertTrue(source + "\n" + diagnostics.getDiagnostics(), compiled);
         }
