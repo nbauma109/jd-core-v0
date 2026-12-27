@@ -2121,7 +2121,7 @@ public final class FastInstructionListBuilder {
                     if (isUndeclared(lv)
                             && beforeListOffset < lv.getStartPc()
                             && (afterListOffset == -1 || lv.getStartPc() + lv.getLength() - 1 < afterListOffset)
-                            && !isStoredOutsideOfTheLoop(localVariables, method.getCode(), lv, si, ff)) {
+                            && !isStoredAfterTheLoop(method.getCode(), lv, ff)) {
                         if (CheckLocalVariableUsedVisitor.visit(lv, list.subList(i+1, list.size()))) {
                             FastDeclaration fastDeclaration = new FastDeclaration(lv.getStartPc(),
                                     Instruction.UNKNOWN_LINE_NUMBER, lv, null);
@@ -2389,30 +2389,18 @@ public final class FastInstructionListBuilder {
     }
 
     /**
-     * Loops in the two branches of an 'if', for instance, may share a variable: a declaration written by one of them
-     * would be out of the scope of the other one, so an enclosing list declares it.
+     * Loops in the two branches of an 'if', for instance, may share a variable: a declaration written by the first one
+     * would be out of the scope of the second one, so an enclosing list declares it.
      */
-    private static boolean isStoredOutsideOfTheLoop(LocalVariables localVariables, byte[] code, LocalVariable lv,
-            StoreInstruction init, FastFor loop) {
-        int before = findFirstStoreOffsetAtOrAfter(code, lv.getStartPc(), lv.getIndex());
-        if (before != -1 && before < init.getOffset()
-                && localVariables.getLocalVariableWithIndexAndOffset(lv.getIndex(), before) == lv) {
-            return true;
-        }
-        // The loop ends with its update or its test, whichever the compiler writes last
-        int end = loop.getOffset();
-        if (loop.getInc() != null) {
-            end = Math.max(end, loop.getInc().getOffset());
-        }
-        if (!loop.getInstructions().isEmpty()) {
-            end = Math.max(end, loop.getInstructions().get(loop.getInstructions().size() - 1).getOffset());
-        }
-        int after = findFirstStoreOffsetAtOrAfter(code, end, lv.getIndex());
-        if (after == end) {
-            after = findFirstStoreOffsetAtOrAfter(code, ByteCodeUtil.nextInstructionOffset(code, end), lv.getIndex());
-        }
-        return after != -1 && after < lv.getStartPc() + lv.getLength()
-                && localVariables.getLocalVariableWithIndexAndOffset(lv.getIndex(), after) == lv;
+    private static boolean isStoredAfterTheLoop(byte[] code, LocalVariable lv, FastFor loop) {
+        // The loop ends with its update, its test or its body, whichever the compiler writes last
+        int end = Stream.concat(Stream.of(loop, loop.getInc()), loop.getInstructions().stream())
+                .filter(Objects::nonNull)
+                .mapToInt(Instruction::getOffset)
+                .max()
+                .orElse(loop.getOffset());
+        int after = findFirstStoreOffsetAtOrAfter(code, ByteCodeUtil.nextInstructionOffset(code, end), lv.getIndex());
+        return after != -1 && after < lv.getStartPc() + lv.getLength();
     }
 
     private static boolean isUndeclared(LocalVariable lv) {
