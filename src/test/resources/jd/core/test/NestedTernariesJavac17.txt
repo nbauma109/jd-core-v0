@@ -79,7 +79,7 @@
 /*     */   }
 /*     */   
 /*     */   static boolean bools(int k, boolean b) {
-/*  82 */     boolean r = k == 0 ? b : k == 1 ? !b ? true : false : k > 2 ? true : false;
+/*  82 */     boolean r = k == 0 ? b : k == 1 ? !b : k > 2;
 /*  83 */     return r;
 /*     */   }
 /*     */   
@@ -111,7 +111,7 @@
 /*     */   }
 /*     */   
 /*     */   static boolean boolMix(int k, boolean b) {
-/* 114 */     boolean r = k == 0 ? b : k == 1 ? true : false;
+/* 114 */     boolean r = k == 0 ? b : k == 1;
 /* 115 */     return r;
 /*     */   }
 /*     */   
@@ -121,6 +121,6 @@
 /*     */   }
 /*     */   
 /*     */   static boolean boolMix3(int k, boolean b) {
-/* 124 */     return k == 0 ? true : k > 2 && b ? true : false;
+/* 124 */     return k == 0 ? true : k > 2 && b;
 /*     */   }
 /*     */ }
