@@ -79,7 +79,13 @@ public class CommonsCollections4DecompilationTest extends AbstractTestCase {
         assertTrue(permutationIterator, permutationIterator.contains("this.keys[i] <= largestKey"));
 
         String abstractMultiValuedMap = decompile("org/apache/commons/collections4/multimap/AbstractMultiValuedMap", loader);
-        assertTrue(abstractMultiValuedMap, abstractMultiValuedMap.contains("java.util.Map.Entry"));
+        // 'MultiSet.Entry' is referenced too: 'Entry' alone would be ambiguous
+        assertTrue(abstractMultiValuedMap, abstractMultiValuedMap.contains("extends AbstractSet<Map.Entry<K, Collection<V>>>"));
+        java.nio.file.Path source = tmp.newFolder().toPath().resolve("AbstractMultiValuedMap.java");
+        java.nio.file.Files.writeString(source, abstractMultiValuedMap);
+        assertEquals(abstractMultiValuedMap, 0, javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                "-proc:none", "-classpath", System.getProperty("java.class.path"),
+                "-d", source.getParent().toString(), source.toString()));
         assertTrue(abstractMultiValuedMap, abstractMultiValuedMap.contains("(T[])CollectionUtils.EMPTY_COLLECTION.toArray(a)"));
         assertTrue(abstractMultiValuedMap, abstractMultiValuedMap.contains("(Iterable<V>)"));
 
