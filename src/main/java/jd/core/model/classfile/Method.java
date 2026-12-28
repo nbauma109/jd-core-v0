@@ -155,15 +155,14 @@ public class Method extends Base implements SignatureInfo
             LocalVariableTable alvt = ac.getLocalVariableTable();
             if (alvt != null && alvt.getLocalVariableTable().length > 0)
             {
-                LocalVariableTypeTable alvtt = (LocalVariableTypeTable) Stream.of(ac.getAttributes())
-                        .filter(LocalVariableTypeTable.class::isInstance).findAny().orElse(null);
-                LocalVariable[] localVariableTypeTable = Optional.ofNullable(alvtt)
-                        .map(LocalVariableTypeTable::getLocalVariableTypeTable).orElse(null);
+                LocalVariableTypeTable alvtt = ac.getLocalVariableTypeTable();
+                LocalVariable[] localVariableTypeTable =
+                        alvtt == null ? new LocalVariable[0] : alvtt.getLocalVariableTypeTable();
                 this.localVariables = new LocalVariables(
                     Stream.of(alvt.getLocalVariableTable())
                         .map(jd.core.model.classfile.LocalVariable::new)
                         .toArray(jd.core.model.classfile.LocalVariable[]::new),
-                    Optional.ofNullable(localVariableTypeTable).map(Stream::of).orElseGet(Stream::empty)
+                    Stream.of(localVariableTypeTable)
                         .map(jd.core.model.classfile.LocalVariable::new)
                         .toArray(jd.core.model.classfile.LocalVariable[]::new));
             }
