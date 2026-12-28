@@ -19,6 +19,11 @@ package jd.core.process.analyzer.instruction.bytecode;
 import org.apache.bcel.Const;
 import org.apache.bcel.classfile.CodeException;
 import org.apache.bcel.classfile.LineNumber;
+import org.apache.bcel.generic.BranchInstruction;
+import org.apache.bcel.generic.InstructionHandle;
+import org.apache.bcel.generic.InstructionList;
+import org.apache.bcel.generic.JsrInstruction;
+import org.apache.bcel.generic.Select;
 import org.apache.commons.lang3.ArrayUtils;
 
 import java.util.ArrayDeque;
@@ -37,7 +42,6 @@ import jd.core.model.instruction.bytecode.instruction.ReturnAddressLoad;
 import jd.core.process.analyzer.instruction.bytecode.factory.InstructionFactory;
 import jd.core.process.analyzer.instruction.bytecode.factory.InstructionFactoryConstants;
 import jd.core.process.analyzer.instruction.bytecode.factory.UnexpectedOpcodeException;
-import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
 import jd.core.util.IntSet;
 import jd.core.util.SignatureUtil;
 
@@ -77,7 +81,7 @@ public final class InstructionListBuilder
                 IntSet offsetSet = new IntSet();
 
                 // Population des deux tableaux dans la même passe.
-                populateJumpsArrayAndSubProcOffsets(code, length, jumps, offsetSet);
+                populateJumpsArrayAndSubProcOffsets(code, jumps, offsetSet);
 
                 // Initialisation de variables additionnelles pour le traitement
                 // des sous procedures.
@@ -291,89 +295,16 @@ public final class InstructionListBuilder
         return previous == Const.GOTO || previous == Const.RETURN;
     }
 
+    /** Marks the targets of the conditional and unconditional jumps, and collects those of the subroutine calls. */
     private static void populateJumpsArrayAndSubProcOffsets(
-            byte[] code, int length, boolean[] jumps, IntSet offsetSet)
+            byte[] code, boolean[] jumps, IntSet offsetSet)
     {
-        for (int offset=0; offset<length; ++offset)
+        for (InstructionHandle handle : new InstructionList(code))
         {
-            int jumpOffset;
-            int opcode = code[offset] & 255;
-
-            switch (Const.getNoOfOperands(opcode))
-            {
-            case 0:
-                break;
-            case 2:
-                switch (opcode)
-                {
-                case Const.IFEQ,
-                     Const.IFNE,
-                     Const.IFLT,
-                     Const.IFGE,
-                     Const.IFGT,
-                     Const.IFLE,
-
-                     Const.IF_ICMPEQ,
-                     Const.IF_ICMPNE,
-                     Const.IF_ICMPLT,
-                     Const.IF_ICMPGE,
-                     Const.IF_ICMPGT,
-                     Const.IF_ICMPLE,
-
-                     Const.IF_ACMPEQ,
-                     Const.IF_ACMPNE,
-
-                     Const.IFNONNULL,
-                     Const.IFNULL,
-
-                     Const.GOTO:
-                    jumpOffset = offset +
-                    (short)( (code[++offset] & 255) << 8 |
-                            code[++offset] & 255 );
-                    jumps[jumpOffset] = true;
-                    break;
-                case Const.JSR:
-                    jumpOffset = offset +
-                    (short)( (code[++offset] & 255) << 8 |
-                            code[++offset] & 255 );
-                    offsetSet.add(jumpOffset);
-                    break;
-                default:
-                    offset += 2;
-                }
-                break;
-
-            case 4:
-                switch (opcode)
-                {
-                case Const.GOTO_W:
-                    jumpOffset = offset +
-                    ((code[++offset] & 255) << 24) |
-                    (code[++offset] & 255) << 16 |
-                    (code[++offset] & 255) << 8 |
-                    code[++offset] & 255;
-                    jumps[jumpOffset] = true;
-                    break;
-                case Const.JSR_W:
-                    jumpOffset = offset +
-                    ((code[++offset] & 255) << 24) |
-                    (code[++offset] & 255) << 16 |
-                    (code[++offset] & 255) << 8 |
-                    code[++offset] & 255;
-                    offsetSet.add(jumpOffset);
-                    break;
-                default:
-                    offset += 4;
-                }
-                break;
-            default:
-                offset = switch (opcode) {
-                // (the offset of the last byte of the instruction)
-                case Const.TABLESWITCH -> ByteCodeUtil.nextTableSwitchOffset(code, offset) - 1;
-                case Const.LOOKUPSWITCH -> ByteCodeUtil.nextLookupSwitchOffset(code, offset) - 1;
-                case Const.WIDE -> ByteCodeUtil.nextWideOffset(code, offset);
-                default -> offset + Const.getNoOfOperands(opcode);
-                };
+            if (handle.getInstruction() instanceof JsrInstruction jsr) {
+                offsetSet.add(jsr.getTarget().getPosition());
+            } else if (handle.getInstruction() instanceof BranchInstruction branch && !(branch instanceof Select)) {
+                jumps[branch.getTarget().getPosition()] = true;
             }
         }
     }
