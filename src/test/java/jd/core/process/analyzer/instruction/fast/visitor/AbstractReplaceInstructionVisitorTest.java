@@ -95,4 +95,13 @@ public class AbstractReplaceInstructionVisitorTest {
         assertSame(elseInst, ft2l.getInstructions2().get(0));
         assertNull(visitor.getOldInstruction());
     }
+
+    @Test
+    public void testUnsupportedOpcode() {
+        Instruction unsupported = new IConst(999, 1, 1, 0);
+        ReplaceInstructionVisitor visitor = new ReplaceInstructionVisitor(99, iconst(9, 9));
+        visitor.visit(unsupported);
+
+        assertNull(visitor.getOldInstruction());
+    }
 }
