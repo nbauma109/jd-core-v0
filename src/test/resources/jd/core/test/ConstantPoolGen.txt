@@ -119,14 +119,14 @@
 /* 119 */         ConstantUtf8 u8 = (ConstantUtf8)this.constants[s.getStringIndex()];
 /* 120 */         String key = u8.getBytes();
 /* 121 */         if (!this.stringTable.containsKey(key)) {
-/* 122 */           this.stringTable.put(key, Integer.valueOf(i));
+/* 122 */           this.stringTable.put(key, i);
 /*     */         }
 /* 124 */       } else if ((c instanceof ConstantClass)) {
 /* 125 */         ConstantClass s = (ConstantClass)c;
 /* 126 */         ConstantUtf8 u8 = (ConstantUtf8)this.constants[s.getNameIndex()];
 /* 127 */         String key = u8.getBytes();
 /* 128 */         if (!this.classTable.containsKey(key)) {
-/* 129 */           this.classTable.put(key, Integer.valueOf(i));
+/* 129 */           this.classTable.put(key, i);
 /*     */         }
 /* 131 */       } else if ((c instanceof ConstantNameAndType)) {
 /* 132 */         ConstantNameAndType n = (ConstantNameAndType)c;
@@ -140,13 +140,13 @@
 /* 140 */         sb.delete(0, sb.length());
 /*     */         
 /* 142 */         if (!this.natTable.containsKey(key)) {
-/* 143 */           this.natTable.put(key, Integer.valueOf(i));
+/* 143 */           this.natTable.put(key, i);
 /*     */         }
 /* 145 */       } else if ((c instanceof ConstantUtf8)) {
 /* 146 */         ConstantUtf8 u = (ConstantUtf8)c;
 /* 147 */         String key = u.getBytes();
 /* 148 */         if (!this.utf8Table.containsKey(key)) {
-/* 149 */           this.utf8Table.put(key, Integer.valueOf(i));
+/* 149 */           this.utf8Table.put(key, i);
 /*     */         }
 /* 151 */       } else if ((c instanceof ConstantCP)) {
 /* 152 */         ConstantCP m = (ConstantCP)c;
@@ -186,7 +186,7 @@
 /* 186 */         sb.delete(0, sb.length());
 /*     */         
 /* 188 */         if (!this.cpTable.containsKey(key)) {
-/* 189 */           this.cpTable.put(key, Integer.valueOf(i));
+/* 189 */           this.cpTable.put(key, i);
 /*     */         }
 /*     */       }
 /*     */     }

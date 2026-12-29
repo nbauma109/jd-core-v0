@@ -279,7 +279,7 @@
 /*     */         }
 /* 280 */         if (match(Jasic.TokenType.LABEL))
 /*     */         {
-/* 282 */           labels.put(last(1).text, Integer.valueOf(statements.size()));
+/* 282 */           labels.put(last(1).text, statements.size());
 /* 283 */         } else if (match(Jasic.TokenType.WORD, Jasic.TokenType.EQUALS)) {
 /* 284 */           String name = last(2).text;
 /* 285 */           Jasic.Expression value = expression();
