@@ -1,7 +1,7 @@
 package jd.core.test;
 
 import jd.core.model.classfile.ClassFile;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 import org.apache.bcel.Const;
 import org.apache.bcel.generic.ClassGen;
 import org.jd.core.v1.api.loader.Loader;
@@ -14,7 +14,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 
-public class ClassFileDeserializerCacheTest {
+public class ClassFileModelBuilderCacheTest {
 
     private static byte[] classBytes(String name, boolean isInterface, String... interfaces) {
         int flags = Const.ACC_PUBLIC | (isInterface ? Const.ACC_INTERFACE | Const.ACC_ABSTRACT : Const.ACC_SUPER);
@@ -28,7 +28,7 @@ public class ClassFileDeserializerCacheTest {
     }
 
     @Test
-    public void sharedAncestorsAndRepeatedDecompilationsDoNotReadTheClassAgain() {
+    public void sharedAncestorsAndRepeatedDecompilationsDoNotReadTheClassAgain() throws Exception {
         Map<String, byte[]> entries = Map.of(
                 "fixture/Parent", classBytes("fixture.Parent", true),
                 "fixture/Left", classBytes("fixture.Left", true, "fixture.Parent"),
@@ -54,9 +54,14 @@ public class ClassFileDeserializerCacheTest {
             }
         };
 
-        ClassFile first = ClassFileDeserializer.deserialize(loader, "fixture/Child.class");
-        ClassFile second = ClassFileDeserializer.deserialize(loader, "fixture/Child");
+        ClassFile first = ClassFileModelBuilder.build(loader, "fixture/Child.class");
+        ClassFile second = ClassFileModelBuilder.build(loader, "fixture/Child");
         assertNotSame(first, second);
+
+        // JD-Core v1 uses the same deserializer and cache, but its own class model.
+        org.jd.core.v1.model.classfile.ClassFile v1 = new org.jd.core.v1.service.deserializer.classfile.ClassFileDeserializer()
+                .loadClassFile(loader, "fixture/Child");
+        assertEquals("fixture/Child", v1.getInternalTypeName());
 
         ClassFile left = first.getSuperClassAndInterfaces().get("fixture/Left");
         ClassFile right = first.getSuperClassAndInterfaces().get("fixture/Right");
@@ -82,6 +87,6 @@ public class ClassFileDeserializerCacheTest {
             }
         };
 
-        assertNull(ClassFileDeserializer.deserialize(loader, "fixture/Missing.class"));
+        assertNull(ClassFileModelBuilder.build(loader, "fixture/Missing.class"));
     }
 }

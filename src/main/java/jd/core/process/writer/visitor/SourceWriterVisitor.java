@@ -126,7 +126,7 @@ import jd.core.model.instruction.fast.instruction.FastInstruction;
 import jd.core.model.instruction.fast.instruction.FastSwitch;
 import jd.core.model.reference.ReferenceMap;
 import jd.core.printer.InstructionPrinter;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 import jd.core.process.layouter.visitor.MinLineNumberVisitor;
 import jd.core.process.writer.ConstantValueWriter;
 import jd.core.process.writer.EnumSwitchNameResolver;
@@ -3976,7 +3976,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         }
         ClassFile owner = this.classFile;
         if (!owner.getThisClassName().equals(methodReference.internalClassName())) {
-            owner = ClassFileDeserializer.deserialize(this.loader, methodReference.internalClassName());
+            owner = ClassFileModelBuilder.build(this.loader, methodReference.internalClassName());
         }
         return owner != null && hasOverloadMoreSpecificFor(
                 owner, methodReference.methodName(), descriptor, parameters, parameterIndex, argumentType, parameterType);
@@ -4003,7 +4003,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         }
         ClassFile owner = this.classFile;
         if (!owner.getThisClassName().equals(methodReference.internalClassName())) {
-            owner = ClassFileDeserializer.deserialize(this.loader, methodReference.internalClassName());
+            owner = ClassFileModelBuilder.build(this.loader, methodReference.internalClassName());
         }
         return owner != null && hasOverloadTaking(owner, methodReference.methodName(), descriptor, parameters.size(),
                 parameterIndex, operandSignature);
@@ -4127,7 +4127,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
                     && isSubtypeOf(referenceTypeName(component), referenceTypeName(superComponent));
         }
         ClassFile classFileOfType = type.equals(this.classFile.getThisClassName()) ? this.classFile
-                : ClassFileDeserializer.deserialize(this.loader, type);
+                : ClassFileModelBuilder.build(this.loader, type);
         if (classFileOfType == null) {
             return false;
         }
@@ -4152,7 +4152,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         }
         ClassFile owner = this.classFile;
         if (!owner.getThisClassName().equals(methodReference.internalClassName())) {
-            owner = ClassFileDeserializer.deserialize(
+            owner = ClassFileModelBuilder.build(
                     this.loader, methodReference.internalClassName());
         }
         return owner != null && hasAmbiguousOverload(
@@ -4192,7 +4192,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (this.classFile.getThisClassName().equals(methodReference.internalClassName())) {
             return this.classFile;
         }
-        return ClassFileDeserializer.deserialize(this.loader, methodReference.internalClassName());
+        return ClassFileModelBuilder.build(this.loader, methodReference.internalClassName());
     }
 
     private String functionalCastSignature(Instruction argument, MethodReference methodReference, int parameterIndex)
@@ -4240,7 +4240,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (!isInterface(signature)) {
             return false;
         }
-        ClassFile type = ClassFileDeserializer.deserialize(this.loader, signature.substring(1, signature.length() - 1));
+        ClassFile type = ClassFileModelBuilder.build(this.loader, signature.substring(1, signature.length() - 1));
         if (type == null) {
             return false;
         }
@@ -4287,7 +4287,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (!isInterface(signature)) {
             return false;
         }
-        ClassFile type = ClassFileDeserializer.deserialize(this.loader, signature.substring(1, signature.length() - 1));
+        ClassFile type = ClassFileModelBuilder.build(this.loader, signature.substring(1, signature.length() - 1));
         Set<String> abstractMethods = new HashSet<>();
         collectAbstractMethods(type, abstractMethods);
         return abstractMethods.size() == 1 && abstractMethods.iterator().next().contains("()");
@@ -4318,7 +4318,7 @@ public class SourceWriterVisitor extends AbstractTypeArgumentVisitor implements 
         if (signature.charAt(0) != 'L') {
             return false;
         }
-        ClassFile type = ClassFileDeserializer.deserialize(this.loader, signature.substring(1, signature.length() - 1));
+        ClassFile type = ClassFileModelBuilder.build(this.loader, signature.substring(1, signature.length() - 1));
         return type != null && (type.getAccessFlags() & Const.ACC_INTERFACE) != 0;
     }
 

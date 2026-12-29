@@ -56,7 +56,7 @@ import jd.core.model.instruction.bytecode.instruction.PutField;
 import jd.core.model.instruction.bytecode.instruction.ReturnInstruction;
 import jd.core.process.analyzer.classfile.AccessorAnalyzer;
 import jd.core.process.analyzer.instruction.bytecode.ComparisonInstructionAnalyzer;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 import jd.core.process.writer.SignatureWriter;
 
 /**
@@ -234,7 +234,7 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
         assertFalse((boolean) isAccessible.invoke(null, throwingLoader, cf, "does/NotExist"));
 
         Loader pkgLoader = compileToZipLoader("SigPkg", "public class SigPkg { private static class Priv {} static class Pkg {} }");
-        ClassFile host = ClassFileDeserializer.deserialize(pkgLoader, "SigPkg");
+        ClassFile host = ClassFileModelBuilder.build(pkgLoader, "SigPkg");
         assertTrue((boolean) isAccessible.invoke(null, pkgLoader, host, "SigPkg$Priv"));
         assertTrue((boolean) isAccessible.invoke(null, pkgLoader, host, "SigPkg$Pkg"));
     }
@@ -377,7 +377,7 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
                     public void withConsumer(Class<T> type, Consumer<? super T> action) {}
                 }
                 """);
-        return ClassFileDeserializer.deserialize(loader, "SwvHost");
+        return ClassFileModelBuilder.build(loader, "SwvHost");
     }
 
     private jd.core.process.writer.visitor.SourceWriterVisitor newVisitorFor(ClassFile cf) throws Exception {
@@ -403,7 +403,7 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
     @Test
     public void testSourceWriterVisitorTypeVariableHelpers() throws Exception {
         ClassFile host = compileSwvHost();
-        ClassFile staticInner = ClassFileDeserializer.deserialize(host.getLoader(), "SwvHost$StaticInner");
+        ClassFile staticInner = ClassFileModelBuilder.build(host.getLoader(), "SwvHost$StaticInner");
         jd.core.process.writer.visitor.SourceWriterVisitor visitor = newVisitorFor(host);
 
         Field cfField = jd.core.process.writer.visitor.SourceWriterVisitor.class.getDeclaredField("classFile");
@@ -558,11 +558,11 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
                     class Foreign { int x; }
                 }
                 """);
-        ClassFile host = ClassFileDeserializer.deserialize(loader, "CaptureHost");
-        ClassFile generic = ClassFileDeserializer.deserialize(loader, "CaptureHost$1Local");
-        ClassFile plain = ClassFileDeserializer.deserialize(loader, "CaptureHost$2Local");
-        ClassFile independent = ClassFileDeserializer.deserialize(loader, "CaptureHost$1Independent");
-        ClassFile holder = ClassFileDeserializer.deserialize(loader, "CaptureHost$Holder");
+        ClassFile host = ClassFileModelBuilder.build(loader, "CaptureHost");
+        ClassFile generic = ClassFileModelBuilder.build(loader, "CaptureHost$1Local");
+        ClassFile plain = ClassFileModelBuilder.build(loader, "CaptureHost$2Local");
+        ClassFile independent = ClassFileModelBuilder.build(loader, "CaptureHost$1Independent");
+        ClassFile holder = ClassFileModelBuilder.build(loader, "CaptureHost$Holder");
         generic.setOuterClass(host);
         plain.setOuterClass(host);
         independent.setOuterClass(host);
@@ -677,7 +677,7 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
                     }
                 }
                 """);
-        ClassFile host = ClassFileDeserializer.deserialize(loader, "IndependentHost");
+        ClassFile host = ClassFileModelBuilder.build(loader, "IndependentHost");
         ClassFile local = host.getInnerClassFiles().stream()
                 .filter(c -> "IndependentHost$1Local".equals(c.getThisClassName())).findFirst().orElseThrow();
         assertTrue(local.isLocalNamedStaticType());
@@ -723,7 +723,7 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
                     }
                 }
                 """);
-        ClassFile host = ClassFileDeserializer.deserialize(loader, "ScopeHost");
+        ClassFile host = ClassFileModelBuilder.build(loader, "ScopeHost");
         for (String name : List.of("FieldCapture", "MethodCapture", "LocalCapture", "BaseCapture")) {
             ClassFile local = host.getInnerClassFiles().stream()
                     .filter(c -> ("ScopeHost$1" + name).equals(c.getThisClassName())).findFirst().orElseThrow();
@@ -772,8 +772,8 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
                     public void set(T value) {}
                 }
                 """);
-        ClassFile host = ClassFileDeserializer.deserialize(loader, "WriterHost");
-        ClassFile local = ClassFileDeserializer.deserialize(loader, "WriterHost$1Local");
+        ClassFile host = ClassFileModelBuilder.build(loader, "WriterHost");
+        ClassFile local = ClassFileModelBuilder.build(loader, "WriterHost$1Local");
         local.setOuterClass(host);
         ClassFile nested = host.getInnerClassFiles().stream()
                 .filter(c -> "WriterHost$Nested".equals(c.getThisClassName())).findFirst().orElseThrow();
@@ -846,7 +846,7 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
                 class Dollar$Plain {}
                 class Dollar$WithNested { static class Nested {} }
                 """);
-        ClassFile host = ClassFileDeserializer.deserialize(loader, "WriterHost");
+        ClassFile host = ClassFileModelBuilder.build(loader, "WriterHost");
         Class<?> cw = jd.core.process.writer.ClassFileWriter.class;
         var writerCtor = cw.getDeclaredConstructor(Loader.class, jd.core.printer.Printer.class,
                 jd.core.model.reference.ReferenceMap.class, List.class);
@@ -1041,7 +1041,7 @@ public class Pr559BranchCoverageTest extends AbstractTestCase {
 
     private ClassFile compileSingleClass(String name, String source) throws IOException {
         Loader loader = compileToZipLoader(name, source);
-        return ClassFileDeserializer.deserialize(loader, name);
+        return ClassFileModelBuilder.build(loader, name);
     }
 
     private int findFieldRefIndex(ClassFile cf, String owner, String name, String desc) {

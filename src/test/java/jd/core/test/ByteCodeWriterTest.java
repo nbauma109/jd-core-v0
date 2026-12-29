@@ -23,7 +23,7 @@ import jd.core.printer.Printer;
 import jd.core.printer.PrinterImpl;
 import jd.core.process.analyzer.classfile.ClassFileAnalyzer;
 import jd.core.process.analyzer.classfile.ReferenceAnalyzer;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 import jd.core.process.layouter.ClassFileLayouter;
 import jd.core.process.writer.ByteCodeWriter;
 
@@ -80,7 +80,7 @@ public class ByteCodeWriterTest {
     }
 
     private void test(String internalClassPath, String methodName, String methodDescriptor, String expectedResultFile, Loader loader) throws IOException {
-        ClassFile classFile = ClassFileDeserializer.deserialize(loader, internalClassPath);
+        ClassFile classFile = ClassFileModelBuilder.build(loader, internalClassPath);
         ReferenceMap referenceMap = new ReferenceMap();
         ClassFileAnalyzer.analyze(referenceMap, classFile);
         ReferenceAnalyzer.analyze(referenceMap, classFile);

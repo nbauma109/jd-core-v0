@@ -6,7 +6,7 @@ import jd.core.model.instruction.bytecode.instruction.PatternSwitchSelector;
 import jd.core.model.instruction.fast.instruction.FastSwitch;
 import jd.core.process.analyzer.classfile.reconstructor.PatternSwitchReconstructor;
 import jd.core.process.analyzer.classfile.visitor.ReplaceRedundantCastVisitor;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 import org.apache.bcel.Const;
 import org.apache.bcel.generic.ClassGen;
 import org.jd.core.v1.api.loader.Loader;
@@ -51,7 +51,7 @@ public class SharedClassReaderFallbackTest {
     }
 
     private static ClassFile deserializeSample(Loader loader) {
-        return ClassFileDeserializer.deserialize(loader, "fixture/Sample.class");
+        return ClassFileModelBuilder.build(loader, "fixture/Sample.class");
     }
 
     @Test

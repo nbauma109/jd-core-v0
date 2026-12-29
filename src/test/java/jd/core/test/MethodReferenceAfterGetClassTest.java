@@ -103,7 +103,7 @@ public class MethodReferenceAfterGetClassTest extends AbstractTestCase {
                 """;
         Loader loader = compileToZipLoader("DiscardedGetClassHost", source);
         jd.core.model.classfile.ClassFile cf =
-                jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, "DiscardedGetClassHost");
+                jd.core.model.classfile.ClassFileModelBuilder.build(loader, "DiscardedGetClassHost");
         jd.core.model.classfile.ConstantPool cp = cf.getConstantPool();
         int getClassIdx = -1;
         int indyIdx = -1;

@@ -30,7 +30,7 @@ import jd.core.preferences.Preferences;
 import jd.core.printer.Printer;
 import jd.core.process.analyzer.classfile.ClassFileAnalyzer;
 import jd.core.process.analyzer.classfile.ReferenceAnalyzer;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 import jd.core.process.layouter.ClassFileLayouter;
 import jd.core.process.writer.ClassFileWriter;
 
@@ -44,7 +44,7 @@ public class DecompilerImpl implements Decompiler
     {
         // 1) Deserialisation
         ClassFile classFile =
-            ClassFileDeserializer.deserialize(loader, internalClassPath);
+            ClassFileModelBuilder.build(loader, internalClassPath);
         if (classFile == null) {
             throw new IOException(
                 "Can not deserialize '" + internalClassPath + "'.");

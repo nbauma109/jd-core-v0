@@ -697,7 +697,7 @@ public class ClassFile extends Base
         if (this.loader == null) {
             return true;
         }
-        ClassFile other = jd.core.process.deserializer.ClassFileDeserializer.deserialize(this.loader, name + StringConstants.CLASS_FILE_SUFFIX, true);
+        ClassFile other = ClassFileModelBuilder.build(this.loader, name + StringConstants.CLASS_FILE_SUFFIX, true);
         if (other == null) {
             return true;
         }
@@ -784,7 +784,7 @@ public class ClassFile extends Base
         for (org.apache.bcel.classfile.InnerClass innerClass : nested.getInnerClasses()) {
             String name = classFile.constants.getConstantClassName(innerClass.getInnerClassIndex());
             if (name.startsWith(prefix) && name.indexOf(StringConstants.INTERNAL_INNER_SEPARATOR, prefix.length()) == -1) {
-                ClassFile inner = jd.core.process.deserializer.ClassFileDeserializer.deserialize(
+                ClassFile inner = ClassFileModelBuilder.build(
                     classFile.loader, name + StringConstants.CLASS_FILE_SUFFIX, true);
                 if (inner != null && usesQualifier(inner, qualifier)) {
                     return true;

@@ -14,7 +14,7 @@ import jd.core.model.reference.ReferenceMap;
 import jd.core.process.analyzer.classfile.ClassFileAnalyzer;
 import jd.core.process.analyzer.classfile.ReferenceAnalyzer;
 import jd.core.process.analyzer.instruction.fast.visitor.FastCompareInstructionVisitor;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 
 public class CompareInstructionTest {
 
@@ -42,7 +42,7 @@ public class CompareInstructionTest {
     }
 
     private static ClassFile buildClass(String internalClassPath, Loader loader) {
-        ClassFile classFile = ClassFileDeserializer.deserialize(loader, internalClassPath);
+        ClassFile classFile = ClassFileModelBuilder.build(loader, internalClassPath);
         ReferenceMap referenceMap = new ReferenceMap();
         ClassFileAnalyzer.analyze(referenceMap, classFile);
         ReferenceAnalyzer.analyze(referenceMap, classFile);

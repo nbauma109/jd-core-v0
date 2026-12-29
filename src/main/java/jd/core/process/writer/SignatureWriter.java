@@ -733,7 +733,7 @@ public final class SignatureWriter
             return parentCf;
         }
         try {
-            return jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, parent);
+            return jd.core.model.classfile.ClassFileModelBuilder.build(loader, parent);
         } catch (RuntimeException ignored) {
             return null;
         }
@@ -742,7 +742,7 @@ public final class SignatureWriter
     private static boolean isAccessibleInnerClass(Loader loader, ClassFile referrer, String candidateInternalName)
     {
         try {
-            ClassFile candidate = jd.core.process.deserializer.ClassFileDeserializer.deserialize(
+            ClassFile candidate = jd.core.model.classfile.ClassFileModelBuilder.build(
                     loader, candidateInternalName);
             if (candidate == null) {
                 return false;

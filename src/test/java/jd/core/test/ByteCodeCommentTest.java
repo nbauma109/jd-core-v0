@@ -14,7 +14,7 @@ import jd.core.model.classfile.Method;
 import jd.core.model.reference.ReferenceMap;
 import jd.core.preferences.Preferences;
 import jd.core.printer.PlainTextPrinter;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 import jd.core.process.writer.ByteCodeWriter;
 
 /** The closing brace of a method written as byte code on a limited number of lines used to be commented out. */
@@ -41,7 +41,7 @@ public class ByteCodeCommentTest {
     private String[] write(int lineCount) throws IOException {
         try (InputStream in = getClass().getResourceAsStream("/switch-case-try-javac17.jar")) {
             ZipLoader loader = new ZipLoader(in);
-            ClassFile classFile = ClassFileDeserializer.deserialize(loader,
+            ClassFile classFile = ClassFileModelBuilder.build(loader,
                     "jd/core/test/fallbacks/SwitchCaseShapes");
             Method method = classFile.getMethods()[classFile.getMethods().length - 1];
             PlainTextPrinter printer = new PlainTextPrinter();

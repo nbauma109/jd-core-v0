@@ -17,7 +17,7 @@ import jd.core.model.instruction.bytecode.instruction.IfInstruction;
 import jd.core.model.instruction.bytecode.instruction.IStore;
 import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.model.instruction.bytecode.instruction.TernaryOperator;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 
 public class ReplaceBooleanTernaryVisitorTest {
     private final ReplaceBooleanTernaryVisitor visitor = new ReplaceBooleanTernaryVisitor(null, new LocalVariables());
@@ -41,7 +41,7 @@ public class ReplaceBooleanTernaryVisitorTest {
 
     @Test
     public void stillFoldsAssignmentToBooleanLocal() {
-        ClassFile classFile = ClassFileDeserializer.deserialize(new ClassPathLoader(),
+        ClassFile classFile = ClassFileModelBuilder.build(new ClassPathLoader(),
                 "jd/core/process/analyzer/classfile/visitor/ReplaceBooleanTernaryVisitorTest");
         var constants = classFile.getConstantPool();
         LocalVariables locals = new LocalVariables(new LocalVariable(0, 20, constants.addConstantUtf8("flag"),

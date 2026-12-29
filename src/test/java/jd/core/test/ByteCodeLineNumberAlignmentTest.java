@@ -21,7 +21,7 @@ import jd.core.preferences.Preferences;
 import jd.core.printer.PrinterImpl;
 import jd.core.process.analyzer.classfile.ClassFileAnalyzer;
 import jd.core.process.analyzer.classfile.ReferenceAnalyzer;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 import jd.core.process.layouter.ClassFileLayouter;
 import jd.core.process.writer.ClassFileWriter;
 
@@ -68,7 +68,7 @@ public class ByteCodeLineNumberAlignmentTest {
                 return "ByteCodeAlignment.class".equals(name) ? bytes : fallback.load(name);
             }
         };
-        var classFile = ClassFileDeserializer.deserialize(loader, "ByteCodeAlignment.class");
+        var classFile = ClassFileModelBuilder.build(loader, "ByteCodeAlignment.class");
         ReferenceMap references = new ReferenceMap();
         ClassFileAnalyzer.analyze(references, classFile);
         ReferenceAnalyzer.analyze(references, classFile);

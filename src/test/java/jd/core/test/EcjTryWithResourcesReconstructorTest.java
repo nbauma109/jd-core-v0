@@ -20,7 +20,7 @@ import jd.core.model.instruction.bytecode.instruction.Instruction;
 import jd.core.process.analyzer.classfile.LocalVariableAnalyzer;
 import jd.core.process.analyzer.classfile.reconstructor.EcjTryWithResourcesReconstructor;
 import jd.core.process.analyzer.instruction.bytecode.InstructionListBuilder;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 
 /** The cleanup of a statement is removed entirely, or not at all when it does not have the expected shape. */
 public class EcjTryWithResourcesReconstructorTest {
@@ -119,7 +119,7 @@ public class EcjTryWithResourcesReconstructorTest {
     private static ClassFile load() throws IOException {
         try (InputStream in = EcjTryWithResourcesReconstructorTest.class
                 .getResourceAsStream("/decompilation-fallbacks-ecj17.jar")) {
-            return ClassFileDeserializer.deserialize(new ZipLoader(in), FIXTURE);
+            return ClassFileModelBuilder.build(new ZipLoader(in), FIXTURE);
         }
     }
 

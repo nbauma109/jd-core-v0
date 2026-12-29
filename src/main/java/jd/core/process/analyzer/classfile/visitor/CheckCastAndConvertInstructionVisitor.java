@@ -41,7 +41,7 @@ import java.util.regex.Pattern;
 
 import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 import jd.core.model.classfile.Field;
 import jd.core.model.classfile.LocalVariable;
 import jd.core.model.classfile.LocalVariables;
@@ -385,7 +385,7 @@ public final class CheckCastAndConvertInstructionVisitor
         if (start == -1 || !receiver.substring(1, start).equals(owner)) {
             return false;
         }
-        ClassFile ownerClass = ClassFileDeserializer.deserialize(classFile.getLoader(), owner);
+        ClassFile ownerClass = ClassFileModelBuilder.build(classFile.getLoader(), owner);
         Signature ownerSignature = ownerClass == null ? null : ownerClass.getAttributeSignature();
         if (ownerSignature == null) {
             return false;
@@ -578,7 +578,7 @@ public final class CheckCastAndConvertInstructionVisitor
         if (name.equals(internalName)) {
             return signature;
         }
-        ClassFile type = start == -1 ? null : ClassFileDeserializer.deserialize(classFile.getLoader(), name);
+        ClassFile type = start == -1 ? null : ClassFileModelBuilder.build(classFile.getLoader(), name);
         Signature attribute = type == null ? null : type.getAttributeSignature();
         if (attribute == null) {
             return null;

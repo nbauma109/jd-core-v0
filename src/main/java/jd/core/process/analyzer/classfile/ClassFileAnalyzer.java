@@ -99,7 +99,7 @@ import jd.core.process.analyzer.instruction.fast.ReturnLineNumberAnalyzer;
 import jd.core.process.analyzer.instruction.fast.reconstructor.InitArrayInstructionReconstructor;
 import jd.core.process.analyzer.util.RecordHelper;
 import jd.core.process.analyzer.variable.VariableNameGenerator;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 
 public final class ClassFileAnalyzer
 {
@@ -1305,7 +1305,7 @@ public final class ClassFileAnalyzer
         }
         String superClassName = classFile.getSuperClassName();
         ClassFile superClass = superClassName == null || classFile.getLoader() == null
-                ? null : ClassFileDeserializer.deserialize(classFile.getLoader(), superClassName);
+                ? null : ClassFileModelBuilder.build(classFile.getLoader(), superClassName);
         if (superClass == null) {
             return true;
         }

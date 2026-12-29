@@ -185,7 +185,7 @@ public class VarHandleAndStaticInitLocalsTest extends AbstractTestCase {
     public void testSignaturePolymorphicCastSignatureBranches() throws Exception {
         Loader loader = compileToZipLoader("PolyHost", "public class PolyHost {}");
         jd.core.model.classfile.ClassFile cf =
-                jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, "PolyHost");
+                jd.core.model.classfile.ClassFileModelBuilder.build(loader, "PolyHost");
         jd.core.model.classfile.ConstantPool cp = cf.getConstantPool();
 
         int vhClass = cp.addConstantClass(cp.addConstantUtf8("java/lang/invoke/VarHandle"));

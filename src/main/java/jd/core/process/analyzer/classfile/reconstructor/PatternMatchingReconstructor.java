@@ -31,7 +31,7 @@ import org.apache.bcel.classfile.ConstantCP;
 import jd.core.model.classfile.ClassFile;
 import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
 import jd.core.process.analyzer.instruction.fast.visitor.CheckLocalVariableUsedVisitor;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 import jd.core.model.classfile.ConstantPool;
 import jd.core.model.classfile.LocalVariable;
 import jd.core.model.classfile.LocalVariables;
@@ -503,7 +503,7 @@ public final class PatternMatchingReconstructor {
         }
         ClassFile recordClass = findClass(root, recordName);
         if (recordClass == null && classFile.getLoader() != null) {
-            recordClass = ClassFileDeserializer.deserialize(classFile.getLoader(), recordName + ".class", true);
+            recordClass = ClassFileModelBuilder.build(classFile.getLoader(), recordName + ".class", true);
         }
         List<String> names = new ArrayList<>();
         if (recordClass != null && recordClass.getRecordComponents() != null) {

@@ -56,7 +56,7 @@ import jd.core.model.reference.ReferenceMap;
 import jd.core.process.analyzer.classfile.visitor.ReplaceRedundantCastVisitor;
 import jd.core.process.analyzer.instruction.fast.FastInstructionListBuilder;
 import jd.core.process.analyzer.instruction.fast.reconstructor.InitArrayInstructionReconstructor;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 import jd.core.process.writer.visitor.SourceWriterVisitor;
 
 /**
@@ -471,7 +471,7 @@ public class DecompilerCoverageEdgeCasesTest extends AbstractTestCase {
                 }
                 """;
         byte[] jar = compileToJar("rrc/Sample.java", source, "17", "-g", "rrc");
-        ClassFile cf = ClassFileDeserializer.deserialize(new ZipLoader(new ByteArrayInputStream(jar)), "rrc/Sample");
+        ClassFile cf = ClassFileModelBuilder.build(new ZipLoader(new ByteArrayInputStream(jar)), "rrc/Sample");
         ConstantPool cp = cf.getConstantPool();
         jd.core.model.classfile.Method use = cf.getMethod("use", "(DJLjava/lang/String;)Ljava/lang/String;");
         assertNotNull(use);
@@ -609,7 +609,7 @@ public class DecompilerCoverageEdgeCasesTest extends AbstractTestCase {
                 }
                 """;
         // Compile all nested classes, then strip MissingFn/MissingFn2/MissingBuilder/MissingApi from the jar
-        // so ClassFileDeserializer returns null when SourceWriterVisitor resolves them.
+        // so ClassFileModelBuilder returns null when SourceWriterVisitor resolves them.
         Path sources = temporary.newFolder("miss-sources").toPath();
         Path classes = temporary.newFolder("miss-classes").toPath();
         Path file = sources.resolve("miss/MissingDepCaller.java");
@@ -678,8 +678,8 @@ public class DecompilerCoverageEdgeCasesTest extends AbstractTestCase {
                 """;
         byte[] jar = compileToJar("swv/HelperSample.java", source, "17", "-g", "swv");
         ZipLoader loader = new ZipLoader(new ByteArrayInputStream(jar));
-        ClassFile cf = ClassFileDeserializer.deserialize(loader, "swv/HelperSample");
-        ClassFile twoCf = ClassFileDeserializer.deserialize(loader, "swv/HelperSample$Two");
+        ClassFile cf = ClassFileModelBuilder.build(loader, "swv/HelperSample");
+        ClassFile twoCf = ClassFileModelBuilder.build(loader, "swv/HelperSample$Two");
 
         SourceWriterVisitor visitor = new SourceWriterVisitor(loader, null, new ReferenceMap(), new HashSet<>());
         Field cfField = SourceWriterVisitor.class.getDeclaredField("classFile");
@@ -894,7 +894,7 @@ public class DecompilerCoverageEdgeCasesTest extends AbstractTestCase {
         Method isSynth = jd.core.process.analyzer.classfile.ClassFileAnalyzer.class.getDeclaredMethod(
                 "isSyntheticAccessConstructor", ClassFile.class, org.apache.bcel.classfile.ConstantNameAndType.class);
         isSynth.setAccessible(true);
-        ClassFile derivedCf = ClassFileDeserializer.deserialize(
+        ClassFile derivedCf = ClassFileModelBuilder.build(
                 new ZipLoader(new ByteArrayInputStream(ctorJar)), "codex/OrdinaryDollarOne$Derived");
         ConstantPool dcp = derivedCf.getConstantPool();
         for (int i = 1; i < dcp.size(); i++) {
@@ -913,7 +913,7 @@ public class DecompilerCoverageEdgeCasesTest extends AbstractTestCase {
                 }
                 """, "8", "-g", "codex-only");
         ZipLoader emptyLoader = new ZipLoader(new ByteArrayInputStream(new ByteArrayOutputStream().toByteArray()));
-        ClassFile onlyDerived = ClassFileDeserializer.deserialize(new ZipLoader(new ByteArrayInputStream(onlySubFull)),
+        ClassFile onlyDerived = ClassFileModelBuilder.build(new ZipLoader(new ByteArrayInputStream(onlySubFull)),
                 "codex/OnlySub$Sub");
         ConstantPool ocp = onlyDerived.getConstantPool();
         ClassFile isolatedSub = new ClassFile(onlyDerived.getMajorVersion(), onlyDerived.getMinorVersion(), ocp,

@@ -14,13 +14,13 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  ******************************************************************************/
-package jd.core.process.deserializer;
+package jd.core.model.classfile;
 
 import org.apache.bcel.classfile.InnerClass;
 import org.apache.bcel.classfile.InnerClasses;
 import org.apache.bcel.classfile.JavaClass;
 import org.jd.core.v1.api.loader.Loader;
-import org.jd.core.v1.service.deserializer.classfile.ClassFileReader;
+import org.jd.core.v1.service.deserializer.classfile.ClassFileDeserializer;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ExceptionUtil;
 import org.jd.core.v1.util.StringConstants;
 
@@ -29,22 +29,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
-import jd.core.model.classfile.ClassFile;
-import jd.core.model.classfile.ConstantPool;
-import jd.core.model.classfile.Field;
-import jd.core.model.classfile.Method;
-
-public final class ClassFileDeserializer
+/** Builds the legacy class model and its hierarchy/inner-class associations. */
+public final class ClassFileModelBuilder
 {
-    private ClassFileDeserializer() {
+    private ClassFileModelBuilder() {
     }
 
-    public static ClassFile deserialize(Loader loader, String internalClassPath)
+    public static ClassFile build(Loader loader, String internalClassPath)
     {
-        return deserialize(loader, internalClassPath, false);
+        return build(loader, internalClassPath, false);
     }
 
-    public static ClassFile deserialize(Loader loader, String internalClassPath, boolean skipInnerClasses)
+    public static ClassFile build(Loader loader, String internalClassPath, boolean skipInnerClasses)
     {
         ClassFile classFile = loadSingleClass(loader, internalClassPath);
         if (classFile == null) {
@@ -54,14 +50,14 @@ public final class ClassFileDeserializer
         if (classFile.getSuperClassName() != null
                 && !StringConstants.JAVA_LANG_OBJECT.equals(internalClassPath)
                 && loader.canLoad(classFile.getSuperClassName())) {
-            ClassFile superClass = deserialize(loader, classFile.getSuperClassName(), true);
+            ClassFile superClass = build(loader, classFile.getSuperClassName(), true);
             classFile.getSuperClassAndInterfaces().put(classFile.getSuperClassName(), superClass);
         }
 
         for (int interfaceIndex : classFile.getInterfaces()) {
             String interfaceName = classFile.getConstantPool().getConstantClassName(interfaceIndex);
             if (loader.canLoad(interfaceName)) {
-                ClassFile interfass = deserialize(loader, interfaceName, true);
+                ClassFile interfass = build(loader, interfaceName, true);
                 classFile.getSuperClassAndInterfaces().put(interfaceName, interfass);
             }
         }
@@ -107,7 +103,7 @@ public final class ClassFileDeserializer
             }
 
             ClassFile innerClassFile =
-                deserialize(loader, innerInternalClassPath +
+                build(loader, innerInternalClassPath +
                 StringConstants.CLASS_FILE_SUFFIX);
 
             if (innerClassFile != null)
@@ -135,10 +131,7 @@ public final class ClassFileDeserializer
         {
             try
             {
-                JavaClass javaClass = ClassFileReader.loadForDecompilation(loader, internalClassPath);
-                if (javaClass != null) {
-                    classFile = deserialize(javaClass, loader);
-                }
+                classFile = ClassFileDeserializer.deserialize(loader, internalClassPath, javaClass -> createModel(javaClass, loader));
             }
             catch (IOException e)
             {
@@ -148,9 +141,8 @@ public final class ClassFileDeserializer
         return classFile;
     }
 
-    private static ClassFile deserialize(JavaClass javaClass, Loader loader)
+    private static ClassFile createModel(JavaClass javaClass, Loader loader)
     {
-
         ConstantPool constantPool = new ConstantPool(javaClass.getConstantPool());
 
         int accessFlags = javaClass.getAccessFlags();

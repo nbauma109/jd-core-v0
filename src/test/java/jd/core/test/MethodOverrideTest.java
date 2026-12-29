@@ -11,7 +11,7 @@ import org.apache.bcel.generic.Type;
 import org.jd.core.v1.api.loader.Loader;
 import org.junit.Test;
 
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 
 import static org.junit.Assert.assertEquals;
 
@@ -48,7 +48,7 @@ public class MethodOverrideTest {
                     return classes.get(name.replace(".class", ""));
                 }
             };
-            var child = ClassFileDeserializer.deserialize(loader, "test/Child.class");
+            var child = ClassFileModelBuilder.build(loader, "test/Child.class");
             assertEquals("Parent flags " + test[0] + ", child flags " + test[1], test[2] == 1,
                     child.getMethod("method", "()V").isOverride(child));
         }

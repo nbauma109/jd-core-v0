@@ -90,7 +90,7 @@ import jd.core.model.reference.ReferenceMap;
 import jd.core.printer.InstructionPrinter;
 import jd.core.printer.Printer;
 import jd.core.process.layouter.ClassFileLayouter;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 import jd.core.process.writer.visitor.SourceWriterVisitor;
 import jd.core.util.SignatureUtil;
 import jd.core.util.StringUtil;
@@ -611,7 +611,7 @@ public final class ClassFileWriter
         if (dollar == -1 || refInternalName.startsWith(classFile.getThisClassName() + '$')) {
             return false;
         }
-        ClassFile refClass = ClassFileDeserializer.deserialize(this.loader, refInternalName);
+        ClassFile refClass = ClassFileModelBuilder.build(this.loader, refInternalName);
         if (refClass == null) {
             return false;
         }
@@ -632,7 +632,7 @@ public final class ClassFileWriter
     private String getStaticFieldSignature(ClassFile classFile, String ownerInternalName, String fieldName, String fieldDesc)
     {
         ClassFile owner = classFile.getThisClassName().equals(ownerInternalName)
-                ? classFile : ClassFileDeserializer.deserialize(this.loader, ownerInternalName);
+                ? classFile : ClassFileModelBuilder.build(this.loader, ownerInternalName);
         if (owner == null) {
             return null;
         }

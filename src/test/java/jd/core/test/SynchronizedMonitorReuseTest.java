@@ -78,7 +78,7 @@ public class SynchronizedMonitorReuseTest extends AbstractTestCase {
         Loader loader = compileWithoutDebugInfo("DbLike", source);
         // Verify in bytecode that the iterator astore genuinely reuses the monitor slot.
         jd.core.model.classfile.ClassFile cf =
-                jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, "DbLike");
+                jd.core.model.classfile.ClassFileModelBuilder.build(loader, "DbLike");
         int[] slots = findMonitorAndIteratorSlots(cf, "onCommit");
         assertTrue("Expected monitor and iterator store slots to exist", slots[0] >= 0 && slots[1] >= 0);
         assertEquals("Expected iterator store to reuse monitor slot", slots[0], slots[1]);
@@ -152,7 +152,7 @@ public class SynchronizedMonitorReuseTest extends AbstractTestCase {
     public void testIsMonitorVariableHelper() throws Exception {
         Loader loader = compileToZipLoader("MonitorHelperHost", "public class MonitorHelperHost {}");
         jd.core.model.classfile.ClassFile cf =
-                jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, "MonitorHelperHost");
+                jd.core.model.classfile.ClassFileModelBuilder.build(loader, "MonitorHelperHost");
         jd.core.model.classfile.ConstantPool cp = cf.getConstantPool();
         int objSig = cp.addConstantUtf8("Ljava/lang/Object;");
         int otherName = cp.addConstantUtf8("obj");

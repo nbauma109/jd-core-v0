@@ -110,7 +110,7 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
     @Test
     public void testRenameConflictingForLoopSameSignatureDifferentSlot() throws Exception {
         Loader loader = compileToZipLoader("Dummy", "public class Dummy { void m() {} }");
-        jd.core.model.classfile.ClassFile cf = jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, "Dummy");
+        jd.core.model.classfile.ClassFile cf = jd.core.model.classfile.ClassFileModelBuilder.build(loader, "Dummy");
         jd.core.model.classfile.ConstantPool cp = cf.getConstantPool();
         int nameIdx = cp.addConstantUtf8("i");
         int sigIdx = cp.addConstantUtf8("I");
@@ -349,7 +349,7 @@ public class OverlappingLoopLocalNameTest extends AbstractTestCase {
                     }
                 }
                 """);
-        jd.core.model.classfile.ClassFile cf = jd.core.process.deserializer.ClassFileDeserializer.deserialize(loader, "Names");
+        jd.core.model.classfile.ClassFile cf = jd.core.model.classfile.ClassFileModelBuilder.build(loader, "Names");
         jd.core.process.analyzer.classfile.ClassFileAnalyzer.analyze(new jd.core.model.reference.ReferenceMap(), cf);
         Method collect = jd.core.process.analyzer.instruction.fast.FastInstructionListBuilder.class
                 .getDeclaredMethod("collectDeclaredNames", jd.core.model.classfile.ClassFile.class);

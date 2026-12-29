@@ -70,7 +70,7 @@ import jd.core.model.instruction.fast.instruction.FastInstruction;
 import jd.core.model.instruction.fast.instruction.FastLabel;
 import jd.core.model.instruction.fast.instruction.FastList;
 import jd.core.model.instruction.fast.instruction.FastSwitch;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 
 public class NullClassFileTest {
 
@@ -89,7 +89,7 @@ public class NullClassFileTest {
     @Test
     public void testReturnedSignature() throws Exception {
         ClassPathLoader loader = new ClassPathLoader();
-        ClassFile classFile = ClassFileDeserializer.deserialize(loader, JAVA_LANG_OBJECT);
+        ClassFile classFile = ClassFileModelBuilder.build(loader, JAVA_LANG_OBJECT);
         ALoad aLoad = new ALoad(0, 0, 0, 0);
         ILoad iLoad = new ILoad(0, 0, 0, 0);
         assertNull(new AALoad(0, 0, 0, aLoad, iLoad).getReturnedSignature(null, null));

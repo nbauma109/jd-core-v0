@@ -26,7 +26,7 @@ import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
 import jd.core.model.classfile.LocalVariables;
 import jd.core.model.classfile.Method;
-import jd.core.process.deserializer.ClassFileDeserializer;
+import jd.core.model.classfile.ClassFileModelBuilder;
 import jd.core.util.SignatureUtil;
 
 public abstract class InvokeInstruction extends IndexInstruction
@@ -61,7 +61,7 @@ public abstract class InvokeInstruction extends IndexInstruction
 
         String methodReturnedSignature = SignatureUtil.getMethodReturnedSignature(methodDescriptor);
         if (classFile.getLoader().canLoad(internalClassName)) {
-            ClassFile javaClass = ClassFileDeserializer.deserialize(classFile.getLoader(), internalClassName);
+            ClassFile javaClass = ClassFileModelBuilder.build(classFile.getLoader(), internalClassName);
             Method method = javaClass.getMethod(methodName, methodDescriptor);
             if (method != null) {
                 Signature genericSignature = method.getAttributeSignature();
