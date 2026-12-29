@@ -18,7 +18,6 @@ package jd.core.model.classfile;
 
 import org.apache.bcel.classfile.InnerClass;
 import org.apache.bcel.classfile.InnerClasses;
-import org.apache.bcel.classfile.JavaClass;
 import org.jd.core.v1.api.loader.Loader;
 import org.jd.core.v1.service.deserializer.classfile.ClassFileDeserializer;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ExceptionUtil;
@@ -26,7 +25,9 @@ import org.jd.core.v1.util.StringConstants;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 /** Builds the legacy class model and its hierarchy/inner-class associations. */
@@ -42,13 +43,24 @@ public final class ClassFileModelBuilder
 
     public static ClassFile build(Loader loader, String internalClassPath, boolean skipInnerClasses)
     {
-        ClassFile classFile = loadSingleClass(loader, internalClassPath);
-        if (classFile == null) {
+        try {
+            org.jd.core.v1.model.classfile.ClassFile source =
+                new ClassFileDeserializer().loadClassFile(loader, internalClassPath, skipInnerClasses);
+            return source == null ? null : convert(source, loader, skipInnerClasses);
+        }
+        catch (IOException e) {
+            assert ExceptionUtil.printStackTrace(e);
             return null;
         }
+    }
+
+    private static ClassFile convert(org.jd.core.v1.model.classfile.ClassFile source,
+            Loader loader, boolean skipInnerClasses)
+    {
+        ClassFile classFile = createModel(source, loader);
 
         if (classFile.getSuperClassName() != null
-                && !StringConstants.JAVA_LANG_OBJECT.equals(internalClassPath)
+                && !StringConstants.JAVA_LANG_OBJECT.equals(source.getInternalTypeName())
                 && loader.canLoad(classFile.getSuperClassName())) {
             ClassFile superClass = build(loader, classFile.getSuperClassName(), true);
             classFile.getSuperClassAndInterfaces().put(classFile.getSuperClassName(), superClass);
@@ -71,97 +83,57 @@ public final class ClassFileModelBuilder
             return classFile;
         }
 
-        String internalClassPathPrefix = internalClassPath.endsWith(StringConstants.CLASS_FILE_SUFFIX)
-            ? internalClassPath.substring(0, internalClassPath.length() - StringConstants.CLASS_FILE_SUFFIX.length())
-            : internalClassPath;
-        String innerInternalClassNamePrefix =
-            internalClassPathPrefix + StringConstants.INTERNAL_INNER_SEPARATOR;
-        ConstantPool constants = classFile.getConstantPool();
+        // The v1 deserializer already resolved the inner-class graph. Retain the
+        // legacy model's direct-child policy and original InnerClasses flags.
+        String prefix = source.getInternalTypeName() + StringConstants.INTERNAL_INNER_SEPARATOR;
+        Map<String, Integer> innerFlags = new HashMap<>();
+        for (InnerClass innerClass : aics.getInnerClasses()) {
+            String name = classFile.getConstantPool().getConstantClassName(innerClass.getInnerClassIndex());
+            innerFlags.put(name, innerClass.getInnerAccessFlags());
+        }
 
-        List<ClassFile> innerClassFiles = new ArrayList<>(aics.getLength());
-
-        for (InnerClass innerClass : aics.getInnerClasses())
-        {
-            String innerInternalClassPath =
-                constants.getConstantClassName(innerClass.getInnerClassIndex());
-
-            if (! innerInternalClassPath.startsWith(innerInternalClassNamePrefix)) {
-                continue;
-            }
-            int offsetInternalInnerSeparator = innerInternalClassPath.indexOf(
-                StringConstants.INTERNAL_INNER_SEPARATOR,
-                innerInternalClassNamePrefix.length());
-            if (offsetInternalInnerSeparator != -1)
-            {
-                String tmpInnerInternalClassPath =
-                    innerInternalClassPath.substring(0, offsetInternalInnerSeparator) +
-                    StringConstants.CLASS_FILE_SUFFIX;
-                if (loader.canLoad(tmpInnerInternalClassPath)) {
-                    // 'innerInternalClassName' is not a direct inner class.
+        List<ClassFile> innerClassFiles = new ArrayList<>();
+        if (source.getInnerClassFiles() != null) {
+            for (org.jd.core.v1.model.classfile.ClassFile inner : source.getInnerClassFiles()) {
+                String name = inner.getInternalTypeName();
+                if (!name.startsWith(prefix) || !innerFlags.containsKey(name)) {
                     continue;
                 }
-            }
-
-            ClassFile innerClassFile =
-                build(loader, innerInternalClassPath +
-                StringConstants.CLASS_FILE_SUFFIX);
-
-            if (innerClassFile != null)
-            {
-                // Alter inner class access flag
-                innerClassFile.setAccessFlags(innerClass.getInnerAccessFlags());
-                // Setup outer class reference
+                int separator = name.indexOf(StringConstants.INTERNAL_INNER_SEPARATOR, prefix.length());
+                if (separator != -1 && loader.canLoad(name.substring(0, separator) + StringConstants.CLASS_FILE_SUFFIX)) {
+                    continue;
+                }
+                ClassFile innerClassFile = convert(inner, loader, false);
+                innerClassFile.setAccessFlags(innerFlags.get(name));
                 innerClassFile.setOuterClass(classFile);
-                // Add inner classes
                 innerClassFiles.add(innerClassFile);
             }
         }
-
-        // Add inner classes
         classFile.setInnerClassFiles(innerClassFiles);
-
         return classFile;
     }
 
-    private static ClassFile loadSingleClass(
-            Loader loader, String internalClassPath)
+    private static ClassFile createModel(org.jd.core.v1.model.classfile.ClassFile source, Loader loader)
     {
-        ClassFile classFile = null;
-        if (loader.canLoad(internalClassPath))
-        {
-            try
-            {
-                classFile = ClassFileDeserializer.deserialize(loader, internalClassPath, javaClass -> createModel(javaClass, loader));
-            }
-            catch (IOException e)
-            {
-                assert ExceptionUtil.printStackTrace(e);
-            }
-        }
-        return classFile;
-    }
+        ConstantPool constantPool = new ConstantPool(source.getConstantPool());
 
-    private static ClassFile createModel(JavaClass javaClass, Loader loader)
-    {
-        ConstantPool constantPool = new ConstantPool(javaClass.getConstantPool());
+        int accessFlags = source.getAccessFlags();
+        int thisClass = source.getClassNameIndex();
+        int superClass = source.getSuperclassNameIndex();
 
-        int accessFlags = javaClass.getAccessFlags();
-        int thisClass = javaClass.getClassNameIndex();
-        int superClass = javaClass.getSuperclassNameIndex();
-
-        int[] interfaces = javaClass.getInterfaceIndices();
-        Field[] fieldInfos = Stream.of(javaClass.getFields()).map(Field::new).toArray(Field[]::new);
-        Method[] methodInfos = Stream.of(javaClass.getMethods()).map(Method::new).toArray(Method[]::new);
+        int[] interfaces = source.getInterfaceIndices();
+        Field[] fieldInfos = Stream.of(source.getFields()).map(Field::new).toArray(Field[]::new);
+        Method[] methodInfos = Stream.of(source.getMethods()).map(Method::new).toArray(Method[]::new);
 
         return new ClassFile(
-                javaClass.getMinor(),
-                javaClass.getMajor(),
+                source.getMinorVersion(),
+                source.getMajorVersion(),
                 constantPool,
                 accessFlags, thisClass, superClass,
                 interfaces,
                 fieldInfos,
                 methodInfos,
-                javaClass.getAttributes(),
+                source.getAttributes(),
                 loader
         );
     }
