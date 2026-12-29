@@ -482,18 +482,15 @@ public abstract class AbstractReplaceInstructionVisitor<T>
         case FastConstants.IF_ELSE:
             {
                 FastTest2Lists ft2l = (FastTest2Lists)instruction;
-                if (ft2l.getTest() != null)
-                {
-                    T found = match(ft2l, ft2l.getTest());
-                    if (found != null) {
-                        ft2l.setTest(newInstruction(ft2l.getTest(), found));
-                    }
-                    visit(ft2l.getTest());
+                T found = match(ft2l, ft2l.getTest());
+                if (found != null) {
+                    ft2l.setTest(newInstruction(ft2l.getTest(), found));
                 }
-                if (this.oldInstruction == null && ft2l.getInstructions() != null) {
+                visit(ft2l.getTest());
+                if (this.oldInstruction == null) {
                     visit(ft2l, ft2l.getInstructions());
                 }
-                if (this.oldInstruction == null && ft2l.getInstructions2() != null) {
+                if (this.oldInstruction == null) {
                     visit(ft2l, ft2l.getInstructions2());
                 }
             }
