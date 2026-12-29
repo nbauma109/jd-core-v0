@@ -12,6 +12,7 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertNull;
 
 public class ClassFileDeserializerCacheTest {
 
@@ -65,5 +66,22 @@ public class ClassFileDeserializerCacheTest {
         assertEquals("fixture/Parent", rightParent.getThisClassName());
         assertNotSame(leftParent, rightParent);
         assertEquals(Map.of("fixture/Child", 1, "fixture/Left", 1, "fixture/Right", 1, "fixture/Parent", 1), reads);
+    }
+
+    @Test
+    public void returnsNullWhenLoaderReportsClassExistsButReturnsNull() {
+        Loader loader = new Loader() {
+            @Override
+            public boolean canLoad(String name) {
+                return true;
+            }
+
+            @Override
+            public byte[] load(String name) {
+                return null;
+            }
+        };
+
+        assertNull(ClassFileDeserializer.deserialize(loader, "fixture/Missing.class"));
     }
 }
