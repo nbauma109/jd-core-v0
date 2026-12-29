@@ -14,13 +14,12 @@
  ******************************************************************************/
 package jd.core.process.analyzer.classfile.reconstructor;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import org.apache.bcel.classfile.ConstantClass;
-import org.apache.bcel.classfile.ClassParser;
 import org.apache.bcel.classfile.JavaClass;
 import org.apache.bcel.classfile.PermittedSubclasses;
 import org.jd.core.v1.api.loader.Loader;
+import org.jd.core.v1.service.deserializer.classfile.ClassFileReader;
 import org.jd.core.v1.util.StringConstants;
 import java.util.HashSet;
 import java.util.Set;
@@ -471,8 +470,10 @@ public final class PatternSwitchReconstructor {
             if (loader == null || !loader.canLoad(name + StringConstants.CLASS_FILE_SUFFIX)) {
                 return false;
             }
-            JavaClass selectorType = new ClassParser(new ByteArrayInputStream(loader.load(name + StringConstants.CLASS_FILE_SUFFIX)),
-                    name).parse();
+            JavaClass selectorType = ClassFileReader.load(loader, name + StringConstants.CLASS_FILE_SUFFIX);
+            if (selectorType == null) {
+                return false;
+            }
             ConstantPool cp = classFile.getConstantPool();
             Set<String> classLabels = new HashSet<>();
             int constantLabels = 0;
@@ -639,3 +640,4 @@ public final class PatternSwitchReconstructor {
         }
     }
 }
+

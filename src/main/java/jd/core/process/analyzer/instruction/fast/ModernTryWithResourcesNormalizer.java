@@ -1,6 +1,5 @@
 package jd.core.process.analyzer.instruction.fast;
 
-import org.apache.bcel.classfile.ClassParser;
 import org.apache.bcel.classfile.CodeException;
 import org.apache.bcel.classfile.ConstantCP;
 import org.apache.bcel.classfile.ConstantClass;
@@ -8,9 +7,9 @@ import org.apache.bcel.classfile.ConstantNameAndType;
 import org.apache.bcel.classfile.JavaClass;
 import org.apache.commons.lang3.ArrayUtils;
 import org.jd.core.v1.api.loader.Loader;
+import org.jd.core.v1.service.deserializer.classfile.ClassFileReader;
 import org.jd.core.v1.util.StringConstants;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -289,7 +288,7 @@ final class ModernTryWithResourcesNormalizer {
     private static JavaClass parse(Loader loader, String name) {
         String entry = name + StringConstants.CLASS_FILE_SUFFIX;
         try {
-            return loader.canLoad(entry) ? new ClassParser(new ByteArrayInputStream(loader.load(entry)), entry).parse() : null;
+            return loader.canLoad(entry) ? ClassFileReader.load(loader, entry) : null;
         } catch (IOException e) { return null; }
     }
 
@@ -402,3 +401,4 @@ final class ModernTryWithResourcesNormalizer {
         return -1;
     }
 }
+

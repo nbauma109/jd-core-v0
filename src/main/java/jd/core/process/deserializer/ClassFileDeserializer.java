@@ -16,16 +16,14 @@
  ******************************************************************************/
 package jd.core.process.deserializer;
 
-import org.apache.bcel.classfile.ClassParser;
 import org.apache.bcel.classfile.InnerClass;
 import org.apache.bcel.classfile.InnerClasses;
 import org.apache.bcel.classfile.JavaClass;
 import org.jd.core.v1.api.loader.Loader;
+import org.jd.core.v1.service.deserializer.classfile.ClassFileReader;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ExceptionUtil;
 import org.jd.core.v1.util.StringConstants;
 
-import java.io.ByteArrayInputStream;
-import java.io.DataInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +33,6 @@ import jd.core.model.classfile.ClassFile;
 import jd.core.model.classfile.ConstantPool;
 import jd.core.model.classfile.Field;
 import jd.core.model.classfile.Method;
-import jd.core.process.analyzer.instruction.bytecode.util.ByteCodeUtil;
 
 public final class ClassFileDeserializer
 {
@@ -136,9 +133,12 @@ public final class ClassFileDeserializer
         ClassFile classFile = null;
         if (loader.canLoad(internalClassPath))
         {
-            try (DataInputStream dis = new DataInputStream(new ByteArrayInputStream(loader.load(internalClassPath))))
+            try
             {
-                classFile = deserialize(dis, loader, internalClassPath);
+                JavaClass javaClass = ClassFileReader.loadForDecompilation(loader, internalClassPath);
+                if (javaClass != null) {
+                    classFile = deserialize(javaClass, loader);
+                }
             }
             catch (IOException e)
             {
@@ -148,11 +148,8 @@ public final class ClassFileDeserializer
         return classFile;
     }
 
-    private static ClassFile deserialize(DataInputStream di, Loader loader, String internalClassPath)
-        throws IOException
+    private static ClassFile deserialize(JavaClass javaClass, Loader loader)
     {
-        ClassParser parser = new ClassParser(di, internalClassPath);
-        JavaClass javaClass = parser.parse();
 
         ConstantPool constantPool = new ConstantPool(javaClass.getConstantPool());
 
@@ -163,14 +160,6 @@ public final class ClassFileDeserializer
         int[] interfaces = javaClass.getInterfaceIndices();
         Field[] fieldInfos = Stream.of(javaClass.getFields()).map(Field::new).toArray(Field[]::new);
         Method[] methodInfos = Stream.of(javaClass.getMethods()).map(Method::new).toArray(Method[]::new);
-
-        for (Method method : methodInfos) {
-            byte[] methodCode = method.getCode();
-            if (methodCode == null) {
-                continue;
-            }
-            ByteCodeUtil.cleanUpByteCode(methodCode);
-        }
 
         return new ClassFile(
                 javaClass.getMinor(),
@@ -185,3 +174,4 @@ public final class ClassFileDeserializer
         );
     }
 }
+

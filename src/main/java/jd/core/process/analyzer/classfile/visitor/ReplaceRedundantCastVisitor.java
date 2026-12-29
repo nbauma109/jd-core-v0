@@ -21,16 +21,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
 import org.apache.bcel.Const;
-import org.apache.bcel.classfile.ClassParser;
 import org.apache.bcel.classfile.ConstantCP;
 import org.apache.bcel.classfile.ConstantNameAndType;
 import org.apache.bcel.classfile.JavaClass;
 import org.apache.bcel.classfile.Signature;
 import org.jd.core.v1.api.loader.Loader;
+import org.jd.core.v1.service.deserializer.classfile.ClassFileReader;
 import org.jd.core.v1.util.StringConstants;
 import org.jd.core.v1.model.javasyntax.type.BaseTypeArgument;
 import org.jd.core.v1.model.javasyntax.type.BaseTypeParameter;
@@ -768,14 +767,13 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         }
         String entry = owner + StringConstants.CLASS_FILE_SUFFIX;
         try {
-            byte[] bytes = loadClass(entry);
-            if (bytes == null) {
+            JavaClass javaClass = loadClass(entry);
+            if (javaClass == null) {
                 // Unknown owner: any overload may be declared there
                 erasures.add("?");
                 erasures.add("??");
                 return;
             }
-            JavaClass javaClass = new ClassParser(new ByteArrayInputStream(bytes), entry).parse();
             for (org.apache.bcel.classfile.Method method : javaClass.getMethods()) {
                 if (method.getName().equals(name) && method.getArgumentTypes().length == parameters) {
                     erasures.add(method.getSignature());
@@ -792,16 +790,28 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         }
     }
 
+    private static final Loader SYSTEM_RESOURCE_LOADER = new Loader() {
+        @Override
+        public boolean canLoad(String entry) {
+            return ClassLoader.getSystemResource(entry) != null;
+        }
+
+        @Override
+        public byte[] load(String entry) throws IOException {
+            try (java.io.InputStream in = ClassLoader.getSystemResourceAsStream(entry)) {
+                return in == null ? null : in.readAllBytes();
+            }
+        }
+    };
+
     /** The class comes from the loader of the decompiled classes, or else from the runtime that runs the decompiler. */
-    private byte[] loadClass(String entry) throws IOException
+    private JavaClass loadClass(String entry) throws IOException
     {
         Loader loader = classFile.getLoader();
         if (loader != null && loader.canLoad(entry)) {
-            return loader.load(entry);
+            return ClassFileReader.load(loader, entry);
         }
-        try (java.io.InputStream in = ClassLoader.getSystemResourceAsStream(entry)) {
-            return in == null ? null : in.readAllBytes();
-        }
+        return ClassFileReader.load(SYSTEM_RESOURCE_LOADER, entry);
     }
 
     private static String toInternalName(String className)
@@ -906,3 +916,4 @@ public class ReplaceRedundantCastVisitor extends AbstractReplaceInstructionVisit
         return arguments.isTypeArgumentList() ? arguments.getTypeArgumentList().get(index) : arguments.getTypeArgumentFirst();
     }
 }
+
