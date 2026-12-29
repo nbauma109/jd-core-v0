@@ -55,6 +55,7 @@ import jd.core.model.instruction.fast.instruction.FastForEach;
 import jd.core.model.instruction.fast.instruction.FastList;
 import jd.core.model.instruction.fast.instruction.FastSwitch;
 import jd.core.model.instruction.fast.instruction.FastSynchronized;
+import jd.core.model.instruction.fast.instruction.FastTest2Lists;
 import jd.core.model.instruction.fast.instruction.FastTestList;
 import jd.core.model.instruction.fast.instruction.FastTry;
 
@@ -478,12 +479,27 @@ public abstract class AbstractReplaceInstructionVisitor<T>
                 }
             }
             break;
+        case FastConstants.IF_ELSE:
+            {
+                FastTest2Lists ft2l = (FastTest2Lists)instruction;
+                T found = match(ft2l, ft2l.getTest());
+                if (found != null) {
+                    ft2l.setTest(newInstruction(ft2l.getTest(), found));
+                }
+                visit(ft2l.getTest());
+                if (this.oldInstruction == null) {
+                    visit(ft2l, ft2l.getInstructions());
+                }
+                if (this.oldInstruction == null) {
+                    visit(ft2l, ft2l.getInstructions2());
+                }
+            }
+            break;
         case FastConstants.FOREACH:
             {
                 FastForEach ffe = (FastForEach)instruction;
 
-                // Only the values: the visitors have never reached the body of the loops, and the else branches of
-                // the conditions, whose output they would change
+                // Only the values: the visitors have never reached the body of the loops, whose output they would change
                 T found = match(ffe, ffe.getValues());
                 if (found != null) {
                     ffe.setValues(newInstruction(ffe.getValues(), found));

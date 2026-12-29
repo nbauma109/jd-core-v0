@@ -453,9 +453,9 @@
 /*  453 */         vertices = CArray.ALLOC__(outp * sides, ZType.ST_pointf);
 /*  454 */         bb.x /= 2.0D;
 /*  455 */         bb.y /= 2.0D;
-/*  456 */         ((ST_pointf)vertices.get__(0)).x = -P.x;
-/*  457 */         ((ST_pointf)vertices.get__(0)).y = -P.y;
-/*  458 */         ((ST_pointf)vertices.get__(1)).___(P);
+/*  456 */         vertices.get__(0).x = -P.x;
+/*  457 */         vertices.get__(0).y = -P.y;
+/*  458 */         vertices.get__(1).___(P);
 /*      */         
 /*      */ 
 /*  461 */         if (peripheries > 1) {
@@ -539,14 +539,14 @@
 /*      */             
 /*      */ 
 /*      */ 
-/*  542 */             ((ST_pointf)vertices.get__(i)).___(P);
+/*  542 */             vertices.get__(i).___(P);
 /*  543 */             if (isBox) {
-/*  544 */               ((ST_pointf)vertices.get__(1)).x = -P.x;
-/*  545 */               ((ST_pointf)vertices.get__(1)).y = P.y;
-/*  546 */               ((ST_pointf)vertices.get__(2)).x = -P.x;
-/*  547 */               ((ST_pointf)vertices.get__(2)).y = -P.y;
-/*  548 */               ((ST_pointf)vertices.get__(3)).x = P.x;
-/*  549 */               ((ST_pointf)vertices.get__(3)).y = -P.y;
+/*  544 */               vertices.get__(1).x = -P.x;
+/*  545 */               vertices.get__(1).y = P.y;
+/*  546 */               vertices.get__(2).x = -P.x;
+/*  547 */               vertices.get__(2).y = -P.y;
+/*  548 */               vertices.get__(3).x = P.x;
+/*  549 */               vertices.get__(3).y = -P.y;
 /*  550 */               break;
 /*      */             }
 /*      */           }
@@ -567,7 +567,7 @@
 /*  567 */           P.___((__struct__)vertices.get__(i));
 /*  568 */           P.x *= scalex;
 /*  569 */           P.y *= scaley;
-/*  570 */           ((ST_pointf)vertices.get__(i)).___(P);
+/*  570 */           vertices.get__(i).___(P);
 /*      */         }
 /*  572 */         if (peripheries > 1) {
 /*  573 */           Macro.UNSUPPORTED("3x6t3unoi91ezbh3iz168cm2t");
