@@ -194,7 +194,7 @@ public final class DotClass118AReconstructor
                 StringConstants.PACKAGE_SEPARATOR,
                 StringConstants.INTERNAL_PACKAGE_SEPARATOR);
 
-            referenceMap.add(internalName);
+            referenceMap.addClassReference(internalName);
 
             // Ajout du nom interne
             int index = constants.addConstantUtf8(internalName);

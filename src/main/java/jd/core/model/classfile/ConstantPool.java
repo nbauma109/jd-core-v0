@@ -187,7 +187,7 @@ public class ConstantPool
         String internalName = getConstantUtf8(nameIndex);
         if (internalName == null ||
             internalName.isEmpty() ||
-            internalName.charAt(internalName.length()-1) == ';') {
+            internalName.charAt(0) != '[' && internalName.charAt(internalName.length()-1) == ';') {
             System.err.println("ConstantPool.addConstantClass: invalid name index");
         }
 
