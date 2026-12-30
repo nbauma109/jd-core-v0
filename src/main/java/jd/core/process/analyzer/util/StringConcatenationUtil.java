@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (C) 2025 GPLv3
+ * Copyright (c) 2025 Nicolas Baumann (@nbauma109)
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
