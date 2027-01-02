@@ -19,6 +19,8 @@ package jd.core.model.reference;
 
 import org.jd.core.v1.util.StringConstants;
 
+import jd.core.util.SignatureUtil;
+
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -77,6 +79,21 @@ public class ReferenceMap
 
     public boolean isPermittedSimpleName(String name) {
         return this.permittedSimpleNames.contains(name);
+    }
+
+    public void addClassReference(String internalName)
+    {
+        if (internalName.charAt(0) == '[')
+        {
+            String element = SignatureUtil.cutArrayDimensionPrefix(internalName);
+            if (element.charAt(0) == 'L') {
+                add(SignatureUtil.getInnerName(element));
+            }
+        }
+        else
+        {
+            add(internalName);
+        }
     }
 
     public void add(String internalName)
